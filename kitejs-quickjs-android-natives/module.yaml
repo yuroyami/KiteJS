@@ -14,7 +14,7 @@ apply:
 settings:
   # The Kotlin version of common.module-template.yaml, which this module does not apply.
   kotlin:
-    version: 2.4.21
+    version: 2.5.0
   jvm:
     jdk:
       version: 21

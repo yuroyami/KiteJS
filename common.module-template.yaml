@@ -6,7 +6,7 @@ settings:
   kotlin:
     # Keep the same version in build-plugins/*/module.yaml, in kitejs-quickjs-android-natives/module.yaml
     # and for abi-tools in build-plugins/abi-check/module.yaml. A module without it builds with an older Kotlin.
-    version: 2.4.21
+    version: 2.5.0
     # An expect class is still beta to the compiler, and the engines use a few for what each
     # platform does its own way: weak references, threads, loading native code.
     freeCompilerArgs: [ -Xexpect-actual-classes ]

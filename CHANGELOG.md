@@ -4,6 +4,14 @@ The notes of each release are also on the [releases page](https://github.com/yur
 
 ## Unreleased
 
+- Build. KiteJS now builds with Kotlin 2.5.0 (up from 2.4.21) and the Kotlin Toolchain 0.15.0.
+  What changes for consumers:
+  - The klibs for iOS, macOS, Linux, Windows, JS and Wasm now have ABI version 2.5.0, so a project
+    that uses them needs Kotlin 2.5.0 or newer. The JVM and Android artifacts still work with
+    Kotlin 2.4.
+  - The Wasm artifacts are `<artifact>-wasm-js` again, instead of `<artifact>-wasmjs`. Gradle finds
+    them through the module metadata, so only a direct dependency on the old ID breaks.
+
 ## 0.8.0 - 2026-11-10
 
 - Build. KiteJS now builds with the Kotlin Toolchain (`./kotlin`) instead of Gradle, with Kotlin
