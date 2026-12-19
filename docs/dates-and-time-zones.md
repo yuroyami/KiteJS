@@ -83,9 +83,12 @@ imports it, but its JavaScript and Wasm libraries cannot declare it, so add it t
 Without it a named zone throws and only UTC and fixed offsets work. With Gradle:
 
 ```kotlin
-jsMain.dependencies { implementation(npm("@js-joda/timezone", "2.23.0")) }
-wasmJsMain.dependencies { implementation(npm("@js-joda/timezone", "2.23.0")) }
+jsMain.dependencies { implementation(npm("@js-joda/timezone", "3.2.1")) }
+wasmJsMain.dependencies { implementation(npm("@js-joda/timezone", "3.2.1")) }
 ```
+
+KiteJS 0.8.0 needs `@js-joda/timezone` 2.23.0 instead. Its kotlinx-datetime accepts only `@js-joda/core` 3.2.0,
+and timezone 3.x needs core 5.7 or later.
 
 KiteJS 0.7.0 and earlier declared the package themselves, so their builds picked it up without this.
 

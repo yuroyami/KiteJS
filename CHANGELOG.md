@@ -4,6 +4,9 @@ The notes of each release are also on the [releases page](https://github.com/yur
 
 ## Unreleased
 
+- `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
+  Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
+  1.12.0-rc01, up from 1.11.0.
 - Build. KiteJS now builds with Kotlin 2.5.0 (up from 2.4.21) and the Kotlin Toolchain 0.15.0.
   What changes for consumers:
   - The klibs for iOS, macOS, Linux, Windows, JS and Wasm now have ABI version 2.5.0, so a project
