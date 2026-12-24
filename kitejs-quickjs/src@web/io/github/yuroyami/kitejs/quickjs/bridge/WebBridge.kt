@@ -58,6 +58,9 @@ internal external interface KiteGlue : JsAny {
     fun global(e: Int): Int
     fun compile(e: Int, source: String, file: String): Int
     fun run(e: Int, compiled: Int): Int
+    fun setModuleLoader(e: Int, resolve: Int, load: Int)
+    fun compileModule(e: Int, source: Int, file: Int, url: Int): Int
+    fun moduleNamespace(e: Int, module: Int, promise: Int): Int
     fun canPause(): Boolean
     fun runPausing(e: Int, compiled: Int): Thenable
     fun drainPausing(e: Int): Thenable
@@ -134,6 +137,9 @@ private object WebBridge : QuickJsBridge {
     override fun global(e: Long): Int = glue.global(e.toInt())
     override fun compile(e: Long, source: String, file: String): Int = glue.compile(e.toInt(), source, file)
     override fun run(e: Long, compiled: Int): Int = glue.run(e.toInt(), compiled)
+    override fun setModuleLoader(e: Long, resolve: Int, load: Int) = glue.setModuleLoader(e.toInt(), resolve, load)
+    override fun compileModule(e: Long, source: Int, file: Int, url: Int): Int = glue.compileModule(e.toInt(), source, file, url)
+    override fun moduleNamespace(e: Long, module: Int, promise: Int): Int = glue.moduleNamespace(e.toInt(), module, promise)
     override fun canPause(): Boolean = glue.canPause()
     override suspend fun runPausing(e: Long, compiled: Int): Int = settled(glue.runPausing(e.toInt(), compiled))
     override suspend fun drainPausing(e: Long): Int = settled(glue.drainPausing(e.toInt()))

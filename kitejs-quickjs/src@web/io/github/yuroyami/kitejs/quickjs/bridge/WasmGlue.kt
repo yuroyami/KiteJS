@@ -233,6 +233,9 @@ internal const val GLUE: String = """(function () {
                 });
             });
         },
+        setModuleLoader: function (e, r, l) { exports.kite_set_module_loader(e, r, l); },
+        compileModule: function (e, s, f, u) { return exports.kite_compile_module(e, s, f, u); },
+        moduleNamespace: function (e, m, p) { return exports.kite_module_namespace(e, m, p); },
         writeScript: function (e, c) {
             var p = exports.kite_write_script(e, c);
             if (p === 0) return null;

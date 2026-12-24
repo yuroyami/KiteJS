@@ -189,6 +189,29 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
         assertFailsWith<JsException> { js.evaluateModule("import 'bad.js'") }
         assertFailsWith<JsException> { js.evaluateModule("import { nothing } from 'empty.js'") }
         assertFailsWith<JsSyntaxError> { js.evaluateModule("export { missing }") }
+        // What asks for JSON must not run as code.
+        assertFailsWith<JsSyntaxError> { js.evaluateModule("import x from 'empty.js' with { type: 'json' }") }
+    }
+
+    @Test
+    public fun aChainPastTheStackIsARangeError(): TestResult = withEngine({
+        moduleLoader = ModuleLoader { name -> name.toInt().let { if (it == 0) "export const x = 1" else "export * from '${it - 1}'" } }
+    }) { js ->
+        assertEquals(1, js.evaluateModule("import { x } from '100'; export const y = x")["y"].asInt())
+        // An engine whose stack holds the whole chain can run it. None can end in anything else.
+        val error = runCatching { js.evaluateModule("import '6000'") }.exceptionOrNull()
+        if (error != null) assertEquals("RangeError", (error as? JsError)?.name, "$error")
+        assertEquals(2, js.evaluate("1 + 1").asInt())
+    }
+
+    @Test
+    public fun namesThatDifferInALineBreakAreTwoModules(): TestResult = withModules(
+        "a\n.js" to "export const x = 1",
+        "a\r.js" to "export const x = 2",
+        "a\uFFFD.js" to "export const x = 3",
+    ) { js ->
+        val main = js.evaluateModule("import { x as a } from 'a\\n.js'; import { x as b } from 'a\\r.js'; import { x as c } from 'a\\uFFFD.js'; export const all = a + '' + b + c")
+        assertEquals("123", main["all"].asString())
     }
 
     @Test

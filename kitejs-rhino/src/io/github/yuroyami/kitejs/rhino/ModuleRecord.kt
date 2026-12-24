@@ -71,25 +71,25 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
     /** What [resolveExport] found: a binding, nothing, or two different ones. */
     class Resolution(val binding: ResolvedBinding?, val isAmbiguous: Boolean)
 
-    private fun exportedNames(visited: MutableSet<ModuleRecord>, into: MutableSet<String>, isStar: Boolean) {
+    private fun exportedNames(visited: MutableSet<ModuleRecord>, into: MutableSet<String>, isStar: Boolean, depth: Int) {
         if (!visited.add(this)) return
-        checkDepth(Context.getContext(), visited.size)
+        checkDepth(Context.getContext(), depth)
         for (name in syntax.localExports.keys + syntax.indirectExports.keys) if (!isStar || name != "default") into.add(name)
-        for (request in syntax.starExports) requested.getValue(request).exportedNames(visited, into, true)
+        for (request in syntax.starExports) requested.getValue(request).exportedNames(visited, into, true, depth + 1)
     }
 
-    fun resolveExport(exportName: String, resolveSet: MutableSet<Pair<ModuleRecord, String>> = HashSet()): Resolution {
+    fun resolveExport(exportName: String, resolveSet: MutableSet<Pair<ModuleRecord, String>> = HashSet(), depth: Int = 0): Resolution {
         if (!resolveSet.add(this to exportName)) return NOTHING
-        checkDepth(Context.getContext(), resolveSet.size)
+        checkDepth(Context.getContext(), depth)
         syntax.localExports[exportName]?.let { return Resolution(ResolvedBinding(this, it), false) }
         syntax.indirectExports[exportName]?.let {
             val module = requested.getValue(it.request)
-            return if (it.name == null) Resolution(ResolvedBinding(module, null), false) else module.resolveExport(it.name, resolveSet)
+            return if (it.name == null) Resolution(ResolvedBinding(module, null), false) else module.resolveExport(it.name, resolveSet, depth + 1)
         }
         if (exportName == "default") return NOTHING
         var star: ResolvedBinding? = null
         for (request in syntax.starExports) {
-            val resolution = requested.getValue(request).resolveExport(exportName, resolveSet)
+            val resolution = requested.getValue(request).resolveExport(exportName, resolveSet, depth + 1)
             if (resolution.isAmbiguous) return resolution
             val binding = resolution.binding ?: continue
             if (star == null) star = binding else if (!star.isSameAs(binding)) return AMBIGUOUS
@@ -101,7 +101,7 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
     fun namespace(cx: Context): ModuleNamespace {
         namespaceObject?.let { return it }
         val names = LinkedHashSet<String>()
-        exportedNames(HashSet(), names, false)
+        exportedNames(HashSet(), names, false, 0)
         val bindings = LinkedHashMap<String, ResolvedBinding>()
         for (name in names.sorted()) resolveExport(name).binding?.let { bindings[name] = it }
         return ModuleNamespace(bindings, realm).also { namespaceObject = it }
@@ -120,7 +120,7 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
     fun link(cx: Context) {
         val stack = ArrayList<ModuleRecord>()
         try {
-            innerLink(cx, stack, 0)
+            innerLink(cx, stack, 0, 0)
         } catch (e: Throwable) {
             for (module in stack) {
                 module.status = Status.UNLINKED
@@ -131,16 +131,16 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
         }
     }
 
-    private fun innerLink(cx: Context, stack: ArrayList<ModuleRecord>, startIndex: Int): Int {
+    private fun innerLink(cx: Context, stack: ArrayList<ModuleRecord>, startIndex: Int, depth: Int): Int {
         if (status != Status.UNLINKED) return startIndex
-        checkDepth(cx, stack.size)
+        checkDepth(cx, depth)
         status = Status.LINKING
         dfsIndex = startIndex
         dfsAncestorIndex = startIndex
         var index = startIndex + 1
         stack.add(this)
         for (module in requested.values) {
-            index = module.innerLink(cx, stack, index)
+            index = module.innerLink(cx, stack, index, depth + 1)
             if (module.status == Status.LINKING) dfsAncestorIndex = minOf(dfsAncestorIndex, module.dfsAncestorIndex)
         }
         initializeEnvironment(cx)
@@ -195,7 +195,7 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
         val stack = ArrayList<ModuleRecord>()
         try {
             val thrown = try {
-                module.innerEvaluate(cx, stack, 0)
+                module.innerEvaluate(cx, stack, 0, 0)
             } catch (e: RhinoException) {
                 Failure(NativePromise.errorValue(cx, realm, e), e)
             }
@@ -224,11 +224,11 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
     }
 
     /** InnerModuleEvaluation. The answer is what a module threw, or null. The index is in [dfsNext]. */
-    private fun innerEvaluate(cx: Context, stack: ArrayList<ModuleRecord>, startIndex: Int): Failure? {
+    private fun innerEvaluate(cx: Context, stack: ArrayList<ModuleRecord>, startIndex: Int, depth: Int): Failure? {
         dfsNext = startIndex
         if (status == Status.EVALUATING_ASYNC || status == Status.EVALUATED) return failure
         if (status == Status.EVALUATING) return null
-        checkDepth(cx, stack.size)
+        checkDepth(cx, depth)
         status = Status.EVALUATING
         dfsIndex = startIndex
         dfsAncestorIndex = startIndex
@@ -237,7 +237,7 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
         stack.add(this)
         for (next in requested.values) {
             var module = next
-            module.innerEvaluate(cx, stack, index)?.let { return it }
+            module.innerEvaluate(cx, stack, index, depth + 1)?.let { return it }
             index = module.dfsNext
             if (module.status == Status.EVALUATING) {
                 dfsAncestorIndex = minOf(dfsAncestorIndex, module.dfsAncestorIndex)
@@ -388,9 +388,12 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
         private val REGISTRY_TAG: Any = "ModuleRegistry"
         private const val STACK_CHECK_INTERVAL = 16
 
+        /** How long a chain of modules that import each other can be. Half a megabyte of stack holds three times as many. */
+        private const val MAX_DEPTH = 1000
+
         /** The walks over the modules recurse, and a host can have any number of them import each other. */
         private fun checkDepth(cx: Context, depth: Int) {
-            if (depth % STACK_CHECK_INTERVAL == 0 && !cx.hasNativeStackSpace()) throw ScriptRuntime.rangeError("Maximum call stack size exceeded")
+            if (depth > MAX_DEPTH || depth % STACK_CHECK_INTERVAL == 0 && !cx.hasNativeStackSpace()) throw ScriptRuntime.rangeError("Maximum call stack size exceeded")
         }
 
         fun registryOf(realm: ScriptableObject): Modules =

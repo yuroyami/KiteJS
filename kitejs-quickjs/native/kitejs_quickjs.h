@@ -152,6 +152,14 @@ int32_t kite_global(KiteEngine *e);
 /* Compiles global code without running it. */
 int32_t kite_compile(KiteEngine *e, const uint16_t *source, int32_t length,
                      const uint16_t *file, int32_t file_length);
+/* What finds the modules of an import: resolve(specifier, referrer) answers a name, and load(name)
+ * an array of the text and the import.meta.url of the module, or undefined for none. */
+void kite_set_module_loader(KiteEngine *e, int32_t resolve, int32_t load);
+/* Compiles a module and every one it imports. The arguments are strings; kite_run runs the module
+ * and answers a promise. */
+int32_t kite_compile_module(KiteEngine *e, int32_t source, int32_t file, int32_t url);
+/* The namespace object of a module, or -1 with the reason when its promise is rejected. */
+int32_t kite_module_namespace(KiteEngine *e, int32_t module, int32_t promise);
 /* The bytecode of what kite_compile made, kite_bytes_length bytes long, for kite_read_script in
  * another engine of the same build. Free it with kite_bytes_free before asking for more bytes.
  * Null when writing threw. */

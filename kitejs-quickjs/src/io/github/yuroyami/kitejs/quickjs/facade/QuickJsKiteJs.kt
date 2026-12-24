@@ -23,6 +23,7 @@ import io.github.yuroyami.kitejs.api.JsUndefined
 import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.api.KiteJs
+import io.github.yuroyami.kitejs.api.ModuleLoader
 import io.github.yuroyami.kitejs.api.format.EnUsNumberFormat
 import io.github.yuroyami.kitejs.api.format.NumberFormatOptionError
 import io.github.yuroyami.kitejs.api.format.NumberFormatOptionReader
@@ -132,6 +133,41 @@ internal class QuickJsKiteJs private constructor(
             toJs(check(bridge.run(ptr, compiled)))
         } finally {
             bridge.release(ptr, compiled)
+        }
+    }
+
+    override fun evaluateModule(source: String, fileName: String): JsObject {
+        var module = -1
+        var promise = -1
+        var hasReturned = false
+        var hasReported = false
+        try {
+            call {
+                val strings = IntArray(3)
+                try {
+                    for ((i, text) in listOf(source, engineName(fileName), fileName).withIndex()) strings[i] = toHandle(text)
+                    module = bridge.compileModule(ptr, strings[0], strings[1], strings[2])
+                    if (module < 0) raiseSyntaxError(fileName, isModule = true)
+                } finally {
+                    for (h in strings) bridge.release(ptr, h)
+                }
+                promise = check(bridge.run(ptr, module))
+                // Whoever sees the failure first reports it: this call, or the hook once it is over.
+                watchSettlement(toJs(bridge.dup(ptr, promise))) { _, reason ->
+                    if (reason != null && hasReturned && !hasReported) newIntrinsicPromise().reject(reason)
+                }
+            }
+            hasReturned = true
+            return call(drain = false) {
+                val namespace = bridge.moduleNamespace(ptr, module, promise)
+                hasReported = namespace < 0
+                toJs(check(namespace)).asObject()
+            }
+        } finally {
+            if (!closed) {
+                bridge.release(ptr, module)
+                bridge.release(ptr, promise)
+            }
         }
     }
 
@@ -422,7 +458,11 @@ internal class QuickJsKiteJs private constructor(
 
     private fun compileHandle(source: String, fileName: String): Int {
         val h = bridge.compile(ptr, source, engineName(fileName))
-        if (h >= 0) return h
+        return if (h >= 0) h else raiseSyntaxError(fileName, isModule = false)
+    }
+
+    /** Raises what compiling [fileName] threw: a [JsSyntaxError] with the place when it is in that file. */
+    private fun raiseSyntaxError(fileName: String, isModule: Boolean): Nothing {
         val thrown = bridge.exception(ptr)
         hostFailure?.let { failure ->
             hostFailure = null
@@ -437,7 +477,10 @@ internal class QuickJsKiteJs private constructor(
         val parts = helper(Helper.SYNTAX_ERROR, value)
         if (parts.isUndefined) throw errorOf(value)
         val (message, stack) = parts.asArray().values()
-        val where = (stack.raw as? String)?.lineSequence()?.firstOrNull()?.let { LOCATION.find(it) }
+        val line = (stack.raw as? String)?.lineSequence()?.firstOrNull()
+        val where = line?.let { LOCATION.find(it) }
+        // A module that this one imports has its own file name there, and is a failure like any other.
+        if (isModule && line?.let(::frameOf)?.fileName != fileName) throw errorOf(value)
         throw JsSyntaxError(
             message.raw as? String ?: "",
             fileName,
@@ -448,18 +491,22 @@ internal class QuickJsKiteJs private constructor(
         )
     }
 
-    /** The file names that [engineName] changed, by what it made of them. */
+    /** The file names that [engineName] changed, by what it made of them, and the other way round. */
     private val oddNames = HashMap<String, String>()
+    private val oddEngineNames = HashMap<String, String>()
 
     /**
      * [fileName] as QuickJS gets it: without a NUL, where its C string would end, and without a
-     * line break, where a line of a stack would.
+     * line break, where a line of a stack would. No two file names get the same one.
      */
     private fun engineName(fileName: String): String {
         if (fileName.none { it in NAME_BREAKS }) return fileName
-        val name = fileName.map { if (it in NAME_BREAKS) '\uFFFD' else it }.joinToString("")
-        oddNames[name] = fileName
-        return name
+        return oddEngineNames.getOrPut(fileName) {
+            var name = fileName.map { if (it in NAME_BREAKS) '\uFFFD' else it }.joinToString("")
+            while (name in oddNames) name += '\uFFFD'
+            oddNames[name] = fileName
+            name
+        }
     }
 
     private fun frameOf(line: String): JsStackFrame? {
@@ -830,7 +877,22 @@ internal class QuickJsKiteJs private constructor(
                 bridge.release(ptr, factory)
             }
         }
+        config.moduleLoader?.let(::setModuleLoader)
         if (config.interruptWhen != null) bridge.askHost(ptr, true)
+    }
+
+    private fun setModuleLoader(loader: ModuleLoader) = call(drain = false) {
+        val resolve = hostFunction("", 2) { _, args ->
+            val referrer = args[1].asString()
+            engineName(loader.resolve(args[0].asString(), oddNames[referrer] ?: referrer))
+        }
+        val load = hostFunction("", 1) { _, args ->
+            val name = args[0].asString().let { oddNames[it] ?: it }
+            loader.load(name)?.let { listOf(it, name) }
+        }
+        val functions = intArrayOf(toHandle(resolve), toHandle(load))
+        bridge.setModuleLoader(ptr, functions[0], functions[1])
+        for (h in functions) bridge.release(ptr, h)
     }
 
     /**
@@ -868,7 +930,7 @@ internal class QuickJsKiteJs private constructor(
         /** The bytecode of the prelude, which the first engine without a memory limit compiles. */
         private val preludeBytecode = AtomicReference<ByteArray?>(null)
 
-        private const val NAME_BREAKS = "\u0000\n\r\u0085\u2028\u2029"
+        private const val NAME_BREAKS = "\u0000\n\r\u0085\u2028\u2029\uFFFD"
 
         /** The line and the column at the end of a QuickJS stack line. */
         private val LOCATION = Regex(""":(\d+):(\d+)\)?\s*$""")

@@ -144,7 +144,7 @@ class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
     @Test
     fun theFrameOfAWaitingFunctionHasItsName() = withEngine { js ->
         js.evaluate("var err; async function f() { await 1; throw new Error('x') }\nasync function g() { await f() }\ng().catch(e => { err = e })")
-        val names = JsError.from(js.evaluate("err")).scriptStack.map { it.functionName }
+        val names = assertFailsWith<JsError> { js.evaluate("throw err") }.scriptStack.map { it.functionName }
         assertEquals(listOf<String?>("f", "g"), names.take(2))
     }
 }

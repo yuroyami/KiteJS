@@ -12,6 +12,7 @@ import io.github.yuroyami.kitejs.testkit.HandlesContract
 import io.github.yuroyami.kitejs.testkit.HostBindingContract
 import io.github.yuroyami.kitejs.testkit.LanguageContract
 import io.github.yuroyami.kitejs.testkit.LocaleNumbersContract
+import io.github.yuroyami.kitejs.testkit.ModulesContract
 import io.github.yuroyami.kitejs.testkit.PromisesContract
 import io.github.yuroyami.kitejs.testkit.ValuesContract
 
@@ -30,5 +31,7 @@ class QuickJsPromisesTest : PromisesContract<QuickJsConfig>(QuickJs)
 class QuickJsConfigTest : ConfigContract<QuickJsConfig>(QuickJs)
 
 class QuickJsLocaleNumbersTest : LocaleNumbersContract<QuickJsConfig>(QuickJs)
+
+class QuickJsModulesTest : ModulesContract<QuickJsConfig>(QuickJs)
 
 class QuickJsLanguageTest : LanguageContract<QuickJsConfig>(QuickJs)

@@ -330,6 +330,21 @@ JNIEXPORT jint JNICALL NATIVE(compile)(JNIEnv *env, jclass cls, jlong e, jstring
     return h;
 }
 
+JNIEXPORT void JNICALL NATIVE(setModuleLoader)(JNIEnv *env, jclass cls, jlong e, jint resolve, jint load)
+{
+    kite_set_module_loader(ENGINE(e), resolve, load);
+}
+
+JNIEXPORT jint JNICALL NATIVE(compileModule)(JNIEnv *env, jclass cls, jlong e, jint source, jint file, jint url)
+{
+    return kite_compile_module(ENGINE(e), source, file, url);
+}
+
+JNIEXPORT jint JNICALL NATIVE(moduleNamespace)(JNIEnv *env, jclass cls, jlong e, jint module, jint promise)
+{
+    return kite_module_namespace(ENGINE(e), module, promise);
+}
+
 JNIEXPORT jbyteArray JNICALL NATIVE(writeScript)(JNIEnv *env, jclass cls, jlong e, jint compiled)
 {
     KiteEngine *engine = ENGINE(e);

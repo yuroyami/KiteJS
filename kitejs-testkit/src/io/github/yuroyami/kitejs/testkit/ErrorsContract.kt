@@ -252,6 +252,14 @@ public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     }
 
     @Test
+    public fun aScriptCannotHideThePositionOfASyntaxError(): TestResult = withEngine { js ->
+        for (change in listOf("Error.stackTraceLimit = 0", "Error.prepareStackTrace = () => 'x'")) {
+            js.evaluate(change)
+            assertEquals(2, assertFailsWith<JsSyntaxError>(change) { js.evaluate("var ok = 1;\nfunction (", "broken.js") }.lineNumber, change)
+        }
+    }
+
+    @Test
     public fun aSyntaxErrorFromEvalIsAScriptError(): TestResult = withEngine { js ->
         // Only the source handed to evaluate is the host's; eval inside it throws a SyntaxError object.
         val e = assertFailsWith<JsError> { js.evaluate("eval('(')") }

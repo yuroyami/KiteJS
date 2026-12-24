@@ -905,6 +905,7 @@ typedef struct JSFunctionBytecode {
     JSContext *realm; /* function realm */
     JSValue *cpool; /* constant pool (self pointer) */
     JSAtom filename;
+    JSAtom referrer; /* KiteJS: the script behind eval code, or JS_ATOM_NULL */
     int line_num;
     int col_num;
     int source_len;
@@ -3187,7 +3188,8 @@ static void js_free_modules(JSContext *ctx, JSFreeModuleEnum flag)
     list_for_each_safe(el, el1, &ctx->loaded_modules) {
         JSModuleDef *m = list_entry(el, JSModuleDef, link);
         if (flag == JS_FREE_MODULE_ALL ||
-            (flag == JS_FREE_MODULE_NOT_RESOLVED && !m->resolved)) {
+            (flag == JS_FREE_MODULE_NOT_RESOLVED && !m->resolved &&
+             m->status == JS_MODULE_STATUS_UNLINKED)) {
             js_free_module_def(ctx, m);
         }
     }
@@ -17498,8 +17500,10 @@ static JSValue JS_IteratorNext1(JSContext *ctx, JSValueConst enum_obj,
     int done;
 
     /* KiteJS: a built-in can read an iterator without end that runs no bytecode */
-    if (js_poll_interrupts(ctx))
-        goto fail;
+    if (js_poll_interrupts(ctx)) {
+        *pdone = false;
+        return JS_EXCEPTION;
+    }
     obj = JS_IteratorNext2(ctx, enum_obj, method, argc, argv, &done);
     if (JS_IsException(obj))
         goto fail;
@@ -22877,6 +22881,7 @@ typedef struct JSFunctionDef {
 
     /* pc2line table */
     JSAtom filename;
+    JSAtom referrer; /* KiteJS: the script behind eval code, or JS_ATOM_NULL */
     int line_num;
     int col_num;
     DynBuf pc2line;
@@ -23088,6 +23093,18 @@ int JS_PRINTF_FORMAT_ATTR(2, 3) js_parse_error(JSParseState *s, JS_PRINTF_FORMAT
     int err_col_num = s->token.col_num;
     if (s->token.ptr && s->token.ptr >= s->token.line_start)
         err_col_num = (int)(s->token.ptr - s->token.line_start) + 1;
+    /* KiteJS: when the host compiles, the stack is where it reads the position, so a script's
+       Error.stackTraceLimit and Error.prepareStackTrace stay out of it */
+    if (!ctx->rt->current_stack_frame) {
+        JSValue limit = ctx->error_stack_trace_limit, prepare = ctx->error_prepare_stack;
+        ctx->error_stack_trace_limit = js_int32(10);
+        ctx->error_prepare_stack = JS_UNDEFINED;
+        build_backtrace(ctx, ctx->rt->current_exception, JS_UNDEFINED, s->filename,
+                        s->token.line_num, err_col_num, backtrace_flags);
+        ctx->error_stack_trace_limit = limit;
+        ctx->error_prepare_stack = prepare;
+        return -1;
+    }
     build_backtrace(ctx, ctx->rt->current_exception, JS_UNDEFINED, s->filename,
                     s->token.line_num, err_col_num, backtrace_flags);
     return -1;
@@ -31248,7 +31265,8 @@ static JSModuleDef *js_find_loaded_module(JSContext *ctx, JSAtom name,
     int eq;
 
     /* first look at the loaded modules */
-    list_for_each(el, &ctx->loaded_modules) {
+    /* KiteJS: the newest first, as a host can run another module of the same name */
+    list_for_each_prev(el, &ctx->loaded_modules) {
         m = list_entry(el, JSModuleDef, link);
         if (m->module_name == name) {
             eq = js_module_attributes_equal(ctx, m->attributes, attributes);
@@ -31266,7 +31284,8 @@ static JSModuleDef *js_find_loaded_module_by_name(JSContext *ctx, JSAtom name)
     struct list_head *el;
     JSModuleDef *m;
 
-    list_for_each(el, &ctx->loaded_modules) {
+    /* KiteJS: the newest first, as a host can run another module of the same name */
+    list_for_each_prev(el, &ctx->loaded_modules) {
         m = list_entry(el, JSModuleDef, link);
         if (m->module_name == name)
             return m;
@@ -31422,6 +31441,12 @@ static JSResolveResultEnum js_resolve_export1(JSContext *ctx,
 
     *pmodule = NULL;
     *pme = NULL;
+    KITEJS_FRAME();
+    /* KiteJS: any number of modules can import each other */
+    if (js_check_stack_overflow(ctx->rt, 0)) {
+        JS_ThrowStackOverflow(ctx);
+        return JS_RESOLVE_RES_EXCEPTION;
+    }
     if (find_resolve_entry(s, m, export_name) >= 0)
         return JS_RESOLVE_RES_CIRCULAR;
     if (add_resolve_entry(ctx, s, m, export_name) < 0)
@@ -31637,6 +31662,12 @@ static __exception int get_exported_names(JSContext *ctx,
     ExportedNameEntry *en;
     int i, j;
 
+    KITEJS_FRAME();
+    /* KiteJS: any number of modules can import each other */
+    if (js_check_stack_overflow(ctx->rt, 0)) {
+        JS_ThrowStackOverflow(ctx);
+        return -1;
+    }
     /* check circular reference */
     for(i = 0; i < s->modules_count; i++) {
         if (s->modules[i] == m)
@@ -31859,6 +31890,12 @@ static int js_resolve_module(JSContext *ctx, JSModuleDef *m)
     int i;
     JSModuleDef *m1;
 
+    KITEJS_FRAME();
+    /* KiteJS: any number of modules can import each other */
+    if (js_check_stack_overflow(ctx->rt, 0)) {
+        JS_ThrowStackOverflow(ctx);
+        return -1;
+    }
     if (m->resolved)
         return 0;
 #ifdef ENABLE_DUMPS // JS_DUMP_MODULE_RESOLVE
@@ -32031,14 +32068,6 @@ static int js_create_module_function(JSContext *ctx, JSModuleDef *m)
     }
     m->func_created = true;
 
-    /* do it on the dependencies */
-
-    for(i = 0; i < m->req_module_entries_count; i++) {
-        JSReqModuleEntry *rme = &m->req_module_entries[i];
-        if (js_create_module_function(ctx, rme->module) < 0)
-            return -1;
-    }
-
     return 0;
 }
 
@@ -32076,6 +32105,9 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
         return index;
 
     assert(m->status == JS_MODULE_STATUS_UNLINKED);
+    /* KiteJS: here, before any module that m imports is linked, not in another walk */
+    if (js_create_module_function(ctx, m) < 0)
+        return -1;
     m->status = JS_MODULE_STATUS_LINKING;
     m->dfs_index = index;
     m->dfs_ancestor_index = index;
@@ -32087,6 +32119,15 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
     for(i = 0; i < m->req_module_entries_count; i++) {
         JSReqModuleEntry *rme = &m->req_module_entries[i];
         m1 = rme->module;
+        if (!m1) {
+            /* KiteJS: a loader ran a module that imports m, which is still being loaded */
+            m1 = js_host_resolve_imported_module_atom(ctx, m->module_name,
+                                                      rme->module_name,
+                                                      rme->attributes);
+            if (!m1 || js_resolve_module(ctx, m1) < 0)
+                goto fail;
+            rme->module = m1;
+        }
         index = js_inner_module_linking(ctx, m1, pstack_top, index);
         if (index < 0)
             goto fail;
@@ -32292,9 +32333,6 @@ JSAtom JS_GetScriptOrModuleName(JSContext *ctx, int n_stack_levels)
     JSStackFrame *sf;
     JSFunctionBytecode *b;
     JSObject *p;
-    /* XXX: currently we just use the filename of the englobing
-       function. It does not work for eval(). Need to add a
-       ScriptOrModule info in JSFunctionBytecode */
     sf = ctx->rt->current_stack_frame;
     if (!sf)
         return JS_ATOM_NULL;
@@ -32309,7 +32347,21 @@ JSAtom JS_GetScriptOrModuleName(JSContext *ctx, int n_stack_levels)
     if (!js_class_has_bytecode(p->class_id))
         return JS_ATOM_NULL;
     b = p->u.func.function_bytecode;
-    return JS_DupAtom(ctx, b->filename);
+    return JS_DupAtom(ctx, b->referrer != JS_ATOM_NULL ? b->referrer : b->filename);
+}
+
+/* KiteJS: the script whose code runs now, below any built-in function, or JS_ATOM_NULL */
+static JSAtom js_active_script_name(JSContext *ctx)
+{
+    JSStackFrame *sf;
+    int level = 0;
+
+    for (sf = ctx->rt->current_stack_frame; sf; sf = sf->prev_frame, level++) {
+        JSAtom name = JS_GetScriptOrModuleName(ctx, level);
+        if (name != JS_ATOM_NULL)
+            return name;
+    }
+    return JS_ATOM_NULL;
 }
 
 JSAtom JS_GetModuleName(JSContext *ctx, JSModuleDef *m)
@@ -33047,7 +33099,13 @@ static JSValue js_evaluate_module(JSContext *ctx, JSModuleDef *m)
                               1, &value);
             JS_FreeValue(ctx, ret_val);
         }
-        assert(stack_top == NULL);
+        /* KiteJS: a module that a host function runs can import one that is still running */
+        while (stack_top != NULL) {
+            m1 = stack_top;
+            m1->status = m1->async_evaluation ? JS_MODULE_STATUS_EVALUATING_ASYNC : JS_MODULE_STATUS_EVALUATED;
+            m1->cycle_root = m;
+            stack_top = m1->stack_prev;
+        }
     }
     return js_dup(m->promise);
 }
@@ -33134,7 +33192,9 @@ static __exception int js_parse_with_clause(JSParseState *s, JSValue *pattribute
     if (!JS_IsUndefined(*pattributes) &&
         ctx->rt->module_check_attrs &&
         ctx->rt->module_check_attrs(ctx, ctx->rt->module_loader_opaque, *pattributes) < 0) {
-        return -1;
+        /* KiteJS: an early error, with its position */
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        return js_parse_error(s, "import attributes are not supported");
     }
     return js_parse_expect(s, '}');
 }
@@ -33632,6 +33692,7 @@ static JSFunctionDef *js_new_function_def(JSContext *ctx,
     fd->body_scope = -1;
 
     fd->filename = JS_NewAtom(ctx, filename);
+    fd->referrer = parent ? JS_DupAtom(ctx, parent->referrer) : JS_ATOM_NULL;
     fd->line_num = line_num;
     fd->col_num = col_num;
 
@@ -33732,6 +33793,7 @@ static void js_free_function_def(JSContext *ctx, JSFunctionDef *fd)
         js_free(ctx, fd->scopes);
 
     JS_FreeAtom(ctx, fd->filename);
+    JS_FreeAtom(ctx, fd->referrer);
     dbuf_free(&fd->pc2line);
 
     js_free(ctx, fd->source);
@@ -37713,6 +37775,12 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
     }
 #endif
 
+    /* KiteJS: the parser goes on when its bytecode did not fit in memory, and the passes from here
+       on read operands that are missing then */
+    if (dbuf_error(&fd->byte_code)) {
+        JS_ThrowOutOfMemory(ctx);
+        goto fail;
+    }
     if (resolve_variables(ctx, fd))
         goto fail;
     if (fd->has_compile_error)
@@ -37788,6 +37856,7 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
        JSFunctionBytecode structure, avoiding allocation overhead
      */
     b->filename = fd->filename;
+    b->referrer = fd->referrer;
     b->line_num = fd->line_num;
     b->col_num = fd->col_num;
 
@@ -37868,6 +37937,7 @@ static void free_function_bytecode(JSRuntime *rt, JSFunctionBytecode *b)
 
     JS_FreeAtomRT(rt, b->func_name);
     JS_FreeAtomRT(rt, b->filename);
+    JS_FreeAtomRT(rt, b->referrer);
     js_free_rt(rt, b->pc2line_buf);
     js_free_rt(rt, b->source);
 
@@ -38814,8 +38884,6 @@ static JSValue JS_EvalFunctionInternal(JSContext *ctx, JSValue fun_obj,
         m = JS_VALUE_GET_PTR(fun_obj);
         /* the module refcount should be >= 2 */
         JS_FreeValue(ctx, fun_obj);
-        if (js_create_module_function(ctx, m) < 0)
-            goto fail;
         if (js_link_module(ctx, m) < 0)
             goto fail;
         ret_val = js_evaluate_module(ctx, m);
@@ -38888,6 +38956,8 @@ static JSValue __JS_EvalInternal(JSContext *ctx, JSValueConst this_obj,
         goto fail1;
     s->cur_func = fd;
     fd->eval_type = eval_type;
+    if (eval_type == JS_EVAL_TYPE_DIRECT || eval_type == JS_EVAL_TYPE_INDIRECT)
+        fd->referrer = js_active_script_name(ctx);
     fd->has_this_binding = (eval_type != JS_EVAL_TYPE_DIRECT);
     fd->backtrace_barrier = ((flags & JS_EVAL_FLAG_BACKTRACE_BARRIER) != 0);
     if (eval_type == JS_EVAL_TYPE_DIRECT) {
@@ -38931,8 +39001,18 @@ static JSValue __JS_EvalInternal(JSContext *ctx, JSValueConst this_obj,
 
     /* create the function object and all the enclosed functions */
     fun_obj = js_create_function(ctx, fd);
-    if (JS_IsException(fun_obj))
+    if (JS_IsException(fun_obj)) {
+        /* KiteJS: what is found after parsing has no position, so it gets the file at least.
+           An error keeps the first stack it is given, and this one has it already. */
+        JSValue error = ctx->rt->current_exception;
+        if (JS_VALUE_GET_TAG(error) == JS_TAG_OBJECT &&
+            JS_VALUE_GET_OBJ(error)->class_id == JS_CLASS_ERROR) {
+            JS_FreeValue(ctx, JS_VALUE_GET_OBJ(error)->u.object_data);
+            JS_VALUE_GET_OBJ(error)->u.object_data = JS_UNDEFINED;
+        }
+        build_backtrace(ctx, ctx->rt->current_exception, JS_UNDEFINED, filename, line, 1, 0);
         goto fail1;
+    }
     /* Could add a flag to avoid resolution if necessary */
     if (m) {
         m->func_obj = fun_obj;
@@ -38951,7 +39031,9 @@ static JSValue __JS_EvalInternal(JSContext *ctx, JSValueConst this_obj,
         // modules that were resolved while this one was being resolved
         // (import cycles) may point to it
         js_unresolve_modules(ctx, m);
-        js_free_module_def(ctx, m);
+        /* KiteJS: unless a loader has run it in the meantime */
+        if (m->status == JS_MODULE_STATUS_UNLINKED)
+            js_free_module_def(ctx, m);
     }
     return JS_EXCEPTION;
 }

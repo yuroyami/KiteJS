@@ -22,6 +22,9 @@ import io.github.yuroyami.kitejs.quickjs.cinterop.kite_call
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_cb_arg
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_cb_this
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_compile
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_compile_module
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_module_namespace
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_set_module_loader
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_construct
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_dead_function
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_discard_jobs
@@ -178,6 +181,10 @@ private object NativeBridge : QuickJsBridge {
 
     override fun compile(e: Long, source: String, file: String): Int =
         utf16(source) { s -> utf16(file) { f -> kite_compile(e(e), s, source.length, f, file.length) } }
+
+    override fun setModuleLoader(e: Long, resolve: Int, load: Int) = kite_set_module_loader(e(e), resolve, load)
+    override fun compileModule(e: Long, source: Int, file: Int, url: Int): Int = kite_compile_module(e(e), source, file, url)
+    override fun moduleNamespace(e: Long, module: Int, promise: Int): Int = kite_module_namespace(e(e), module, promise)
 
     override fun writeScript(e: Long, compiled: Int): ByteArray? {
         val engine = e(e)

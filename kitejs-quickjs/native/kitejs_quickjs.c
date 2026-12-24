@@ -37,6 +37,10 @@ struct KiteEngine {
     int32_t args_capacity;
     int args_lost;      /* whether one did not fit in memory */
 
+    /* What finds modules, or undefined when the host has no loader. */
+    JSValue resolve_module;
+    JSValue load_module;
+
     /* The host call in progress, for kite_cb_this and kite_cb_arg. */
     JSValueConst cb_this;
     JSValueConst *cb_argv;
@@ -416,6 +420,8 @@ KiteEngine *kite_new(int32_t id, double memory_limit, double stack_size, int32_t
     e->ctx = JS_NewContext(e->rt);
     if (!e->ctx)
         goto fail;
+    e->resolve_module = JS_UNDEFINED;
+    e->load_module = JS_UNDEFINED;
     JS_SetContextOpaque(e->ctx, e);
     JS_SetRuntimeOpaque(e->rt, e);
     JSClassDef host_token = { .class_name = "HostFunction", .finalizer = host_token_finalizer };
@@ -469,6 +475,8 @@ void kite_free(KiteEngine *e)
         }
         discard_rejections(e);
         JS_KiteDiscardPendingJobs(e->rt);
+        JS_FreeValue(e->ctx, e->resolve_module);
+        JS_FreeValue(e->ctx, e->load_module);
         JS_FreeContext(e->ctx);
     }
     if (e->rt)
@@ -828,6 +836,133 @@ int32_t kite_global(KiteEngine *e)
 
 /* ---- Running ------------------------------------------------------------------------------- */
 
+static JSValue compile_text(JSContext *ctx, JSValue text, const char *file, int flags)
+{
+    size_t length;
+    /* UTF-8, not CESU-8: the lexer reads a pair written as two 3-byte halves as two code points,
+     * so an identifier outside the Basic Multilingual Plane would not parse. A lone surrogate
+     * still takes 3 bytes, so string literals keep it. */
+    const char *utf8 = JS_ToCStringLen2(ctx, &length, text, false);
+    JS_FreeValue(ctx, text);
+    if (!utf8)
+        return JS_EXCEPTION;
+    JSValue compiled = JS_Eval(ctx, utf8, length, file, flags | JS_EVAL_FLAG_COMPILE_ONLY);
+    JS_FreeCString(ctx, utf8);
+    return compiled;
+}
+
+/* Compiles the module [text] as [file], with every module it imports, and answers it as a value. */
+static JSValue compile_module(JSContext *ctx, JSValue text, const char *file, JSValueConst url)
+{
+    JSValue module = compile_text(ctx, text, file, JS_EVAL_TYPE_MODULE);
+    if (JS_IsException(module))
+        return module;
+    JSValue meta = JS_GetImportMeta(ctx, JS_VALUE_GET_PTR(module));
+    if (JS_IsException(meta) ||
+        JS_DefinePropertyValueStr(ctx, meta, "url", JS_DupValue(ctx, url), JS_PROP_C_W_E) < 0) {
+        JS_FreeValue(ctx, meta);
+        JS_FreeValue(ctx, module);
+        return JS_EXCEPTION;
+    }
+    JS_FreeValue(ctx, meta);
+    return module;
+}
+
+/* The name of the module that [specifier] means in [referrer], from the host. */
+static char *resolve_module(JSContext *ctx, const char *referrer, const char *specifier, void *opaque)
+{
+    KiteEngine *e = opaque;
+    JSValue args[2] = { JS_NewString(ctx, specifier), JS_NewString(ctx, referrer) };
+    JSValue name = JS_EXCEPTION;
+    if (!JS_IsException(args[0]) && !JS_IsException(args[1]))
+        name = JS_Call(ctx, e->resolve_module, JS_UNDEFINED, 2, (JSValueConst *)args);
+    JS_FreeValue(ctx, args[0]);
+    JS_FreeValue(ctx, args[1]);
+    if (JS_IsException(name))
+        return NULL;
+    const char *utf8 = JS_ToCString(ctx, name);
+    JS_FreeValue(ctx, name);
+    if (!utf8)
+        return NULL;
+    char *out = js_strdup(ctx, utf8);
+    JS_FreeCString(ctx, utf8);
+    return out;
+}
+
+/* The module [name], whose text and url the host answers in an array, or undefined for none. */
+static JSModuleDef *load_module(JSContext *ctx, const char *name, void *opaque, JSValueConst attributes)
+{
+    KiteEngine *e = opaque;
+    JSValue arg = JS_NewString(ctx, name);
+    if (JS_IsException(arg))
+        return NULL;
+    JSValue found = JS_Call(ctx, e->load_module, JS_UNDEFINED, 1, (JSValueConst *)&arg);
+    JS_FreeValue(ctx, arg);
+    if (JS_IsException(found))
+        return NULL;
+    if (!JS_IsObject(found)) {
+        JS_FreeValue(ctx, found);
+        JS_ThrowReferenceError(ctx, "could not load module '%s'", name);
+        return NULL;
+    }
+    JSValue text = JS_GetPropertyUint32(ctx, found, 0);
+    JSValue url = JS_GetPropertyUint32(ctx, found, 1);
+    JS_FreeValue(ctx, found);
+    JSValue module = JS_EXCEPTION;
+    if (JS_IsException(url))
+        JS_FreeValue(ctx, text);
+    else if (!JS_IsException(text))
+        module = compile_module(ctx, text, name, url);
+    JS_FreeValue(ctx, url);
+    if (JS_IsException(module))
+        return NULL;
+    /* The context keeps every module, so this reference can go. */
+    JSModuleDef *def = JS_VALUE_GET_PTR(module);
+    JS_FreeValue(ctx, module);
+    return def;
+}
+
+/* No attribute is supported: a module that `with { type: 'json' }` asks for must not run as code. */
+static int check_import_attributes(JSContext *ctx, void *opaque, JSValueConst attributes)
+{
+    JSPropertyEnum *names;
+    uint32_t count;
+    if (JS_GetOwnPropertyNames(ctx, &names, &count, attributes, JS_GPN_STRING_MASK) < 0)
+        return -1;
+    JS_FreePropertyEnum(ctx, names, count);
+    if (count == 0)
+        return 0;
+    JS_ThrowTypeError(ctx, "import attributes are not supported");
+    return -1;
+}
+
+void kite_set_module_loader(KiteEngine *e, int32_t resolve, int32_t load)
+{
+    e->resolve_module = JS_DupValue(e->ctx, at(e, resolve));
+    e->load_module = JS_DupValue(e->ctx, at(e, load));
+    JS_SetModuleLoaderFunc2(e->rt, resolve_module, load_module, check_import_attributes, e);
+}
+
+int32_t kite_compile_module(KiteEngine *e, int32_t source, int32_t file, int32_t url)
+{
+    const char *name = JS_ToCString(e->ctx, at(e, file));
+    if (!name)
+        return -1;
+    JSValue module = compile_module(e->ctx, JS_DupValue(e->ctx, at(e, source)), name, at(e, url));
+    JS_FreeCString(e->ctx, name);
+    return answer(e, module);
+}
+
+int32_t kite_module_namespace(KiteEngine *e, int32_t module, int32_t promise)
+{
+    JSContext *ctx = e->ctx;
+    if (JS_PromiseState(ctx, at(e, promise)) == JS_PROMISE_REJECTED) {
+        JS_Throw(ctx, JS_PromiseResult(ctx, at(e, promise)));
+        return -1;
+    }
+    return answer(e, JS_GetModuleNamespace(ctx, JS_VALUE_GET_PTR(at(e, module))));
+}
+
 int32_t kite_compile(KiteEngine *e, const uint16_t *source, int32_t length,
                      const uint16_t *file, int32_t file_length)
 {
@@ -840,22 +975,13 @@ int32_t kite_compile(KiteEngine *e, const uint16_t *source, int32_t length,
         JS_FreeValue(ctx, text);
         return -1;
     }
-    size_t utf8_length;
-    /* UTF-8, not CESU-8: the lexer reads a pair written as two 3-byte halves as two code points,
-     * so an identifier outside the Basic Multilingual Plane would not parse. A lone surrogate
-     * still takes 3 bytes, so string literals keep it. */
-    const char *utf8 = JS_ToCStringLen2(ctx, &utf8_length, text, false);
     const char *file_utf8 = JS_ToCString(ctx, name);
-    JS_FreeValue(ctx, text);
     JS_FreeValue(ctx, name);
-    if (!utf8 || !file_utf8) {
-        JS_FreeCString(ctx, utf8);
-        JS_FreeCString(ctx, file_utf8);
+    if (!file_utf8) {
+        JS_FreeValue(ctx, text);
         return -1;
     }
-    JSValue compiled = JS_Eval(ctx, utf8, utf8_length, file_utf8,
-                               JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
-    JS_FreeCString(ctx, utf8);
+    JSValue compiled = compile_text(ctx, text, file_utf8, JS_EVAL_TYPE_GLOBAL);
     JS_FreeCString(ctx, file_utf8);
     return answer(e, compiled);
 }

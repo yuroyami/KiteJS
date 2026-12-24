@@ -124,6 +124,11 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - A string past the length limit of QuickJS is a `RangeError` a script can catch, as it is on Rhino, and `flat`, `slice`, `sort`, `concat` and `drop` over a claimed length stop at the budget.
 - On QuickJS a host function can take the name of a `var`, and a stack frame of a waiting async function has the name of the function.
 - `ModuleLoader.resolve` ignores the query and the fragment of a URL.
+- QuickJS: ES modules. `KiteJs.evaluateModule`, `KiteJsConfig.moduleLoader`, `import()` and `import.meta.url` work as they do on Rhino (#261).
+- QuickJS: a script that ran out of `memoryLimit` while it was being compiled could crash the process. It stops with a `JsEngineError`.
+- QuickJS: a budget or an interrupt hook that ends a script inside an iterator helper no longer hangs on JavaScript and Wasm.
+- QuickJS: file names that differ only in a line break keep their own names in a stack, and a script that changes `Error.stackTraceLimit` or `Error.prepareStackTrace` no longer takes the position out of a `JsSyntaxError`.
+- Rhino: a chain of more than 1000 modules, each importing the next, is a `RangeError` on every platform, where it could end the process.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

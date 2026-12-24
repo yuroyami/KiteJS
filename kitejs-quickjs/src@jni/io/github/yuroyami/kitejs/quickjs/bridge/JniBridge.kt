@@ -43,6 +43,9 @@ internal object JniNatives {
     @JvmStatic external fun global(e: Long): Int
     @JvmStatic external fun compile(e: Long, source: String, file: String): Int
     @JvmStatic external fun run(e: Long, compiled: Int): Int
+    @JvmStatic external fun setModuleLoader(e: Long, resolve: Int, load: Int)
+    @JvmStatic external fun compileModule(e: Long, source: Int, file: Int, url: Int): Int
+    @JvmStatic external fun moduleNamespace(e: Long, module: Int, promise: Int): Int
     @JvmStatic external fun writeScript(e: Long, compiled: Int): ByteArray?
     @JvmStatic external fun readScript(e: Long, bytes: ByteArray): Int
     @JvmStatic external fun pushArg(e: Long, h: Int)
@@ -116,6 +119,9 @@ private object JniBridge : QuickJsBridge {
     override fun writeScript(e: Long, compiled: Int): ByteArray? = JniNatives.writeScript(e, compiled)
     override fun readScript(e: Long, bytes: ByteArray): Int = JniNatives.readScript(e, bytes)
     override fun run(e: Long, compiled: Int): Int = JniNatives.run(e, compiled)
+    override fun setModuleLoader(e: Long, resolve: Int, load: Int) = JniNatives.setModuleLoader(e, resolve, load)
+    override fun compileModule(e: Long, source: Int, file: Int, url: Int): Int = JniNatives.compileModule(e, source, file, url)
+    override fun moduleNamespace(e: Long, module: Int, promise: Int): Int = JniNatives.moduleNamespace(e, module, promise)
     override fun pushArg(e: Long, h: Int) = JniNatives.pushArg(e, h)
     override fun call(e: Long, fn: Int, self: Int): Int = JniNatives.call(e, fn, self)
     override fun construct(e: Long, fn: Int): Int = JniNatives.construct(e, fn)

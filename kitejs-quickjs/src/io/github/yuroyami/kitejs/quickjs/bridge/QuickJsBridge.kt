@@ -68,6 +68,15 @@ internal interface QuickJsBridge {
     fun compile(e: Long, source: String, file: String): Int
     fun run(e: Long, compiled: Int): Int
 
+    /** [resolve] and [load] are functions of this engine; see `kite_set_module_loader`. */
+    fun setModuleLoader(e: Long, resolve: Int, load: Int)
+
+    /** The module of three strings, which [run] runs and then answers a promise. */
+    fun compileModule(e: Long, source: Int, file: Int, url: Int): Int
+
+    /** The namespace object of [module], or -1 when its [promise] is rejected. */
+    fun moduleNamespace(e: Long, module: Int, promise: Int): Int
+
     /** The bytecode of [compiled], or null when writing it threw. */
     fun writeScript(e: Long, compiled: Int): ByteArray?
 
