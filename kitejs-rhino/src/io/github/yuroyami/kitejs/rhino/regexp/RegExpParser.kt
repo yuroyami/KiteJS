@@ -7,6 +7,7 @@ package io.github.yuroyami.kitejs.rhino.regexp
 import io.github.yuroyami.kitejs.rhino.Characters
 import io.github.yuroyami.kitejs.rhino.CodePointSet
 import io.github.yuroyami.kitejs.rhino.Context
+import io.github.yuroyami.kitejs.rhino.EcmaError
 import io.github.yuroyami.kitejs.rhino.Messages
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
 
@@ -112,24 +113,71 @@ internal class RegExpParser(private val cx: Context, private val source: String,
         if (++depth > MAX_DEPTH || (depth % 32 == 0 && !cx.hasNativeStackSpace())) error("msg.re.too.deep", "")
     }
 
-    private fun parseDisjunction(): RegExpNode {
-        enter()
+    /** A `(` whose `)` has not come yet, with what stands before it, or the pattern itself. */
+    private inner class Level(
+        /** Makes the node of the group from what is in it. Null for the whole pattern. */
+        val close: ((RegExpNode) -> RegExpNode)?,
+        /** The number of groups before this one. */
+        val firstGroup: Int,
+    ) {
         val outer = place
         val disjunction = Any()
         val alternatives = ArrayList<RegExpNode>(1)
-        do {
+        var items = ArrayList<RegExpNode>()
+
+        fun startAlternative() {
             place = Alternative(outer, disjunction, alternatives.size)
-            alternatives.add(parseAlternative())
-        } while (take("|"))
-        place = outer
-        depth--
-        return if (alternatives.size == 1) alternatives[0] else RegExpNode.Alternation(alternatives)
+        }
+
+        fun endAlternative() {
+            alternatives.add(sequence(items))
+            items = ArrayList()
+        }
     }
 
-    private fun parseAlternative(): RegExpNode {
-        val items = ArrayList<RegExpNode>()
-        while (at < end && peek() != '|' && peek() != ')') items.add(parseTerm())
-        return sequence(items)
+    /** Keeps the open groups in a list, so that their nesting takes none of the host's stack. */
+    private fun parseDisjunction(): RegExpNode {
+        val open = ArrayList<Level>()
+        enter()
+        var level = Level(null, groupCount)
+        level.startAlternative()
+        while (true) {
+            if (at < end && peek() == '(') {
+                val firstGroup = groupCount
+                val close = parseGroupStart()
+                enter()
+                open.add(level)
+                level = Level(close, firstGroup)
+                level.startAlternative()
+                continue
+            }
+            if (at < end && peek() != '|' && peek() != ')') {
+                level.items.add(parseTerm())
+                continue
+            }
+            level.endAlternative()
+            if (take("|")) {
+                level.startAlternative()
+                continue
+            }
+            place = level.outer
+            depth--
+            val body = if (level.alternatives.size == 1) level.alternatives[0] else RegExpNode.Alternation(level.alternatives)
+            val close = level.close ?: return body
+            if (!take(")")) error("msg.unterm.paren", "")
+            val group = close(body)
+            val firstGroup = level.firstGroup
+            level = open.removeAt(open.lastIndex)
+            // Annex B lets a lookahead take a quantifier. Nothing lets a lookbehind take one.
+            level.items.add(
+                if (group is RegExpNode.Look && (group.behind || unicode)) {
+                    if (startsQuantifier()) error("msg.bad.quant", "")
+                    group
+                } else {
+                    parseQuantifier(group, firstGroup)
+                },
+            )
+        }
     }
 
     private fun sequence(items: List<RegExpNode>): RegExpNode = when (items.size) {
@@ -138,6 +186,7 @@ internal class RegExpParser(private val cx: Context, private val source: String,
         else -> RegExpNode.Sequence(items)
     }
 
+    /** A term that is no group. */
     private fun parseTerm(): RegExpNode {
         val firstGroup = groupCount
         val atom: RegExpNode
@@ -149,14 +198,6 @@ internal class RegExpParser(private val cx: Context, private val source: String,
             '$' -> {
                 at++
                 return RegExpNode.LineEnd(multiline)
-            }
-            '(' -> {
-                atom = parseGroup()
-                // Annex B lets a lookahead take a quantifier. Nothing lets a lookbehind take one.
-                if (atom is RegExpNode.Look && (atom.behind || unicode)) {
-                    if (startsQuantifier()) error("msg.bad.quant", "")
-                    return atom
-                }
             }
             '\\' -> {
                 if (peek(1) == 'b' || peek(1) == 'B') {
@@ -258,18 +299,19 @@ internal class RegExpParser(private val cx: Context, private val source: String,
 
     // ---- Groups ---------------------------------------------------------------------------------
 
-    private fun parseGroup(): RegExpNode {
+    /** Reads `(` and what belongs to it, and gives what makes the node out of the body. */
+    private fun parseGroupStart(): (RegExpNode) -> RegExpNode {
         at++
         if (!take("?")) {
             val index = ++groupCount
-            return RegExpNode.Group(index, parseGroupBody())
+            return { RegExpNode.Group(index, it) }
         }
         when {
-            take(":") -> return groupAround(parseGroupBody())
-            take("=") -> return RegExpNode.Look(parseGroupBody(), behind = false, negative = false)
-            take("!") -> return RegExpNode.Look(parseGroupBody(), behind = false, negative = true)
-            take("<=") -> return RegExpNode.Look(parseGroupBody(), behind = true, negative = false)
-            take("<!") -> return RegExpNode.Look(parseGroupBody(), behind = true, negative = true)
+            take(":") -> return ::groupAround
+            take("=") -> return { RegExpNode.Look(it, behind = false, negative = false) }
+            take("!") -> return { RegExpNode.Look(it, behind = false, negative = true) }
+            take("<=") -> return { RegExpNode.Look(it, behind = true, negative = false) }
+            take("<!") -> return { RegExpNode.Look(it, behind = true, negative = true) }
             peek() == '<' -> {
                 val name = parseGroupName() ?: error("msg.invalid.group.name", "")
                 val index = ++groupCount
@@ -277,7 +319,7 @@ internal class RegExpParser(private val cx: Context, private val source: String,
                 if (places.any { !excludes(it, place) }) error("msg.duplicate.group.name", name)
                 places.add(place)
                 groupNames.getOrPut(name) { ArrayList(1) }.add(index - 1)
-                return RegExpNode.Group(index, parseGroupBody())
+                return { RegExpNode.Group(index, it) }
             }
             else -> return parseModifiers()
         }
@@ -287,14 +329,8 @@ internal class RegExpParser(private val cx: Context, private val source: String,
     private fun groupAround(body: RegExpNode): RegExpNode =
         if (body is RegExpNode.Look) RegExpNode.Sequence(listOf(body)) else body
 
-    private fun parseGroupBody(): RegExpNode {
-        val body = parseDisjunction()
-        if (!take(")")) error("msg.unterm.paren", "")
-        return body
-    }
-
     /** `(?ims-ims:`, after the question mark. */
-    private fun parseModifiers(): RegExpNode {
+    private fun parseModifiers(): (RegExpNode) -> RegExpNode {
         var removing = false
         var added = 0
         var removed = 0
@@ -323,11 +359,12 @@ internal class RegExpParser(private val cx: Context, private val source: String,
         if ((all and NativeRegExp.JSREG_FOLD) != 0) ignoreCase = (added and NativeRegExp.JSREG_FOLD) != 0
         if ((all and NativeRegExp.JSREG_MULTILINE) != 0) multiline = (added and NativeRegExp.JSREG_MULTILINE) != 0
         if ((all and NativeRegExp.JSREG_DOTALL) != 0) dotAll = (added and NativeRegExp.JSREG_DOTALL) != 0
-        val body = parseGroupBody()
-        ignoreCase = outer.first
-        multiline = outer.second
-        dotAll = outer.third
-        return groupAround(body)
+        return {
+            ignoreCase = outer.first
+            multiline = outer.second
+            dotAll = outer.third
+            groupAround(it)
+        }
     }
 
     /** Whether [a] and [b] are in two alternatives of one disjunction, so that at most one takes part. */
@@ -742,6 +779,9 @@ internal class RegExpParser(private val cx: Context, private val source: String,
 
         /** Each level of parentheses or brackets is a level of recursion here and in the compiler. */
         private const val MAX_DEPTH = 1000
+
+        fun tooDeep(): EcmaError =
+            ScriptRuntime.constructError("SyntaxError", Messages.getMessageById("msg.re.too.deep", ""))
 
         private val NO_GROUPS = IntArray(0)
 

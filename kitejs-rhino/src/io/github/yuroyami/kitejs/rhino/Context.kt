@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 import io.github.yuroyami.kitejs.rhino.ast.AstRoot
+import io.github.yuroyami.kitejs.rhino.ast.FunctionNode
 import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
 
 /**
@@ -264,8 +265,9 @@ public open class Context internal constructor(public val factory: ContextFactor
         sourceName: String?,
         lineno: Int,
         securityDomain: Any?,
+        compilerEnvironProcessor: ((CompilerEnvirons) -> Unit)? = null,
     ): Function = compileImpl(
-        scope, source, sourceName, lineno, securityDomain, true, compiler, compilationErrorReporter, null,
+        scope, source, sourceName, lineno, securityDomain, true, compiler, compilationErrorReporter, compilerEnvironProcessor,
     ) as Function
 
     public fun decompileScript(script: Script, indent: Int): String? = (script as JSScript).descriptor.rawSource
@@ -545,6 +547,12 @@ public open class Context internal constructor(public val factory: ContextFactor
             val first = ast.firstChild
             require(first != null && first.type == Token.FUNCTION) {
                 "compileFunction only accepts source with single JS function: $sourceString"
+            }
+            val parametersEnd = compilerEnv.dynamicFunctionParametersEnd
+            if (parametersEnd >= 0 && first is FunctionNode &&
+                (first.absolutePosition + first.rp != parametersEnd || first.absolutePosition + first.length != sourceString.length)
+            ) {
+                throw ScriptRuntime.constructError("SyntaxError", ScriptRuntime.getMessageById("msg.syntax"))
             }
         }
         // Before the tree is lowered, because lowering reads the source tree apart: an asm.js

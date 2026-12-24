@@ -15,7 +15,9 @@ public open class BaseFunction : ScriptableObject, Function {
 
     private var prototypePropertyValue: Any? = null
     private var argumentsObj: Any? = Scriptable.NOT_FOUND
-    private var nameValue: Any? = null
+
+    /** A value stored over the name the code gives, or NOT_FOUND. A script may store null. */
+    private var nameValue: Any? = Scriptable.NOT_FOUND
 
     /** A value defined over `length`, such as a class's static `length` method, or NOT_FOUND. */
     private var lengthValue: Any? = Scriptable.NOT_FOUND
@@ -339,7 +341,7 @@ public open class BaseFunction : ScriptableObject, Function {
         }
 
         private fun nameGetter(function: BaseFunction, start: Scriptable?): Any? =
-            function.nameValue ?: function.functionName
+            if (function.nameValue === Scriptable.NOT_FOUND) function.functionName else function.nameValue
 
         private fun nameSetter(
             function: BaseFunction,
@@ -525,13 +527,13 @@ public open class BaseFunction : ScriptableObject, Function {
             js_async_gen_constructor(cx, scope, args)
 
         private fun js_async_gen_constructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable =
-            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "async function* ") }
+            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "async function*") }
 
         private fun js_async_constructorCall(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
             js_async_constructor(cx, scope, args)
 
         private fun js_async_constructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable =
-            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "async function ") }
+            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "async function") }
 
         /**
          * `Function.prototype[Symbol.hasInstance]`, which is OrdinaryHasInstance. Upstream cast a
@@ -586,13 +588,13 @@ public open class BaseFunction : ScriptableObject, Function {
             js_gen_constructor(cx, scope, args)
 
         private fun js_constructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable =
-            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "function ") }
+            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "function") }
 
         private fun js_constructorCall(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
             js_constructor(cx, scope, args)
 
         private fun js_gen_constructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable =
-            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "function * ") }
+            withoutStrictMode(cx) { jsConstructor(cx, scope, args, "function*") }
 
         /**
          * The Function constructor makes sloppy code even when called from strict code. The frame
@@ -622,19 +624,25 @@ public open class BaseFunction : ScriptableObject, Function {
             return ensureType<BaseFunction>(x, functionName)
         }
 
-        /** `new Function(p1, p2, body)`: builds source text and compiles it in the global scope. */
+        /**
+         * `new Function(p1, p2, body)`: builds source text and compiles it in the global scope
+         * (ECMA-262, 20.2.1.1.1). The line feeds end a line comment in the parameters or the body.
+         */
         private fun jsConstructor(cx: Context, scope: Scriptable, args: Array<Any?>, prefix: String): Scriptable {
             val arglen = args.size
             val sourceBuf = StringBuilder()
             sourceBuf.append(prefix)
             // Every version but 1.2 names the function "anonymous", which is closer to the spec.
+            sourceBuf.append(' ')
             if (cx.languageVersion != Context.VERSION_1_2) sourceBuf.append("anonymous")
             sourceBuf.append('(')
             for (i in 0 until arglen - 1) {
                 if (i > 0) sourceBuf.append(',')
                 sourceBuf.append(ScriptRuntime.toString(args[i]))
             }
-            sourceBuf.append(") {")
+            sourceBuf.append('\n')
+            val parametersEnd = sourceBuf.length
+            sourceBuf.append(") {\n")
             if (arglen != 0) sourceBuf.append(ScriptRuntime.toString(args[arglen - 1]))
             sourceBuf.append("\n}")
             val source = sourceBuf.toString()
@@ -650,7 +658,9 @@ public open class BaseFunction : ScriptableObject, Function {
             val reporter = DefaultErrorReporter.forEval(cx.errorReporter)
             val evaluator = Context.createInterpreter()
             // Compiled with an explicit interpreter, which forces interpreted mode.
-            return cx.compileFunction(global, source, evaluator, reporter, sourceURI, 1, null)
+            return cx.compileFunction(global, source, evaluator, reporter, sourceURI, 1, null) {
+                it.dynamicFunctionParametersEnd = parametersEnd
+            }
         }
     }
 

@@ -318,4 +318,57 @@ class RegExpEngineTest {
         new RegExp(p).test('z'.repeat(200000))
         """ to "true",
     )
+
+    @Test
+    fun aBackReferenceCanStartAMatch() = assertAnswers(
+        """/(?=(\w+))\1:/.exec('abc:').join()""" to "abc:,abc",
+        """/(?=(a))\1b/.exec('ab').join()""" to "ab,a",
+        """/(?:(?=(x*))\1)y/.exec('xxy').join()""" to "xxy,xx",
+        """/(?=(?<n>a|b))\k<n>c/.exec('abc').join()""" to "bc,b",
+        """'ab ab'.replace(/(?=(a))\1b/g, 'x')""" to "x x",
+    )
+
+    @Test
+    fun theStringsOfAClassCanBeLong() = assertAnswers(
+        """new RegExp('^[\\q{' + 'a'.repeat(20000) + '}]$', 'v').test('a'.repeat(20000))""" to "true",
+        """new RegExp('[\\q{' + Array.from({ length: 200 }, (_, i) => 'a'.repeat(i)).join('|') + '}]', 'v').exec('a'.repeat(150))[0].length""" to "150",
+        """/[\q{abc|ab|b|}x]/v.exec('abd')[0]""" to "ab",
+        """/^[\q{abc|}]$/v.test('')""" to "true",
+        """/^[\q{abc|}x]$/v.test('x')""" to "true",
+        """/(?<=^[\q{abc|bc|}x])d/v.exec('abcd').index""" to "3",
+        """/^(?:[\q{KS|k}])+$/iv.test('ksK\u212a')""" to "true",
+        """/[\q{abc|abd|ax|bcd}--\q{abd}]+/v.exec('zabcaxbcdabd')[0]""" to "abcaxbcd",
+    )
+
+    @Test
+    fun groupsNestDeeply() = assertAnswers(
+        """new RegExp('('.repeat(990) + 'a' + ')'.repeat(990)).exec('a').length""" to "991",
+        """try { new RegExp('('.repeat(5000) + 'a' + ')'.repeat(5000)) } catch (e) { e.name }""" to "SyntaxError",
+        """/(?i:a(?-i:b)c)d/.test('AbCd') + ',' + /(?i:a(?-i:b)c)d/.test('ABCd') + ',' + /(?i:a)b/.test('AB')""" to "true,false,false",
+        """/((a)|(b)(?:c|(d)))+/.exec('abdbc').map(String).join()""" to "abdbc,bc,undefined,b,undefined",
+        """eval('/(a/')""" to "throws SyntaxError",
+        """eval('/(?<=a)*/')""" to "throws SyntaxError",
+        """eval('/(?:a|b/')""" to "throws SyntaxError",
+        """/(?=a)*b/.exec('ab')[0]""" to "b",
+        """/(?<n>a)|(?<n>b)/.exec('b').groups.n""" to "b",
+        """eval('/(?<n>a)(?<n>b)/')""" to "throws SyntaxError",
+    )
+
+    @Test
+    fun aProxyReceivesTheWritesOfLastIndex() = assertAnswers(
+        """
+        var p = new Proxy({ flags: 'g', lastIndex: 4, exec() { return null } }, { set() { return false } });
+        RegExp.prototype[Symbol.match].call(p, '')
+        """ to "throws TypeError",
+        """
+        var h = { get(o, k) { var v = Reflect.get(o, k, o); return typeof v === 'function' ? v.bind(o) : v } };
+        var t = /b/g; t.lastIndex = 3;
+        RegExp.prototype[Symbol.replace].call(new Proxy(t, h), 'abcb', 'x')
+        """ to "axcx",
+        """
+        var h = { get(o, k) { var v = Reflect.get(o, k, o); return typeof v === 'function' ? v.bind(o) : v } };
+        var t = /b/g; t.lastIndex = 3;
+        RegExp.prototype[Symbol.search].call(new Proxy(t, h), 'abcb') + ',' + t.lastIndex
+        """ to "1,3",
+    )
 }

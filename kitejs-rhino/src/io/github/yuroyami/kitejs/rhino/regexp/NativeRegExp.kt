@@ -4,7 +4,6 @@
 
 package io.github.yuroyami.kitejs.rhino.regexp
 
-import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaObjectOperations
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaStringOperations
 import io.github.yuroyami.kitejs.rhino.Callable
@@ -15,6 +14,7 @@ import io.github.yuroyami.kitejs.rhino.LimitedText
 import io.github.yuroyami.kitejs.rhino.Messages
 import io.github.yuroyami.kitejs.rhino.NativeArray
 import io.github.yuroyami.kitejs.rhino.NativeObject
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
 import io.github.yuroyami.kitejs.rhino.ScriptRuntimeES6
 import io.github.yuroyami.kitejs.rhino.Scriptable
@@ -24,6 +24,7 @@ import io.github.yuroyami.kitejs.rhino.Symbol
 import io.github.yuroyami.kitejs.rhino.SymbolKey
 import io.github.yuroyami.kitejs.rhino.TopLevel
 import io.github.yuroyami.kitejs.rhino.Undefined
+import io.github.yuroyami.kitejs.rhino.isHostStackOverflow
 
 /**
  * The `RegExp` object. [RegExpParser] and [RegExpEmitter] compile the pattern, and [RegExpMatcher] runs it.
@@ -876,7 +877,12 @@ public open class NativeRegExp : IdScriptableObject {
                 flags = flags or flag
             }
             val parser = RegExpParser(cx, source, flags)
-            val root = if (flat) parser.parseLiterally() else parser.parse()
+            val root = try {
+                if (flat) parser.parseLiterally() else parser.parse()
+            } catch (t: Throwable) {
+                if (isHostStackOverflow(t)) throw RegExpParser.tooDeep()
+                throw t
+            }
             return RECompiled(source, flags, parser.groupCount, parser.groupNames, root)
         }
 
@@ -895,7 +901,12 @@ public open class NativeRegExp : IdScriptableObject {
 
         /** Set(thisObj, "lastIndex", value, true). */
         private fun setLastIndex(thisObj: Scriptable, value: Any?) {
-            AbstractEcmaObjectOperations.put(Context.getCurrentContext()!!, thisObj, "lastIndex", value, true)
+            val cx = Context.getCurrentContext()!!
+            if (thisObj is NativeRegExp) {
+                AbstractEcmaObjectOperations.put(cx, thisObj, "lastIndex", value, true)
+            } else if (!AbstractEcmaObjectOperations.set(cx, thisObj, "lastIndex", value, thisObj)) {
+                throw ScriptRuntime.typeErrorById("msg.modify.readonly", "lastIndex")
+            }
         }
 
         private fun realThis(thisObj: Scriptable?, f: IdFunctionObject): NativeRegExp =

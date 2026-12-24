@@ -46,6 +46,9 @@ Rhino: `undefined` is an ordinary name, so it can be a parameter, a shorthand pr
 Rhino: expression closures, array comprehensions, generator expressions, `for each`, conditional `catch` and the E4X operators are syntax errors at `LanguageVersion.ES6` and later. The older language versions keep them (#250).
 Rhino: a pattern evaluates the object and key it assigns to before it reads the value, also when the element has a default (#257).
 Rhino: only a function or class written directly as a value takes its name from the variable or property, not one behind a comma, a condition or a variable (#259, #401).
+Rhino: `new Function` builds the source text of the specification, so parameters may end in a line comment, and it checks the parameters and the body apart from each other (#314, #399).
+Rhino: a function whose `name` is set to null answers null (#393).
+Rhino: a regular expression that can start with a back reference, such as `/(?=(\w+))\1:/`, no longer misses matches, long `\q{}` strings and 1,000 nested groups fit the host's stack, and the `Symbol.match` family writes `lastIndex` through a proxy.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

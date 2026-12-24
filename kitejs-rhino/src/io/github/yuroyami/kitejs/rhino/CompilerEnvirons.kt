@@ -45,6 +45,12 @@ public class CompilerEnvirons {
      */
     public var generatingSource: Boolean = true
 
+    /**
+     * Where the `)` stands that `new Function` put after the parameters, or -1. A parameter list
+     * or a body that only parses once both are joined moves it, and is an error.
+     */
+    internal var dynamicFunctionParametersEnd: Int = -1
+
     public var strictMode: Boolean = false
 
     public var warningAsError: Boolean = false

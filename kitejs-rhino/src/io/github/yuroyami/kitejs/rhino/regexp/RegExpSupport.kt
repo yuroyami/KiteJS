@@ -6,6 +6,7 @@ package io.github.yuroyami.kitejs.rhino.regexp
 
 import io.github.yuroyami.kitejs.rhino.LimitedText
 import io.github.yuroyami.kitejs.rhino.RhinoInternals
+import io.github.yuroyami.kitejs.rhino.isHostStackOverflow
 
 /** A substring that is only cut out of its source when someone asks for it. */
 @RhinoInternals
@@ -48,7 +49,12 @@ internal class RECompiled(
     /** The parser has reported every error, so the rest can wait for the first match. */
     val program: RegExpProgram by lazy {
         val unicode = (flags and (NativeRegExp.JSREG_UNICODE or NativeRegExp.JSREG_UNICODE_SETS)) != 0
-        RegExpEmitter(unicode, parenCount).emit(root)
+        try {
+            RegExpEmitter(unicode, parenCount).emit(root)
+        } catch (t: Throwable) {
+            if (isHostStackOverflow(t)) throw RegExpParser.tooDeep()
+            throw t
+        }
     }
 
     /**

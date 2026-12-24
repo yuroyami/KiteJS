@@ -333,49 +333,67 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
         }
         val empty = root.ends
         root.ends = false
-        val alternatives = ArrayList<RegExpNode>()
-        if (root.children.isNotEmpty()) alternatives.add(trieNode(root, node.ignoreCase))
-        if (!node.set.isEmpty || alternatives.isEmpty()) alternatives.add(RegExpNode.CharacterSet(node.set))
-        if (empty) alternatives.add(RegExpNode.Empty)
-        // The tree of the strings is in the order of the match already, so it runs in that order.
-        emitOrdered(if (alternatives.size == 1) alternatives[0] else RegExpNode.Alternation(alternatives), back)
-    }
-
-    private fun trieNode(trie: Trie, ignoreCase: Boolean): RegExpNode {
-        val alternatives = ArrayList<RegExpNode>(trie.children.size + 1)
-        for ((c, child) in trie.children) {
-            val same = if (ignoreCase) case.close(c) else CodePointSet.of(c, c)
-            val character = if (same.rangeCount == 1 && same.rangeStart(0) == same.rangeEnd(0) && isUnit(c)) {
-                RegExpNode.Literal(same.rangeStart(0))
-            } else {
-                RegExpNode.CharacterSet(same)
+        // The set of single characters, and the empty string, come after the longer strings.
+        val exits = ArrayList<Int>()
+        if (root.children.isNotEmpty()) {
+            val more = !node.set.isEmpty || empty
+            if (more) op(RegExpOp.SPLIT, 0)
+            val next = hole()
+            emitTrie(root, node.ignoreCase, back)
+            if (more) {
+                op(RegExpOp.JUMP, 0)
+                exits.add(hole())
+                fill(next)
             }
-            val rest = if (child.children.isEmpty()) null else trieNode(child, ignoreCase)
-            alternatives.add(if (rest == null) character else RegExpNode.Sequence(listOf(character, rest)))
         }
-        if (trie.ends) alternatives.add(RegExpNode.Empty)
-        return if (alternatives.size == 1) alternatives[0] else RegExpNode.Alternation(alternatives)
+        if (!node.set.isEmpty || (root.children.isEmpty() && !empty)) {
+            if (empty) op(RegExpOp.SPLIT, 0)
+            val next = hole()
+            op(if (back) RegExpOp.SET_BACK else RegExpOp.SET, setNumber(node.set))
+            if (empty) fill(next)
+        }
+        for (exit in exits) fill(exit)
     }
 
-    /** Emits a tree of [trieNode], whose sequences are already in the order of the match. */
-    private fun emitOrdered(node: RegExpNode, back: Boolean) {
-        when (node) {
-            is RegExpNode.Sequence -> for (item in node.items) emitOrdered(item, back)
-            is RegExpNode.Alternation -> {
-                val exits = ArrayList<Int>()
-                for (i in 0 until node.alternatives.size - 1) {
-                    val unit = if (back) -1 else firstUnit(node.alternatives[i])
-                    if (unit >= 0) op(RegExpOp.SPLIT_UNIT, unit, 0) else op(RegExpOp.SPLIT, 0)
-                    val next = hole()
-                    emitOrdered(node.alternatives[i], back)
-                    op(RegExpOp.JUMP, 0)
-                    exits.add(hole())
-                    fill(next)
-                }
-                emitOrdered(node.alternatives.last(), back)
-                for (exit in exits) fill(exit)
+    /** A node of a [Trie] whose alternatives are being emitted. */
+    private class TrieLevel(val trie: Trie) {
+        val children = trie.children.entries.toList()
+        val count = children.size + (if (trie.ends) 1 else 0)
+        var next = 0
+        var split = -1
+        val exits = ArrayList<Int>()
+    }
+
+    /** Emits the strings of [root] with a list of the open nodes, because a string can be very long. */
+    private fun emitTrie(root: Trie, ignoreCase: Boolean, back: Boolean) {
+        val open = ArrayList<TrieLevel>()
+        open.add(TrieLevel(root))
+        while (open.isNotEmpty()) {
+            val level = open.last()
+            if (level.next == level.count) {
+                for (exit in level.exits) fill(exit)
+                open.removeAt(open.lastIndex)
+                continue
             }
-            else -> emit(node, back)
+            if (level.next > 0) {
+                op(RegExpOp.JUMP, 0)
+                level.exits.add(hole())
+                fill(level.split)
+            }
+            // After the children there is only the end of a string, which matches nothing more.
+            val (c, child) = level.children.getOrNull(level.next++) ?: continue
+            val same = if (ignoreCase) case.close(c) else CodePointSet.of(c, c)
+            val plain = same.rangeCount == 1 && same.rangeStart(0) == same.rangeEnd(0) && isUnit(c)
+            if (level.next < level.count) {
+                if (plain && !back) op(RegExpOp.SPLIT_UNIT, same.rangeStart(0), 0) else op(RegExpOp.SPLIT, 0)
+                level.split = hole()
+            }
+            if (plain) {
+                op(if (back) RegExpOp.CHAR_BACK else RegExpOp.CHAR, same.rangeStart(0))
+            } else {
+                op(if (back) RegExpOp.SET_BACK else RegExpOp.SET, setNumber(same))
+            }
+            if (child.children.isNotEmpty()) open.add(TrieLevel(child))
         }
     }
 
@@ -398,6 +416,11 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
             }
             is RegExpNode.Group -> return collectFirst(node.body, out)
             is RegExpNode.Quantifier -> return if (node.max == 0) true else collectFirst(node.body, out) || node.min == 0
+            is RegExpNode.BackReference -> {
+                // What its group matched, which can be anything, a lookahead before it included.
+                out.add(CodePointSet.ALL)
+                return true
+            }
             else -> return true
         }
         return node.mayBeEmpty

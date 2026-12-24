@@ -407,4 +407,36 @@ class ParserConformanceTest {
         "(function (a = function () {}, { b = () => 1 } = {}) { return a.name + b.name })()" to "ab",
         "({ b: function () {} }).b.name" to "b",
     )
+
+    @Test
+    fun aDynamicFunctionParsesItsPartsApart() = assertAnswers(
+        "new Function('a // the value', 'return a')(1)" to "1",
+        "new Function('a', 'return a // done')(1)" to "1",
+        "new Function('a', 'b', '\\nreturn a + b')(1, 2)" to "3",
+        "String(new Function('a', 'b', 'return a'))" to "function anonymous(a,b\n) {\nreturn a\n}",
+        "String(new Function)" to "function anonymous(\n) {\n\n}",
+        "String((function* () {}).constructor('a', ''))" to "function* anonymous(a\n) {\n\n}",
+        "String((async function () {}).constructor('a // b', ''))" to "async function anonymous(a // b\n) {\n\n}",
+        "String((async function* () {}).constructor())" to "async function* anonymous(\n) {\n\n}",
+        "Function('-->')()" to "undefined",
+        "Function('\\n-->', '')()" to "undefined",
+        "Function('a = 1, { b } = { b: 2 }', 'return a + b')()" to "3",
+        "Function('/*', '*/){ return 7')()" to "throws SyntaxError",
+        "Function('a){}/*', '*/')" to "throws SyntaxError",
+        "Function('a = `', '`) { return a')" to "throws SyntaxError",
+        "Function('}, function () {')" to "throws SyntaxError",
+        "Function('} function x() {')" to "throws SyntaxError",
+        "Function('}/*', '*/{')" to "throws SyntaxError",
+        "Function('-->', '')" to "throws SyntaxError",
+    )
+
+    @Test
+    fun aNameCanBeNull() = assertAnswers(
+        "class A { static name = null } A.name" to "null",
+        "function f() {} Object.defineProperty(f, 'name', { value: null }); f.name" to "null",
+        "function f() {} Object.defineProperty(f, 'name', { value: undefined }); f.name" to "undefined",
+        "class A { static name() {} } typeof A.name" to "function",
+        "function f() {} delete f.name; f.name" to "",
+        "(() => {}).name" to "",
+    )
 }
