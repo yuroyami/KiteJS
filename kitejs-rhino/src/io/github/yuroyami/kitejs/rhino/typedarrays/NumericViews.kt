@@ -64,7 +64,6 @@ public class NativeInt8Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -121,7 +120,6 @@ public class NativeUint8Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -178,7 +176,6 @@ public class NativeUint8ClampedArray : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -235,7 +232,6 @@ public class NativeInt16Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 2, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 2, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -292,7 +288,6 @@ public class NativeUint16Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 2, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 2, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -349,7 +344,6 @@ public class NativeInt32Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 4, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 4, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -406,7 +400,6 @@ public class NativeUint32Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 4, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 4, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -463,7 +456,6 @@ public class NativeFloat16Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 2, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 2, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -520,7 +512,6 @@ public class NativeFloat32Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 4, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 4, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -577,7 +568,6 @@ public class NativeFloat64Array : NativeTypedArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", 8, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 8, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()

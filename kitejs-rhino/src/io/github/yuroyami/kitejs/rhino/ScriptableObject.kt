@@ -443,7 +443,7 @@ public abstract class ScriptableObject :
         attributes: Int = DONTENUM,
         propertyAttributes: Int = DONTENUM or READONLY,
     ) {
-        val f = LambdaFunction(scope, name, length, target, true)
+        val f = LambdaFunction(scope, name, length, target)
         f.setStandardPropertyAttributes(propertyAttributes)
         defineProperty(name, f, attributes)
     }

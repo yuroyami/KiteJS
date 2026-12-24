@@ -61,120 +61,82 @@ public class NativeSet : ScriptableObject() {
     // the number of calls into the other object stays proportional to the smaller one.
 
     private fun js_intersection(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        val otherObj = if (args.isNotEmpty()) args[0] else Undefined.instance
-        val result = newResult(cx, scope)
-        val other = readSetLike(otherObj).callablesThenSize()
-
+        val other = getSetRecord(NativeMap.key(args))
+        val result = newSet(cx, scope)
         if (entries.size <= other.size) {
             for (entry in entries) {
-                if (ScriptRuntime.toBoolean(other.callHas(cx, scope, otherObj, entry.key()))) {
-                    result.js_add(entry.key())
-                }
+                // Read before `has` runs: that may delete the entry, which blanks its key.
+                val key = entry.key()
+                if (other.has(cx, scope, key)) result.js_add(key)
             }
         } else {
-            IteratorLikeIterable(cx, scope, other.keyIterator(cx, scope)).use { it ->
-                for (key in it) if (js_has(key)) result.js_add(key)
-            }
+            other.keys(cx, scope).use { it -> for (key in it) if (js_has(key)) result.js_add(key) }
         }
         return result
     }
 
     private fun js_union(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        val otherObj = if (args.isNotEmpty()) args[0] else Undefined.instance
-        val result = newResult(cx, scope)
-        for (entry in entries) result.js_add(entry.key())
-
-        val other = readSetLike(otherObj).sizeThenCallables()
-        IteratorLikeIterable(cx, scope, other.keyIterator(cx, scope)).use { it ->
+        val other = getSetRecord(NativeMap.key(args))
+        return other.keys(cx, scope).use { it ->
+            val result = copy(cx, scope)
             for (key in it) result.js_add(key)
+            result
         }
-        return result
     }
 
     private fun js_difference(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        val otherObj = if (args.isNotEmpty()) args[0] else Undefined.instance
-        val result = newResult(cx, scope)
-        val other = readSetLike(otherObj).callablesThenSize()
-
-        if (entries.size > other.size) {
-            // Walking the other side is cheaper: copy everything, then take away what it holds.
-            for (entry in entries) result.js_add(entry.key())
-            IteratorLikeIterable(cx, scope, other.keyIterator(cx, scope)).use { it ->
-                for (key in it) {
-                    if (key is Number && key.toDouble() == ScriptRuntime.negativeZero) {
-                        result.js_delete(ScriptRuntime.zeroObj)
-                    } else {
-                        result.js_delete(key)
-                    }
-                }
+        val other = getSetRecord(NativeMap.key(args))
+        // The copy is walked and thinned out, so a change to this set on the way does not show.
+        val result = copy(cx, scope)
+        if (entries.size <= other.size) {
+            for (entry in result.entries) {
+                val key = entry.key()
+                if (other.has(cx, scope, key)) result.js_delete(key)
             }
         } else {
-            for (entry in entries) {
-                if (!ScriptRuntime.toBoolean(other.callHas(cx, scope, otherObj, entry.key()))) {
-                    result.js_add(entry.key())
-                }
-            }
+            other.keys(cx, scope).use { it -> for (key in it) result.js_delete(key) }
         }
         return result
     }
 
     private fun js_symmetricDifference(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        val otherObj = if (args.isNotEmpty()) args[0] else Undefined.instance
-        val result = newResult(cx, scope)
-        val other = readSetLike(otherObj).sizeThenCallables()
-
-        for (entry in entries) {
-            if (!ScriptRuntime.toBoolean(other.callHas(cx, scope, otherObj, entry.key()))) {
-                result.js_add(entry.key())
-            }
+        val other = getSetRecord(NativeMap.key(args))
+        return other.keys(cx, scope).use { it ->
+            val result = copy(cx, scope)
+            // Membership is asked of this set as it is now, which `next` may have changed.
+            for (key in it) if (js_has(key)) result.js_delete(key) else result.js_add(key)
+            result
         }
-        IteratorLikeIterable(cx, scope, other.keyIterator(cx, scope)).use { it ->
-            for (key in it) if (!js_has(key)) result.js_add(key)
-        }
-        return result
     }
 
     private fun js_isSubsetOf(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        val otherObj = if (args.isNotEmpty()) args[0] else Undefined.instance
-        val other = readSetLike(otherObj).callablesThenSize()
-
+        val other = getSetRecord(NativeMap.key(args))
         // A bigger set can never be a subset.
         if (entries.size > other.size) return false
-        for (entry in entries) {
-            if (!ScriptRuntime.toBoolean(other.callHas(cx, scope, otherObj, entry.key()))) return false
-        }
+        for (entry in entries) if (!other.has(cx, scope, entry.key())) return false
         return true
     }
 
     private fun js_isSupersetOf(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        val otherObj = if (args.isNotEmpty()) args[0] else Undefined.instance
-        val other = readSetLike(otherObj).sizeThenCallables()
-
-        IteratorLikeIterable(cx, scope, other.keyIterator(cx, scope)).use { it ->
-            for (value in it) if (!js_has(value)) return false
-        }
+        val other = getSetRecord(NativeMap.key(args))
+        if (entries.size < other.size) return false
+        other.keys(cx, scope).use { it -> for (key in it) if (!js_has(key)) return false }
         return true
     }
 
     private fun js_isDisjointFrom(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        val otherObj = if (args.isNotEmpty()) args[0] else Undefined.instance
-        val other = readSetLike(otherObj).callablesThenSize()
-
+        val other = getSetRecord(NativeMap.key(args))
         if (entries.size <= other.size) {
-            for (entry in entries) {
-                if (ScriptRuntime.toBoolean(other.callHas(cx, scope, otherObj, entry.key()))) return false
-            }
+            for (entry in entries) if (other.has(cx, scope, entry.key())) return false
         } else {
-            IteratorLikeIterable(cx, scope, other.keyIterator(cx, scope)).use { it ->
-                for (key in it) if (js_has(key)) return false
-            }
+            other.keys(cx, scope).use { it -> for (key in it) if (js_has(key)) return false }
         }
         return true
     }
 
-    private fun newResult(cx: Context, scope: Scriptable): NativeSet {
-        val result = cx.newObject(scope, CLASS_NAME) as NativeSet
-        result.instanceOfSet = true
+    private fun copy(cx: Context, scope: Scriptable): NativeSet {
+        val result = newSet(cx, scope)
+        for (entry in entries) result.entries.put(entry.key(), entry.value())
         return result
     }
 
@@ -191,8 +153,10 @@ public class NativeSet : ScriptableObject() {
                 CLASS_NAME,
                 0,
                 LambdaConstructor.CONSTRUCTOR_NEW,
-                SerializableConstructable { icx, s, args -> jsConstructor(icx, s, args) },
+                SerializableConstructable { _, _, _ -> NativeSet().also { it.instanceOfSet = true } },
             )
+            constructor.initializer = { icx, s, set, args -> loadFromIterable(icx, s, set as NativeSet, NativeMap.key(args)) }
+            Intrinsics.register(scope, CLASS_NAME, constructor)
             constructor.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
 
             val propAttrs = DONTENUM or READONLY
@@ -201,7 +165,7 @@ public class NativeSet : ScriptableObject() {
             constructor.definePrototypeMethod(scope, "has", 1, SerializableCallable { _, _, thisObj, args -> realThis(thisObj, "add").js_has(NativeMap.key(args)) }, DONTENUM, propAttrs)
             constructor.definePrototypeMethod(scope, "clear", 0, SerializableCallable { _, _, thisObj, _ -> realThis(thisObj, "add").js_clear() }, DONTENUM, propAttrs)
             constructor.definePrototypeMethod(scope, "values", 0, SerializableCallable { _, s, thisObj, _ -> realThis(thisObj, "values").js_iterator(s, NativeCollectionIterator.Type.VALUES) }, DONTENUM, propAttrs)
-            constructor.definePrototypeAlias("values", "keys", propAttrs)
+            constructor.definePrototypeAlias("values", "keys", DONTENUM)
             constructor.definePrototypeAlias("values", SymbolKey.ITERATOR, DONTENUM)
 
             constructor.definePrototypeMethod(scope, "forEach", 1, SerializableCallable { icx, s, thisObj, args ->
@@ -224,7 +188,6 @@ public class NativeSet : ScriptableObject() {
             desc.put("enumerable", desc, false)
             desc.put("configurable", desc, true)
             val sizeFunc = LambdaFunction(scope, "get size", 0, SerializableCallable { _, _, thisObj, _ -> realThis(thisObj, "add").js_getSize() })
-            sizeFunc.setPrototypeProperty(Undefined.instance)
             desc.put("get", desc, sizeFunc)
             constructor.definePrototypeProperty(cx, "size", desc)
             constructor.definePrototypeProperty(cx, GETSIZE, desc)
@@ -239,31 +202,24 @@ public class NativeSet : ScriptableObject() {
             return constructor
         }
 
-        private fun jsConstructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable {
-            val ns = NativeSet()
-            ns.instanceOfSet = true
-            if (args.isNotEmpty()) loadFromIterable(cx, scope, ns, NativeMap.key(args))
-            return ns
+        /** An empty set of [scope]'s realm, made without asking the global `Set` (ECMA-262, 24.2.4). */
+        private fun newSet(cx: Context, scope: Scriptable): NativeSet {
+            val result = NativeSet()
+            result.instanceOfSet = true
+            result.parentScope = getTopLevelScope(scope)
+            result.prototype = (Intrinsics.constructor(cx, scope, CLASS_NAME) as BaseFunction).prototypeProperty as Scriptable?
+            return result
         }
 
         /**
-         * Fills a new set from an iterable. `add` is looked up on the prototype rather than called
-         * directly, because a script may have replaced it.
+         * Fills a new set from an iterable. `add` comes from the set itself, so a subclass that
+         * overrides it sees each entry (ECMA-262, 24.2.2.1).
          */
         internal fun loadFromIterable(cx: Context, scope: Scriptable, set: ScriptableObject, arg1: Any?) {
-            if (arg1 == null || Undefined.instance == arg1) return
-            val ito = ScriptRuntime.callIterator(arg1, cx, scope)
-            if (Undefined.instance == ito) return
-
-            // The set is not finished being built, so a throwaway instance provides the prototype.
-            val dummy = ensureScriptableObject(cx.newObject(scope, set.className))
-            val add = ScriptRuntime.getPropAndThis(dummy.prototype, "add", cx, scope)!!.callable
-
-            IteratorLikeIterable(cx, scope, ito).use { it ->
-                for (value in it) {
-                    val finalVal = if (value === Scriptable.NOT_FOUND) Undefined.instance else value
-                    add.call(cx, scope, set, arrayOf(finalVal))
-                }
+            if (arg1 == null || Undefined.isUndefined(arg1)) return
+            val add = NativeMap.adder(set, "add")
+            IteratorLikeIterable(cx, scope, ScriptRuntime.callIterator(arg1, cx, scope)).use { it ->
+                for (value in it) add.call(cx, scope, set, arrayOf(value))
             }
         }
 
@@ -274,75 +230,36 @@ public class NativeSet : ScriptableObject() {
             return ns
         }
 
-        /** What the spec calls GetSetRecord, before the parts have been checked. */
-        private fun readSetLike(otherObj: Any?): RawSetLike {
-            val scriptable = ensureScriptable(otherObj)
-            val sizeVal = getProperty(scriptable, "size")
-            val hasVal = getProperty(scriptable, "has")
-            val keysVal = getProperty(scriptable, "keys")
-            if (sizeVal === Scriptable.NOT_FOUND) throw ScriptRuntime.typeError("Set-like object must have a 'size' property")
-            if (hasVal === Scriptable.NOT_FOUND) throw ScriptRuntime.typeError("Set-like object must have a 'has' method")
-            if (keysVal === Scriptable.NOT_FOUND) throw ScriptRuntime.typeError("Set-like object must have a 'keys' method")
-            return RawSetLike(scriptable, sizeVal, hasVal, keysVal)
+        /** GetSetRecord (ECMA-262, 24.2.1.2): `size` is read and converted before `has` and `keys` are read. */
+        private fun getSetRecord(obj: Any?): SetRecord {
+            if (obj !is Scriptable || !ScriptRuntime.isObject(obj)) {
+                throw ScriptRuntime.typeErrorById("msg.arg.not.object", ScriptRuntime.typeOf(obj))
+            }
+            val rawSize = getProperty(obj, "size")
+            val size = if (rawSize === Scriptable.NOT_FOUND) Double.NaN else ScriptRuntime.toNumber(rawSize)
+            if (size.isNaN()) throw ScriptRuntime.typeError("size is not a number")
+            val intSize = ScriptRuntime.toInteger(size)
+            if (intSize < 0) throw ScriptRuntime.rangeError("size is negative")
+            return SetRecord(obj, intSize, NativeMap.adder(obj, "has"), NativeMap.adder(obj, "keys"))
         }
 
-        /**
-         * The three parts read but not yet checked. Which check comes first is observable when the
-         * other object is wrong in more than one way, so the two orders upstream uses both exist.
-         */
-        private class RawSetLike(
-            val scriptable: Scriptable,
-            val sizeVal: Any?,
-            val hasVal: Any?,
-            val keysVal: Any?,
-        ) {
-            fun callablesThenSize(): SetLike {
-                requireCallable(hasVal, "has")
-                requireCallable(keysVal, "keys")
-                return SetLike(scriptable, hasVal as Callable, keysVal as Callable, requireSize(sizeVal))
-            }
-
-            fun sizeThenCallables(): SetLike {
-                val size = requireSize(sizeVal)
-                requireCallable(hasVal, "has")
-                requireCallable(keysVal, "keys")
-                return SetLike(scriptable, hasVal as Callable, keysVal as Callable, size)
-            }
-        }
-
-        /** A checked set-like object: its `has`, its `keys` and how many entries it claims. */
-        private class SetLike(
-            private val scriptable: Scriptable,
+        /** A set-like object: its `has`, its `keys` and how many entries it claims. */
+        private class SetRecord(
+            private val obj: Scriptable,
+            val size: Double,
             private val hasMethod: Callable,
             private val keysMethod: Callable,
-            val size: Int,
         ) {
-            fun callHas(cx: Context, scope: Scriptable, obj: Any?, key: Any?): Any? =
-                hasMethod.call(cx, scope, ensureScriptable(obj), arrayOf(key))
+            fun has(cx: Context, scope: Scriptable, key: Any?): Boolean =
+                ScriptRuntime.toBoolean(hasMethod.call(cx, scope, obj, arrayOf(key)))
 
-            fun keyIterator(cx: Context, scope: Scriptable): Any? =
-                ScriptRuntime.callIterator(keysMethod.call(cx, scope, scriptable, ScriptRuntime.emptyArgs), cx, scope)
-        }
-
-        private fun requireCallable(value: Any?, name: String) {
-            if (value !is Callable) {
-                throw ScriptRuntime.typeErrorById("msg.isnt.function", name, ScriptRuntime.typeOf(value))
-            }
-        }
-
-        private fun requireSize(sizeVal: Any?): Int {
-            val d = ScriptRuntime.toNumber(sizeVal)
-            if (d.isNaN()) throw ScriptRuntime.typeError("size is not a number")
-            // An infinite size means "bigger than anything here", so the walk goes the other way.
-            return if (d.isInfinite()) Int.MAX_VALUE else floor(d)
-        }
-
-        private fun floor(d: Double): Int {
-            val f = kotlin.math.floor(d)
-            return when {
-                f >= Int.MAX_VALUE.toDouble() -> Int.MAX_VALUE
-                f <= Int.MIN_VALUE.toDouble() -> Int.MIN_VALUE
-                else -> f.toInt()
+            /** What `keys()` returns only has to be an object with `next`; it need not be iterable. */
+            fun keys(cx: Context, scope: Scriptable): IteratorLikeIterable {
+                val iterator = keysMethod.call(cx, scope, obj, ScriptRuntime.emptyArgs)
+                if (!ScriptRuntime.isObject(iterator)) {
+                    throw ScriptRuntime.typeErrorById("msg.iterator.result.not.object", ScriptRuntime.toString(iterator))
+                }
+                return IteratorLikeIterable(cx, scope, iterator)
             }
         }
     }

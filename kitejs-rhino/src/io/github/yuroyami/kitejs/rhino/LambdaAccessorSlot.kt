@@ -112,12 +112,16 @@ public class LambdaAccessorSlot : Slot {
             else cx.withRealm(getterFunction!!.declarationScope!!) { g.apply(start) }
     }
 
+    /** The name an accessor function takes from its key: a symbol goes in brackets (ECMA-262, 10.2.9). */
+    private val functionName: String
+        get() = name.let { if (it is SymbolKey) "[" + it.name + "]" else it.toString() }
+
     public fun setGetter(scope: Scriptable, getter: ScriptableObject.LambdaGetterFunction?) {
         this.getter = getter
         if (getter != null) {
             getterFunction = LambdaFunction(
                 scope,
-                "get " + this.name,
+                "get " + functionName,
                 0,
                 { _, _, thisObj, _ -> getter.apply(thisObj) },
             )
@@ -129,7 +133,7 @@ public class LambdaAccessorSlot : Slot {
         if (setter != null) {
             setterFunction = LambdaFunction(
                 scope,
-                "set " + this.name,
+                "set " + functionName,
                 1,
                 { _, _, thisObj, args ->
                     setter.accept(thisObj, if (args.isNotEmpty()) args[0] else Undefined.instance)

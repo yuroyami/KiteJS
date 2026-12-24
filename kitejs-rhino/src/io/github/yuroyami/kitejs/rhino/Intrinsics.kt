@@ -35,6 +35,9 @@ internal object Intrinsics {
         return registered(top, name) ?: ScriptRuntime.getExistingCtor(cx, top, name)
     }
 
+    /** A function other than a constructor that was recorded with [register]. */
+    fun function(scope: Scriptable, name: String): Function? = registered(ScriptableObject.getTopLevelScope(scope), name)
+
     private fun registered(top: Scriptable, name: String): Function? =
         (top as? ScriptableObject)?.getAssociatedValue(Key(name)) as Function?
 }

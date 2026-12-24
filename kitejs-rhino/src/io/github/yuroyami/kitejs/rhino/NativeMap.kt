@@ -26,7 +26,11 @@ public class NativeMap : ScriptableObject() {
 
     private fun js_delete(arg: Any?): Any = entries.deleteEntry(arg)
 
-    private fun js_get(arg: Any?): Any? = entries.getEntry(arg)?.value() ?: Undefined.instance
+    private fun js_get(arg: Any?): Any? {
+        // A stored null is null, not a missing entry.
+        val entry = entries.getEntry(arg) ?: return Undefined.instance
+        return entry.value()
+    }
 
     private fun js_has(arg: Any?): Any = entries.has(arg)
 
@@ -61,8 +65,9 @@ public class NativeMap : ScriptableObject() {
                 CLASS_NAME,
                 0,
                 LambdaConstructor.CONSTRUCTOR_NEW,
-                SerializableConstructable { icx, s, args -> jsConstructor(icx, s, args) },
+                SerializableConstructable { _, _, _ -> NativeMap().also { it.instanceOfMap = true } },
             )
+            constructor.initializer = { icx, s, map, args -> loadFromIterable(icx, s, map as NativeMap, key(args)) }
             constructor.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
 
             constructor.defineConstructorMethod(scope, "groupBy", 2, SerializableCallable { icx, s, _, args -> jsGroupBy(icx, s, constructor, args) })
@@ -101,13 +106,6 @@ public class NativeMap : ScriptableObject() {
             return constructor
         }
 
-        private fun jsConstructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable {
-            val nm = NativeMap()
-            nm.instanceOfMap = true
-            if (args.isNotEmpty()) loadFromIterable(cx, scope, nm, key(args))
-            return nm
-        }
-
         /**
          * `Map.groupBy` makes a Map of its own realm, so it builds one with [map], the constructor
          * it belongs to. Upstream built it with whatever the global `Map` held and cast the result,
@@ -130,19 +128,21 @@ public class NativeMap : ScriptableObject() {
         }
 
         /**
-         * Fills a new map from an iterable of `[key, value]` pairs. `set` is looked up on the
-         * prototype rather than called directly, because a script may have replaced it.
+         * Fills a new map from an iterable of `[key, value]` pairs. `set` comes from the map itself,
+         * so a subclass that overrides it sees each entry (ECMA-262, 24.1.1.1).
          */
         internal fun loadFromIterable(cx: Context, scope: Scriptable, map: ScriptableObject, arg1: Any?) {
-            if (arg1 == null || Undefined.instance == arg1) return
-            val ito = ScriptRuntime.callIterator(arg1, cx, scope)
-            if (Undefined.instance == ito) return
-
-            val proto = getClassPrototype(scope, map.className)
-            val set = ScriptRuntime.getPropAndThis(proto, "set", cx, scope)!!.callable
+            if (arg1 == null || Undefined.isUndefined(arg1)) return
+            val set = adder(map, "set")
             ScriptRuntime.loadFromIterable(cx, scope, arg1) { k, v ->
                 set.call(cx, scope, map, arrayOf(k, v))
             }
+        }
+
+        /** The method [name] of [collection], which has to be callable. */
+        internal fun adder(collection: Scriptable, name: String): Callable {
+            val method = getProperty(collection, name)
+            return method as? Callable ?: throw ScriptRuntime.notFunctionError(if (method === Scriptable.NOT_FOUND) Undefined.instance else method, name)
         }
 
         private fun realThis(thisObj: Scriptable?, name: String): NativeMap {

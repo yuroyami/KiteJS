@@ -17,13 +17,13 @@ public open class LambdaFunction : BaseFunction {
 
     override val arity: Int get() = length
 
-    /** [defaultPrototype] gives the new function a `prototype` property of its own. */
+    /** [defaultPrototype] gives the new function a `prototype` property, which only a constructor has. */
     public constructor(
         scope: Scriptable,
         name: String,
         length: Int,
         target: SerializableCallable?,
-        defaultPrototype: Boolean = true,
+        defaultPrototype: Boolean = false,
     ) {
         this.target = target
         this.functionName = name

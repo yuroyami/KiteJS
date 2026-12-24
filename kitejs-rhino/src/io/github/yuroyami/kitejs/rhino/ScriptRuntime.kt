@@ -7,6 +7,9 @@ package io.github.yuroyami.kitejs.rhino
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.api.dtoa.DecimalParser
 import io.github.yuroyami.kitejs.api.dtoa.DoubleFormatter
+import io.github.yuroyami.kitejs.rhino.typedarrays.NativeArrayBuffer
+import io.github.yuroyami.kitejs.rhino.typedarrays.NativeArrayBufferView
+import io.github.yuroyami.kitejs.rhino.typedarrays.NativeAtomics
 import kotlin.math.ceil
 import kotlin.math.floor
 import io.github.yuroyami.kitejs.rhino.ast.FunctionNode
@@ -807,10 +810,27 @@ public object ScriptRuntime {
     internal fun defaultObjectToString(obj: Scriptable?): String {
         if (obj == null) return "[object Null]"
         if (Undefined.isUndefined(obj)) return "[object Undefined]"
+        // The built-in tag comes first (ECMA-262, 20.1.3.6): IsArray throws for a revoked proxy.
+        val builtInTag = builtInTag(obj)
         // NOT_FOUND is not a CharSequence, so a missing tag needs no separate check.
         val tagValue = ScriptableObject.getProperty(obj, SymbolKey.TO_STRING_TAG)
         if (tagValue is CharSequence) return LimitedText(tagValue.length + 9).append("[object ").append(tagValue).append(']').toString()
-        return "[object " + obj.className + "]"
+        return "[object $builtInTag]"
+    }
+
+    /**
+     * The tag of an object that brings none in `Symbol.toStringTag`. The kinds whose prototype has
+     * one are plain objects without it. A class of the host keeps its own class name.
+     */
+    private fun builtInTag(obj: Scriptable): String = when (obj) {
+        is NativeProxy -> if (NativeArray.isArray(obj)) "Array" else if (obj is Callable) "Function" else "Object"
+        is NativeScript -> obj.className
+        is BaseFunction -> "Function"
+        is NativeMap, is NativeSet, is NativeWeakMap, is NativeWeakSet, is NativeWeakRef, is NativeFinalizationRegistry,
+        is NativePromise, is NativeSymbol, is NativeBigInt, is NativeMath, is NativeJSON, is NativeReflect, is NativeAtomics,
+        is NativeArrayBuffer, is NativeArrayBufferView, is ES6Iterator, is ES6Generator,
+        is NativeAsyncGenerator, is AsyncFromSyncIterator -> "Object"
+        else -> obj.className
     }
 
     // ---- Wiring a new object into its scope ----------------------------------------------------
@@ -1374,22 +1394,12 @@ public object ScriptRuntime {
      */
     public fun loadFromIterable(cx: Context, scope: Scriptable, arg1: Any?, setter: (Any?, Any?) -> Unit): Boolean {
         if (arg1 == null || Undefined.isUndefined(arg1)) return false
-        // Call the "[Symbol.iterator]" property as a function.
-        val ito = callIterator(arg1, cx, scope)
-        if (Undefined.isUndefined(ito)) {
-            // Per spec, ignore if the iterator is undefined.
-            return false
-        }
-        // Finally, run through all the iterated values and add them.
-        IteratorLikeIterable(cx, scope, ito).use { it ->
+        IteratorLikeIterable(cx, scope, callIterator(arg1, cx, scope)).use { it ->
             for (value in it) {
-                val sVal = ScriptableObject.ensureScriptable(value)
-                if (sVal is Symbol) {
-                    throw typeErrorById("msg.arg.not.object", typeOf(sVal))
-                }
-                var finalKey = sVal.get(0, sVal)
+                if (value !is Scriptable || !isObject(value)) throw typeErrorById("msg.arg.not.object", typeOf(value))
+                var finalKey = ScriptableObject.getProperty(value, 0)
                 if (finalKey === Scriptable.NOT_FOUND) finalKey = Undefined.instance
-                var finalVal = sVal.get(1, sVal)
+                var finalVal = ScriptableObject.getProperty(value, 1)
                 if (finalVal === Scriptable.NOT_FOUND) finalVal = Undefined.instance
                 setter(finalKey, finalVal)
             }
@@ -1410,11 +1420,17 @@ public object ScriptRuntime {
         return ctor.construct(cx, scope, args)
     }
 
+    /** The longest argument list taken from an array-like that only says how long it is. */
+    private const val MAX_CLAIMED_ELEMENTS = 1 shl 23
+
     /** The elements of an array-like object, with holes read as `undefined`. */
     public fun getArrayElements(obj: Scriptable): Array<Any?> {
         val cx = Context.getContext()
         val longLen = NativeArray.getLengthProperty(cx, obj)
-        require(longLen <= Int.MAX_VALUE)
+        // An array holds what it claims; anything else gets no memory for a length it made up.
+        if (longLen > MAX_CLAIMED_ELEMENTS && (obj as? NativeArray)?.denseOnly != true) {
+            throw rangeErrorById("msg.arraylength.bad")
+        }
         val len = longLen.toInt()
         if (len == 0) return emptyArgs
         return Array(len) { i ->

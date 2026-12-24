@@ -272,6 +272,7 @@ public class NativePromise : ScriptableObject() {
     /** Runs `Promise.all` and `Promise.allSettled`, which differ only in how a rejection lands. */
     private class PromiseAllResolver(
         val iterator: IteratorLikeIterable.Itr,
+        val resolve: Callable,
         val thisObj: Scriptable,
         val capability: Capability,
         val failFast: Boolean,
@@ -283,21 +284,10 @@ public class NativePromise : ScriptableObject() {
 
         fun resolve(topCx: Context, topScope: Scriptable): Any? {
             var index = 0
-            // Looked up first, so a throw here happens before the iterator is touched.
-            val resolve = ScriptRuntime.getPropAndThis(thisObj, "resolve", topCx, topScope)!!
-
             while (true) {
                 if (index == MAX_PROMISES) throw ScriptRuntime.rangeErrorById("msg.promise.all.toobig")
-                val hasNext: Boolean
-                var nextVal: Any? = Undefined.instance
-                var nextOk = false
-                try {
-                    hasNext = iterator.hasNext()
-                    if (hasNext) nextVal = iterator.next()
-                    nextOk = true
-                } finally {
-                    if (!nextOk) iterator.isDone = true
-                }
+                val hasNext = iterator.hasNext()
+                val nextVal = if (hasNext) iterator.next() else Undefined.instance
 
                 if (!hasNext) {
                     if (--remainingElements == 0) finalResolution(topCx, topScope)
@@ -306,7 +296,7 @@ public class NativePromise : ScriptableObject() {
 
                 values.add(Undefined.instance)
 
-                val nextPromise = resolve.call(topCx, topScope, arrayOf(nextVal))
+                val nextPromise = resolve.call(topCx, topScope, thisObj, arrayOf(nextVal))
                 val eltResolver = PromiseElementResolver(index)
                 val resolveFunc = LambdaFunction(topScope, 1, SerializableCallable { cx, scope, _, args ->
                     var value = if (args.isNotEmpty()) args[0] else Undefined.instance
@@ -324,7 +314,7 @@ public class NativePromise : ScriptableObject() {
                     // allSettled turns a rejection into an ordinary result, so nothing fails fast.
                     val resolveSettledRejection = LambdaFunction(topScope, 1, SerializableCallable { cx, scope, _, args ->
                         val r = cx.newObject(scope)
-                        r.put("status", r, " rejected")
+                        r.put("status", r, "rejected")
                         r.put("reason", r, if (args.isNotEmpty()) args[0] else Undefined.instance)
                         eltResolver.resolve(cx, scope, r, this)
                     })
@@ -353,6 +343,7 @@ public class NativePromise : ScriptableObject() {
     /** Runs `Promise.any`, which settles on the first success and gathers every failure. */
     private class PromiseAnyRejector(
         val iterator: IteratorLikeIterable.Itr,
+        val resolve: Callable,
         val thisObj: Scriptable,
         val capability: Capability,
     ) {
@@ -361,20 +352,10 @@ public class NativePromise : ScriptableObject() {
 
         fun reject(topCx: Context, topScope: Scriptable): Any? {
             var index = 0
-            val resolve = ScriptRuntime.getPropAndThis(thisObj, "resolve", topCx, topScope)!!
-
             while (true) {
                 if (index == MAX_PROMISES) throw ScriptRuntime.rangeErrorById("msg.promise.any.toobig")
-                val hasNext: Boolean
-                var nextVal: Any? = Undefined.instance
-                var nextOk = false
-                try {
-                    hasNext = iterator.hasNext()
-                    if (hasNext) nextVal = iterator.next()
-                    nextOk = true
-                } finally {
-                    if (!nextOk) iterator.isDone = true
-                }
+                val hasNext = iterator.hasNext()
+                val nextVal = if (hasNext) iterator.next() else Undefined.instance
 
                 if (!hasNext) {
                     if (--remainingElements == 0) {
@@ -389,7 +370,7 @@ public class NativePromise : ScriptableObject() {
 
                 errors.add(Undefined.instance)
 
-                val nextPromise = resolve.call(topCx, topScope, arrayOf(nextVal))
+                val nextPromise = resolve.call(topCx, topScope, thisObj, arrayOf(nextVal))
                 val eltResolver = PromiseElementResolver(index)
                 val rejectFunc = LambdaFunction(topScope, 1, SerializableCallable { cx, scope, _, args ->
                     eltResolver.reject(cx, scope, if (args.isNotEmpty()) args[0] else Undefined.instance, this)
@@ -595,115 +576,67 @@ public class NativePromise : ScriptableObject() {
             return cap.promise
         }
 
-        private fun doAll(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>, failFast: Boolean): Any? {
+        /**
+         * What `all`, `allSettled`, `any` and `race` share: the constructor's `resolve` is read and
+         * checked before the iterable is opened, an error rejects the promise, and an iterator that
+         * has not ended is closed without hiding that error (ECMA-262, 27.2.4.1).
+         */
+        private fun combinator(
+            cx: Context,
+            scope: Scriptable,
+            thisObj: Scriptable?,
+            args: Array<Any?>,
+            walk: (iterator: IteratorLikeIterable.Itr, resolve: Callable, constructor: Scriptable, cap: Capability) -> Any?,
+        ): Any? {
             val cap = Capability(cx, scope, thisObj)
-            val arg = if (args.isNotEmpty()) args[0] else Undefined.instance
-
-            val iterable: IteratorLikeIterable
+            // Capability threw above if `this` was not a constructor, so it is an object here.
+            val constructor = checkNotNull(thisObj)
             try {
-                iterable = IteratorLikeIterable(cx, scope, ScriptRuntime.callIterator(arg, cx, scope))
-            } catch (re: RhinoException) {
-                cap.reject.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(getErrorObject(cx, scope, re)))
-                return cap.promise
-            }
-
-            val iterator = iterable.iterator()
-            try {
-                // Capability threw above if `this` was not a constructor, so it is an object here.
-                val resolver = PromiseAllResolver(iterator, checkNotNull(thisObj), cap, failFast)
-                try {
-                    return resolver.resolve(cx, scope)
-                } finally {
-                    if (!iterator.isDone) iterable.close()
-                }
+                val resolve = getProperty(constructor, "resolve")
+                if (resolve !is Callable) throw ScriptRuntime.notFunctionError(if (resolve === Scriptable.NOT_FOUND) Undefined.instance else resolve, "resolve")
+                val arg = if (args.isNotEmpty()) args[0] else Undefined.instance
+                return IteratorLikeIterable(cx, scope, ScriptRuntime.callIterator(arg, cx, scope)).use { walk(it.iterator(), resolve, constructor, cap) }
             } catch (re: RhinoException) {
                 cap.reject.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(getErrorObject(cx, scope, re)))
                 return cap.promise
             }
         }
 
-        private fun race(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            val cap = Capability(cx, scope, thisObj)
-            val arg = if (args.isNotEmpty()) args[0] else Undefined.instance
-
-            val iterable: IteratorLikeIterable
-            try {
-                iterable = IteratorLikeIterable(cx, scope, ScriptRuntime.callIterator(arg, cx, scope))
-            } catch (re: RhinoException) {
-                cap.reject.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(getErrorObject(cx, scope, re)))
-                return cap.promise
+        private fun doAll(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>, failFast: Boolean): Any? =
+            combinator(cx, scope, thisObj, args) { iterator, resolve, promise, cap ->
+                PromiseAllResolver(iterator, resolve, promise, cap, failFast).resolve(cx, scope)
             }
 
-            val iterator = iterable.iterator()
-            try {
-                try {
-                    // Capability threw above if `this` was not a constructor.
-                    return performRace(cx, scope, iterator, checkNotNull(thisObj), cap)
-                } finally {
-                    if (!iterator.isDone) iterable.close()
-                }
-            } catch (re: RhinoException) {
-                cap.reject.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(getErrorObject(cx, scope, re)))
-                return cap.promise
+        private fun race(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
+            combinator(cx, scope, thisObj, args) { iterator, resolve, promise, cap ->
+                performRace(cx, scope, iterator, resolve, promise, cap)
             }
-        }
 
         private fun performRace(
             cx: Context,
             scope: Scriptable,
             iterator: IteratorLikeIterable.Itr,
+            resolve: Callable,
             thisObj: Scriptable,
             cap: Capability,
         ): Any? {
-            val resolve = ScriptRuntime.getPropAndThis(thisObj, "resolve", cx, scope)!!
-
             while (true) {
-                val hasNext: Boolean
-                var nextVal: Any? = Undefined.instance
-                var nextOk = false
-                try {
-                    hasNext = iterator.hasNext()
-                    if (hasNext) nextVal = iterator.next()
-                    nextOk = true
-                } finally {
-                    if (!nextOk) iterator.isDone = true
-                }
+                val hasNext = iterator.hasNext()
+                val nextVal = if (hasNext) iterator.next() else Undefined.instance
 
                 if (!hasNext) return cap.promise
 
-                val nextPromise = resolve.call(cx, scope, arrayOf(nextVal))
+                val nextPromise = resolve.call(cx, scope, thisObj, arrayOf(nextVal))
                 // Every entry gets the same pair; the resolvers themselves drop all but the first.
                 val thenFunc = ScriptRuntime.getPropAndThis(nextPromise, "then", cx, scope)!!
                 thenFunc.call(cx, scope, arrayOf(cap.resolve, cap.reject))
             }
         }
 
-        private fun any(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            val cap = Capability(cx, scope, thisObj)
-            val arg = if (args.isNotEmpty()) args[0] else Undefined.instance
-
-            val iterable: IteratorLikeIterable
-            try {
-                iterable = IteratorLikeIterable(cx, scope, ScriptRuntime.callIterator(arg, cx, scope))
-            } catch (re: RhinoException) {
-                cap.reject.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(getErrorObject(cx, scope, re)))
-                return cap.promise
+        private fun any(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
+            combinator(cx, scope, thisObj, args) { iterator, resolve, promise, cap ->
+                PromiseAnyRejector(iterator, resolve, promise, cap).reject(cx, scope)
             }
-
-            val iterator = iterable.iterator()
-            try {
-                // Capability threw above if `this` was not a constructor.
-                val rejector = PromiseAnyRejector(iterator, checkNotNull(thisObj), cap)
-                try {
-                    return rejector.reject(cx, scope)
-                } finally {
-                    if (!iterator.isDone) iterable.close()
-                }
-            } catch (re: RhinoException) {
-                cap.reject.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(getErrorObject(cx, scope, re)))
-                return cap.promise
-            }
-        }
 
         private fun withResolvers(cx: Context, scope: Scriptable, thisObj: Scriptable?): Any? {
             if (!ScriptRuntime.isObject(thisObj)) {

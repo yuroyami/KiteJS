@@ -2645,7 +2645,7 @@ public class Interpreter : Evaluator {
             } else {
                 obj = null
             }
-            return ScriptRuntime.getApplyOrCallThis(cx, target.declarationScope!!, obj, indexReg, target)
+            return ScriptRuntime.getApplyOrCallThis(cx, target.declarationScope ?: cx.currentRealm!!, obj, indexReg, target)
         }
 
         private fun <T : ScriptOrFn<T>> initFrame(

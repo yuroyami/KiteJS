@@ -42,8 +42,9 @@ public class NativeWeakSet : ScriptableObject() {
                 CLASS_NAME,
                 0,
                 LambdaConstructor.CONSTRUCTOR_NEW,
-                SerializableConstructable { icx, s, args -> jsConstructor(icx, s, args) },
+                SerializableConstructable { _, _, _ -> NativeWeakSet().also { it.instanceOfWeakSet = true } },
             )
+            constructor.initializer = { icx, s, set, args -> NativeSet.loadFromIterable(icx, s, set as NativeWeakSet, NativeMap.key(args)) }
             constructor.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
 
             constructor.definePrototypeMethod(scope, "add", 1, SerializableCallable { _, _, thisObj, args ->
@@ -59,19 +60,11 @@ public class NativeWeakSet : ScriptableObject() {
 
             constructor.definePrototypeProperty(SymbolKey.TO_STRING_TAG, CLASS_NAME, DONTENUM or READONLY)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
             }
             return constructor
-        }
-
-        private fun jsConstructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable {
-            val ns = NativeWeakSet()
-            ns.instanceOfWeakSet = true
-            if (args.isNotEmpty()) NativeSet.loadFromIterable(cx, scope, ns, NativeMap.key(args))
-            return ns
         }
 
         private fun isValidValue(v: Any?): Boolean =

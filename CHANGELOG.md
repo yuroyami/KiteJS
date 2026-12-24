@@ -67,6 +67,17 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Rhino: creating a function allocates about a quarter less (#394).
 - Rhino: a method of the Date, RegExp and Error prototypes can be deleted, redefined and replaced by an accessor like any property (#395, #396, #397).
 - Rhino: two error messages are sentences again (#398), and `Function.prototype.toString` rejects what is no function without calling it (#400).
+- Rhino: `Map.prototype.get` gives back a stored `null` (#266), and `Promise.allSettled` reports `rejected` without a leading space (#267).
+- Rhino: the Map, Set, WeakMap and WeakSet constructors open the iterable once, call the `set` or `add` of a subclass, read an entry's `0` and `1` with [[Get]], and do not look at the global of their name (#268, #269, #294).
+- Rhino: a loop over a Map or Set that deletes the last entry goes on to what is added afterwards (#270).
+- Rhino: a missing or wrong argument to `Array.join` and its relatives, `Error.captureStackTrace`, `apply` and `padStart` is an error the script can catch (#271).
+- Rhino: Array methods read holes from the prototype, ask a proxy what it has, make a subclass once with the right length, and flatten without a copy per level (#272, #273, #274, #275, #276).
+- Rhino: `Array.prototype.toString` calls `join`, and a cyclic array joins as in V8 (#277).
+- Rhino: `join`, `sort` and `apply` take no memory for a length an object only claims, and count towards the instruction budget (#278).
+- Rhino: the Set methods accept any set-like object and work on what they read before calling it (#279, #280).
+- Rhino: `Object.prototype.toString` prints `[object Object]` for a Map, a Promise or a proxy without a tag (#281), and `String(proxy)` of a function works (#284).
+- Rhino: the Promise combinators check `resolve` before they open the iterable, and keep the first error (#295).
+- Rhino: names, attributes and `prototype` properties of the built-in functions match the standard (#296, #297, #298), and `[].indexOf` ignores its start index (#299).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

@@ -384,6 +384,19 @@ public class NativeArray : ScriptableObject {
         return longLen.toInt()
     }
 
+    private fun hasHole(): Boolean {
+        val dense = dense!!
+        for (i in 0 until length.toInt()) if (dense[i] === Scriptable.NOT_FOUND) return true
+        return false
+    }
+
+    /** The own element at [index] while the array is dense, or NOT_FOUND. */
+    internal fun denseElem(index: Long): Any? {
+        val dense = dense
+        if (!denseOnly || index < 0 || index >= dense!!.size) return Scriptable.NOT_FOUND
+        return dense[index.toInt()]
+    }
+
     override fun isEmpty(): Boolean = length == 0L
 
     public fun get(index: Long): Any? {
@@ -482,12 +495,8 @@ public class NativeArray : ScriptableObject {
             defineMethodOnPrototype(ctor, scope, "with", 2, ::js_with)
             ctor.definePrototypeAlias("values", SymbolKey.ITERATOR, DONTENUM)
             ScriptRuntimeES6.addSymbolSpecies(cx, scope, ctor)
-            ScriptRuntimeES6.addSymbolUnscopables(
-                cx,
-                scope,
-                proto,
-                LazilyLoadedCtor(proto, "", false, Initializable { c, s, _ -> makeUnscopables(c, s) }),
-            )
+            proto.defineProperty(SymbolKey.UNSCOPABLES, makeUnscopables(scope), DONTENUM or READONLY)
+            Intrinsics.register(scope, TO_STRING, proto.get("toString", proto) as Function)
             ctor.setPrototypePropertyAttributes(PERMANENT or READONLY or DONTENUM)
             defineProperty(scope, CLASS_NAME, ctor, DONTENUM)
             if (sealed) {
@@ -511,20 +520,17 @@ public class NativeArray : ScriptableObject {
                 name,
                 length,
                 SerializableCallable { cx, s, _, args ->
-                    val realThis = ScriptRuntime.toObject(cx, scope, args[0])
-                    val realArgs = args.copyOfRange(1, args.size)
+                    val realThis = ScriptRuntime.toObject(cx, scope, args.getOrElse(0) { Undefined.instance })
+                    val realArgs = if (args.size > 1) args.copyOfRange(1, args.size) else ScriptRuntime.emptyArgs
                     target.call(cx, s, realThis, realArgs)
                 },
             )
         }
 
-        private fun makeUnscopables(cx: Context, scope: Scriptable): Any? {
-            val obj = cx.newObject(scope) as NativeObject
-            val desc = buildDataDescriptor(true, EMPTY)
-            for (k in UNSCOPABLES) {
-                obj.defineOwnProperty(cx, k, desc)
-            }
-            obj.prototype = null // unscopables don't have any prototype
+        private fun makeUnscopables(scope: Scriptable): NativeObject {
+            val obj = NativeObject()
+            obj.parentScope = scope
+            for (k in UNSCOPABLES) obj.put(k, obj, true)
             return obj
         }
 
@@ -795,10 +801,7 @@ public class NativeArray : ScriptableObject {
             return true
         }
 
-        internal fun getElem(cx: Context, target: Scriptable, index: Long): Any? {
-            val elem = getRawElem(target, index)
-            return if (elem !== Scriptable.NOT_FOUND) elem else Undefined.instance
-        }
+        internal fun getElem(cx: Context, target: Scriptable, index: Long): Any? = ArrayLikeAbstractOperations.getElem(target, index)
 
         private fun defineElemOrThrow(cx: Context, target: Scriptable, index: Long, value: Any?) {
             if (index > NativeNumber.MAX_SAFE_INTEGER) {
@@ -821,8 +824,13 @@ public class NativeArray : ScriptableObject {
             }
         }
 
-        private fun js_toString(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
-            toStringHelper(cx, scope, thisObj, cx.hasFeature(Context.FEATURE_TO_STRING_AS_SOURCE), false)
+        /** Calls the object's own `join`, or falls back to Object.prototype.toString (ECMA-262, 23.1.3.36). */
+        private fun js_toString(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
+            if (cx.hasFeature(Context.FEATURE_TO_STRING_AS_SOURCE)) return toStringHelper(cx, scope, thisObj, true, false)
+            val o = ScriptRuntime.toObject(cx, scope, thisObj)
+            val join = getProperty(o, "join")
+            return if (join is Callable) join.call(cx, scope, o, ScriptRuntime.emptyArgs) else ScriptRuntime.defaultObjectToString(o)
+        }
 
         private fun js_toLocaleString(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
             toStringHelper(cx, scope, thisObj, false, true)
@@ -834,6 +842,7 @@ public class NativeArray : ScriptableObject {
             // toLocaleString is ECMA 15.4.4.3. toSource is a Mozilla extension.
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
             val length = getLengthProperty(cx, o)
+            ScriptRuntime.checkStringLength(length.toDouble())
             val result = LimitedText(256)
             val separator: String
             if (toSource) {
@@ -862,8 +871,9 @@ public class NativeArray : ScriptableObject {
                     // make toSource print null and undefined values in recent versions
                     val skipUndefinedAndNull = !toSource || cx.languageVersion < Context.VERSION_1_5
                     while (i < length) {
+                        cx.addInstructionCount(1)
                         if (i > 0) result.append(separator)
-                        var elem = getRawElem(o, i)
+                        var elem = if (toSource) getRawElem(o, i) else getElem(cx, o, i)
                         if (elem === Scriptable.NOT_FOUND || (skipUndefinedAndNull && (elem == null || elem === Undefined.instance))) {
                             haslast = false
                             i++
@@ -883,10 +893,10 @@ public class NativeArray : ScriptableObject {
                         }
                         i++
                     }
-                    // processing of thisObj done, remove it from the recursion detector
-                    cxIterating.remove(o)
                 }
             } finally {
+                // processing of thisObj done, remove it from the recursion detector
+                if (!iterating) cxIterating.remove(o)
                 if (toplevel) cx.iterating = null
             }
             if (toSource) {
@@ -898,47 +908,34 @@ public class NativeArray : ScriptableObject {
 
         private fun js_join(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
-            val llength = getLengthProperty(cx, o)
-            val length = llength.toInt()
-            if (llength != length.toLong()) {
-                throw Context.reportRuntimeErrorById("msg.arraylength.too.big", llength.toString())
-            }
+            // An array inside itself joins to nothing, as in V8 and QuickJS.
+            if (cx.iterating?.contains(o) == true) return ""
+            val length = getLengthProperty(cx, o)
             // if no args, use "," as separator
             val separator = if (args.isEmpty() || args[0] === Undefined.instance) "," else ScriptRuntime.toString(args[0])
-            if (o is NativeArray) {
-                if (o.denseOnly) {
-                    val dense = o.dense!!
-                    val sb = LimitedText()
-                    for (i in 0 until length) {
-                        if (i != 0) sb.append(separator)
-                        if (i < dense.size) {
-                            val temp = dense[i]
-                            if (temp != null && temp !== Undefined.instance && temp !== Scriptable.NOT_FOUND) {
-                                sb.append(ScriptRuntime.toString(temp))
-                            }
-                        }
+            if (length > Int.MAX_VALUE) throw ScriptRuntime.rangeError("Invalid string length")
+            // The separators alone can be too much, which is known before the first element is read.
+            ScriptRuntime.checkStringLength((length - 1.0) * separator.length)
+            val sb = LimitedText()
+            var entered = false
+            var toplevel = false
+            try {
+                for (i in 0 until length) {
+                    cx.addInstructionCount(1)
+                    if (i != 0L) sb.append(separator)
+                    val elem = getElem(cx, o, i)
+                    if (elem == null || Undefined.isUndefined(elem)) continue
+                    if (elem is Scriptable && !entered) {
+                        entered = true
+                        toplevel = cx.iterating == null
+                        val iterating = cx.iterating ?: mutableSetOf<Scriptable>().also { cx.iterating = it }
+                        iterating.add(o)
                     }
-                    return sb.toString()
+                    sb.append(ScriptRuntime.toString(elem))
                 }
-            }
-            if (length == 0) return ""
-            val buf = arrayOfNulls<String>(length)
-            var totalSize = 0.0
-            for (i in 0 until length) {
-                val temp = getElem(cx, o, i.toLong())
-                if (temp != null && temp !== Undefined.instance) {
-                    val str = ScriptRuntime.toString(temp)
-                    totalSize += str.length
-                    buf[i] = str
-                }
-            }
-            totalSize += (length - 1.0) * separator.length
-            ScriptRuntime.checkStringLength(totalSize)
-            val sb = StringBuilder(totalSize.toInt())
-            for (i in 0 until length) {
-                if (i != 0) sb.append(separator)
-                val str = buf[i]
-                if (str != null) sb.append(str)
+            } finally {
+                if (entered) cx.iterating?.remove(o)
+                if (toplevel) cx.iterating = null
             }
             return sb.toString()
         }
@@ -996,14 +993,15 @@ public class NativeArray : ScriptableObject {
 
         private fun sort(cx: Context, o: Scriptable, comparator: Comparator<Any?>): Scriptable {
             val llength = getLengthProperty(cx, o)
+            if (llength > Int.MAX_VALUE) throw ScriptRuntime.rangeErrorById("msg.arraylength.bad")
             val length = llength.toInt()
-            if (llength != length.toLong()) {
-                throw Context.reportRuntimeErrorById("msg.arraylength.too.big", llength.toString())
-            }
-            // copy the JS array into a working array, so it can be sorted cheaply.
-            val present = ArrayList<Any?>(length)
+            // copy the JS array into a working array, so it can be sorted cheaply. It grows with the
+            // elements there are, not with the length the object claims.
+            val present = ArrayList<Any?>()
             for (i in 0 until length) {
-                if (ArrayLikeAbstractOperations.hasElem(o, i.toLong())) present.add(getElem(cx, o, i.toLong()))
+                cx.addInstructionCount(1)
+                val elem = getRawElem(o, i.toLong())
+                if (elem !== Scriptable.NOT_FOUND) present.add(elem)
             }
             // The port's own merge sort, so a comparator that breaks its contract gives the same
             // order on every target. Upstream used Arrays.sort and left the array as it was when
@@ -1305,7 +1303,8 @@ public class NativeArray : ScriptableObject {
             }
             if (newlen <= Int.MAX_VALUE && result is NativeArray) {
                 if (result.denseOnly && arg is NativeArray) {
-                    if (arg.denseOnly) {
+                    // A hole asks the prototype, which the loop below does.
+                    if (arg.denseOnly && !arg.hasHole()) {
                         result.ensureCapacity(newlen.toInt())
                         arg.dense!!.copyInto(result.dense!!, offset.toInt(), 0, srclen.toInt())
                         return newlen
@@ -1370,7 +1369,7 @@ public class NativeArray : ScriptableObject {
                 val msg = ScriptRuntime.getMessageById("msg.arraylength.bad")
                 throw ScriptRuntime.rangeError(msg)
             }
-            val result = ArrayLikeAbstractOperations.arraySpeciesCreate(cx, scope, o, 0)
+            val result = ArrayLikeAbstractOperations.arraySpeciesCreate(cx, scope, o, maxOf(0, end - begin).toInt())
             for (slot in begin until end) {
                 val temp = getRawElem(o, slot)
                 if (temp !== Scriptable.NOT_FOUND) {
@@ -1385,6 +1384,7 @@ public class NativeArray : ScriptableObject {
             val compareTo = if (args.isNotEmpty()) args[0] else Undefined.instance
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
             val length = getLengthProperty(cx, o)
+            if (length == 0L) return NEGATIVE_ONE
             /*
              * From http://developer.mozilla.org/en/docs/Core_JavaScript_1.5_Reference:Objects:Array:indexOf
              * The index at which to begin the search. Defaults to 0, i.e. the
@@ -1438,6 +1438,7 @@ public class NativeArray : ScriptableObject {
             val compareTo = if (args.isNotEmpty()) args[0] else Undefined.instance
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
             val length = getLengthProperty(cx, o)
+            if (length == 0L) return NEGATIVE_ONE
             /*
              * From http://developer.mozilla.org/en/docs/Core_JavaScript_1.5_Reference:Objects:Array:lastIndexOf
              * The index at which to start searching backwards. Defaults to the
@@ -1524,9 +1525,7 @@ public class NativeArray : ScriptableObject {
             }
             while (k < len) {
                 cx.addInstructionCount(1)
-                var elementK = getRawElem(o, k)
-                if (elementK === Scriptable.NOT_FOUND) elementK = Undefined.instance
-                if (ScriptRuntime.sameZero(elementK, compareTo)) return true
+                if (ScriptRuntime.sameZero(getElem(cx, o, k), compareTo)) return true
                 k++
             }
             return false
@@ -1621,58 +1620,68 @@ public class NativeArray : ScriptableObject {
 
         private fun js_flat(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
+            val length = getLengthProperty(cx, o)
             val depth = if (args.isEmpty() || Undefined.isUndefined(args[0])) 1.0 else ScriptRuntime.toInteger(args[0])
-            return flat(cx, scope, o, depth)
+            val result = ArrayLikeAbstractOperations.arraySpeciesCreate(cx, scope, o, 0)
+            flattenInto(cx, result, 0, o, length, depth)
+            return result
         }
 
-        private fun flat(cx: Context, scope: Scriptable, source: Scriptable, depth: Double): Scriptable {
-            val length = getLengthProperty(cx, source)
-            val result = ArrayLikeAbstractOperations.arraySpeciesCreate(cx, scope, source, 0)
-            var j = 0L
-            for (i in 0 until length) {
-                val elem = getRawElem(source, i)
+        /** An array that [flattenInto] is in the middle of. */
+        private class Flattening(val source: Scriptable, val length: Long) {
+            var index = 0L
+        }
+
+        /**
+         * FlattenIntoArray (ECMA-262, 23.1.3.13.1) without a mapper: every element down to [depth]
+         * goes straight into [target] from [start] on. The arrays still open are kept in a list, so
+         * nesting does not take the native stack. Returns the next free index.
+         */
+        private fun flattenInto(cx: Context, target: Scriptable, start: Long, source: Scriptable, length: Long, depth: Double): Long {
+            var next = start
+            val open = ArrayList<Flattening>()
+            open.add(Flattening(source, length))
+            while (open.isNotEmpty()) {
+                val current = open.last()
+                if (current.index >= current.length) {
+                    open.removeAt(open.size - 1)
+                    continue
+                }
+                cx.addInstructionCount(1)
+                val elem = getRawElem(current.source, current.index++)
                 if (elem === Scriptable.NOT_FOUND) continue
-                if (depth >= 1 && isArray(elem)) {
-                    val arr = flat(cx, scope, elem as Scriptable, depth - 1)
-                    val arrLength = getLengthProperty(cx, arr)
-                    for (k in 0 until arrLength) {
-                        val temp = getRawElem(arr, k)
-                        defineElemOrThrow(cx, result, j++, temp)
-                    }
+                if (open.size <= depth && isArray(elem)) {
+                    // An array that holds itself goes on for ever at an infinite depth.
+                    if (open.size >= MAX_FLAT_DEPTH) throw ScriptRuntime.rangeErrorById("msg.arraylength.bad")
+                    open.add(Flattening(elem as Scriptable, getLengthProperty(cx, elem)))
                 } else {
-                    defineElemOrThrow(cx, result, j++, elem)
+                    defineElemOrThrow(cx, target, next++, elem)
                 }
             }
-            setLengthProperty(cx, result, j)
-            return result
+            return next
         }
 
         private fun js_flatMap(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
+            val length = getLengthProperty(cx, o)
             val callbackArg = if (args.isNotEmpty()) args[0] else Undefined.instance
             val f = ArrayLikeAbstractOperations.getCallbackArg(cx, callbackArg)
             val parent = ScriptableObject.getTopLevelScope(f)
             val thisValue = if (args.size < 2) Undefined.instance else args[1]
-            val length = getLengthProperty(cx, o)
             val result = ArrayLikeAbstractOperations.arraySpeciesCreate(cx, scope, o, 0)
-            var j = 0L
+            var next = 0L
             for (i in 0 until length) {
+                cx.addInstructionCount(1)
                 val elem = getRawElem(o, i)
                 if (elem === Scriptable.NOT_FOUND) continue
                 val innerArgs = arrayOf(elem, i, o)
-                val mapCall = f.call(cx, parent, ScriptRuntime.getApplyOrCallThis(cx, scope, thisValue, 1, f), innerArgs)
-                if (isArray(mapCall)) {
-                    val arr = mapCall as Scriptable
-                    val arrLength = getLengthProperty(cx, arr)
-                    for (k in 0 until arrLength) {
-                        val temp = getRawElem(arr, k)
-                        defineElemOrThrow(cx, result, j++, temp)
-                    }
+                val mapped = f.call(cx, parent, ScriptRuntime.getApplyOrCallThis(cx, scope, thisValue, 1, f), innerArgs)
+                if (isArray(mapped)) {
+                    next = flattenInto(cx, result, next, mapped as Scriptable, getLengthProperty(cx, mapped), 0.0)
                 } else {
-                    defineElemOrThrow(cx, result, j++, mapCall)
+                    defineElemOrThrow(cx, result, next++, mapped)
                 }
             }
-            setLengthProperty(cx, result, j)
             return result
         }
 
@@ -1838,6 +1847,12 @@ public class NativeArray : ScriptableObject {
             }
             return result
         }
+
+        /** The key Array.prototype.toString is recorded under in [Intrinsics]. */
+        internal const val TO_STRING = "Array.prototype.toString"
+
+        /** How many arrays `flat` has open at once before it gives up. */
+        private const val MAX_FLAT_DEPTH = 100_000
 
         internal var maximumInitialCapacity = 10000
         private const val DEFAULT_INITIAL_CAPACITY = 10

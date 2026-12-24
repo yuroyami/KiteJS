@@ -93,7 +93,6 @@ public class NativeBigInt64Array : NativeBigIntArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", BYTES_PER_ELEMENT, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", BYTES_PER_ELEMENT, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
@@ -174,7 +173,6 @@ public class NativeBigUint64Array : NativeBigIntArrayView {
             constructor.defineProperty("BYTES_PER_ELEMENT", BYTES_PER_ELEMENT, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", BYTES_PER_ELEMENT, DONTENUM or READONLY or PERMANENT)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()

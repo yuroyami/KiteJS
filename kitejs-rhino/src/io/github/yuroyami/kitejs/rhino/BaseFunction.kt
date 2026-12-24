@@ -477,7 +477,7 @@ public open class BaseFunction : ScriptableObject, Function {
                 // ES6Generator.init leaves the sealing to here, once the link is in.
                 if (sealed) it.sealObject()
             }
-            val ctor = LambdaConstructor(scope, GENERATOR_FUNCTION_CLASS, 1, proto, ::js_gen_constructorCall, ::js_gen_constructor)
+            val ctor = LambdaConstructor(scope, "GeneratorFunction", 1, proto, ::js_gen_constructorCall, ::js_gen_constructor)
             proto.defineProperty("constructor", ctor, READONLY or DONTENUM)
             ctor.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
             proto.defineProperty(SymbolKey.TO_STRING_TAG, "GeneratorFunction", READONLY or DONTENUM)

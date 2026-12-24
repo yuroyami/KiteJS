@@ -14,6 +14,8 @@ import io.github.yuroyami.kitejs.api.KBigInt
  * delete from or clear a collection while an iterator is walking it, and the iterator has to keep
  * going from where it was. A deleted node keeps its `next` pointer so any iterator sitting on it
  * can still walk forward; only the `prev` pointers are unlinked, so new iterators never see it.
+ * The last node stays in the list when it is deleted, blank, until the next one is added behind it,
+ * so an iterator sitting on it reaches what comes later.
  */
 @RhinoInternals
 public class Hashtable : Iterable<Hashtable.Entry> {
@@ -86,16 +88,14 @@ public class Hashtable : Iterable<Hashtable.Entry> {
         val nv = Entry(key, value)
         val existing = map[nv]
         if (existing == null) {
-            // New key: append to the list.
+            // New key: append to the list, in place of a blank node at its end.
             val tail = last
-            if (tail == null) {
-                first = nv
-                last = nv
-            } else {
-                tail.next = nv
-                nv.prev = tail
-                last = nv
-            }
+            val prev = if (tail != null && tail.deleted) tail.prev else tail
+            tail?.next = nv
+            if (prev == null) first = nv else prev.next = nv
+            nv.prev = prev
+            if (prev !== tail) tail!!.prev = null
+            last = nv
             map[nv] = nv
         } else {
             // Known key: the value changes, the position does not.
@@ -116,28 +116,11 @@ public class Hashtable : Iterable<Hashtable.Entry> {
     }
 
     private fun unlink(v: Entry) {
-        if (v === first) {
-            if (v === last) {
-                // The only element. It stays as a blank node, or live iterators never stop.
-                v.clear()
-                v.prev = null
-            } else {
-                val next = v.next!!
-                first = next
-                next.prev = null
-                next.next?.prev = next
-            }
-        } else {
-            val prev = v.prev!!
-            prev.next = v.next
-            v.prev = null
-            val next = v.next
-            if (next != null) {
-                next.prev = prev
-            } else {
-                last = prev
-            }
-        }
+        val next = v.next ?: return
+        val prev = v.prev
+        if (prev == null) first = next else prev.next = next
+        next.prev = prev
+        v.prev = null
     }
 
     public fun clear() {

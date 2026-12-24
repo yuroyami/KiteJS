@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino.typedarrays
 
 import io.github.yuroyami.kitejs.rhino.LimitedText
+import io.github.yuroyami.kitejs.rhino.NativeArray
 import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaObjectOperations
 import io.github.yuroyami.kitejs.rhino.ArrayLikeAbstractOperations
@@ -21,6 +22,7 @@ import io.github.yuroyami.kitejs.rhino.Messages
 import io.github.yuroyami.kitejs.rhino.NativeArrayIterator
 import io.github.yuroyami.kitejs.rhino.NativeNumber
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
+import io.github.yuroyami.kitejs.rhino.ScriptRuntimeES6
 import io.github.yuroyami.kitejs.rhino.Scriptable
 import io.github.yuroyami.kitejs.rhino.ScriptableObject
 import io.github.yuroyami.kitejs.rhino.SerializableCallable
@@ -367,6 +369,8 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
                     SerializableConstructableThrowing,
                 )
                 proto.defineProperty("constructor", ta, DONTENUM)
+                ta.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
+                ScriptRuntimeES6.addSymbolSpecies(cx, scope, ta)
 
                 ta.definePrototypeProperty(cx, "buffer", LambdaGetterFunction { realThis(it).arrayBuffer }, null, DONTENUM or READONLY)
                 ta.definePrototypeProperty(cx, "byteLength", LambdaGetterFunction { js_byteLength(it) }, null, DONTENUM or READONLY)
@@ -402,10 +406,11 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
                 defineMethod(ta, s, "toLocaleString", 0) { cx2, s2, t, a -> js_toStringInternal(cx2, s2, t, true) }
                 defineMethod(ta, s, "toReversed", 0) { cx2, s2, t, a -> js_toReversed(cx2, s2, t) }
                 defineMethod(ta, s, "toSorted", 1) { cx2, s2, t, a -> js_toSorted(cx2, s2, t, a) }
-                defineMethod(ta, s, "toString", 0) { cx2, s2, t, a -> js_toStringInternal(cx2, s2, t, false) }
+                // The same function object as Array.prototype.toString (ECMA-262, 23.2.3.32).
+                proto.defineProperty("toString", Intrinsics.function(s, NativeArray.TO_STRING), DONTENUM)
                 defineMethod(ta, s, "values", 0) { cx2, s2, t, a -> js_iteratorOf(s2, t, NativeArrayIterator.ARRAY_ITERATOR_TYPE.VALUES) }
                 defineMethod(ta, s, "with", 2) { cx2, s2, t, a -> js_with(cx2, s2, t, a) }
-                ta.definePrototypeMethod(scope, SymbolKey.ITERATOR, 0, SerializableCallable { cx2, s2, t, _ -> js_iteratorOf(s2, t, NativeArrayIterator.ARRAY_ITERATOR_TYPE.VALUES) })
+                ta.definePrototypeAlias("values", SymbolKey.ITERATOR, DONTENUM)
 
                 ta.defineConstructorMethod(scope, "from", 1, SerializableCallable { cx2, s2, t, a -> js_from(cx2, s2, t, a) })
                 ta.defineConstructorMethod(scope, "of", 0, SerializableCallable { cx2, s2, t, a -> js_of(cx2, s2, t, a) })

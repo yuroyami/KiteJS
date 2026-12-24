@@ -16,11 +16,17 @@ package io.github.yuroyami.kitejs.rhino
 public open class LambdaConstructor : LambdaFunction {
 
     protected val targetConstructor: SerializableConstructable?
+
+    /**
+     * What `new` does to the object once it has the prototype `new.target` names, such as calling
+     * the `add` or `set` of a subclass for the entries it was given.
+     */
+    internal var initializer: ((cx: Context, scope: Scriptable, obj: Scriptable, args: Array<Any?>) -> Unit)? = null
     private val flags: Int
 
     /** Callable both with and without `new`, and either way it returns a wired-up new object. */
     public constructor(scope: Scriptable, name: String, length: Int, target: SerializableConstructable) :
-        super(scope, name, length, null as SerializableCallable?) {
+        super(scope, name, length, null as SerializableCallable?, true) {
         this.targetConstructor = target
         this.flags = CONSTRUCTOR_DEFAULT
     }
@@ -35,7 +41,7 @@ public open class LambdaConstructor : LambdaFunction {
         length: Int,
         flags: Int,
         target: SerializableConstructable,
-    ) : super(scope, name, length, null as SerializableCallable?) {
+    ) : super(scope, name, length, null as SerializableCallable?, true) {
         this.targetConstructor = target
         this.flags = flags
     }
@@ -85,7 +91,22 @@ public open class LambdaConstructor : LambdaFunction {
         if ((flags and CONSTRUCTOR_NEW) == 0) {
             throw ScriptRuntime.typeErrorById("msg.no.new", functionName)
         }
-        return@withRealm fireConstructor(cx, declarationScope!!, args)
+        val obj = fireConstructor(cx, declarationScope!!, args)
+        initializer?.invoke(cx, declarationScope!!, obj, args)
+        return@withRealm obj
+    }
+
+    override fun construct(cx: Context, scope: Scriptable, args: Array<Any?>, newTarget: Scriptable): Scriptable {
+        val initializer = initializer
+        if (initializer == null || newTarget === this) return super.construct(cx, scope, args, newTarget)
+        return cx.withRealm(declarationScope!!) {
+            val obj = fireConstructor(cx, declarationScope!!, args)
+            obj.prototype = AbstractEcmaObjectOperations.getPrototypeFromConstructor(cx, newTarget) {
+                AbstractEcmaObjectOperations.intrinsicPrototype(cx, it, this)
+            }
+            initializer(cx, declarationScope!!, obj, args)
+            obj
+        }
     }
 
     /** A constructor that refuses `new` still has [[Construct]], the way `Symbol` and `BigInt` do. */

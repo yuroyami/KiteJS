@@ -127,8 +127,7 @@ public object ArrayLikeAbstractOperations {
         val thisValue = if (args.size < 2) Undefined.instance else args[1]
         var array: Scriptable? = null
         if (operation == IterativeOperation.FILTER || operation == IterativeOperation.MAP) {
-            val resultLength = if (operation == IterativeOperation.MAP) length.toInt() else 0
-            array = arraySpeciesCreate(cx, scope, o, resultLength)
+            array = arraySpeciesCreate(cx, scope, o, if (operation == IterativeOperation.MAP) length.toInt() else 0)
         }
         var j = 0L
         val backwards = operation == IterativeOperation.FIND_LAST || operation == IterativeOperation.FIND_LAST_INDEX
@@ -138,14 +137,10 @@ public object ArrayLikeAbstractOperations {
         var i = start
         while (i != end) {
             val innerArgs = arrayOfNulls<Any?>(3)
-            var elem = if (readEveryIndex) ScriptableObject.getProperty(o, i.toInt()) else getRawElem(o, i)
+            val elem = if (readEveryIndex || isFind(operation)) getElem(o, i) else getRawElem(o, i)
             if (elem === Scriptable.NOT_FOUND) {
-                if (isFind(operation)) {
-                    elem = Undefined.instance
-                } else {
-                    i += increment
-                    continue
-                }
+                i += increment
+                continue
             }
             innerArgs[0] = elem
             innerArgs[1] = i
@@ -181,14 +176,23 @@ public object ArrayLikeAbstractOperations {
                 if (c == null || c === Scriptable.NOT_FOUND) c = Undefined.instance
             }
             if (!Undefined.isUndefined(c)) {
+                if (c === TopLevel.cachedBuiltinCtor(ScriptableObject.getTopLevelScope(scope), TopLevel.Builtins.Array)) return newArrayLike(cx, scope, o, length)
                 if (AbstractEcmaObjectOperations.isConstructor(c)) {
                     return (c as Constructable).construct(cx, scope, arrayOf(length.toDouble()))
                 }
                 throw ScriptRuntime.typeErrorById("msg.ctor.not.found", o)
             }
         }
-        return cx.newArray(scope, length)
+        return newArrayLike(cx, scope, o, length)
     }
+
+    /** A new array of [length] holes, which has its storage when [source] shows that so many elements exist. */
+    private fun newArrayLike(cx: Context, scope: Scriptable, source: Scriptable, length: Int): Scriptable =
+        if (source is NativeArray && source.denseOnly && length <= source.length && length > 0) {
+            cx.newArray(scope, Array(length) { Scriptable.NOT_FOUND })
+        } else {
+            cx.newArray(scope, length)
+        }
 
     internal fun getCallbackArg(cx: Context, callbackArg: Any?): Function {
         if (callbackArg !is Function) {
@@ -225,13 +229,45 @@ public object ArrayLikeAbstractOperations {
         return ScriptableObject.hasProperty(target, index.toInt())
     }
 
+    /** Get for an element: one that is not there is undefined. */
+    internal fun getElem(target: Scriptable, index: Long): Any? {
+        if (target is NativeArray) {
+            val elem = target.denseElem(index)
+            if (elem !== Scriptable.NOT_FOUND) return elem
+        }
+        val elem = if (index < 0 || index > Int.MAX_VALUE) {
+            ScriptableObject.getProperty(target, index.toString())
+        } else {
+            ScriptableObject.getProperty(target, index.toInt())
+        }
+        return if (elem === Scriptable.NOT_FOUND) Undefined.instance else elem
+    }
+
+    /**
+     * HasProperty and then Get for an element, or NOT_FOUND. One lookup does both, except where a
+     * proxy takes part: that answers a read whatever it has.
+     */
     internal fun getRawElem(target: Scriptable, index: Long): Any? {
+        if (target is NativeArray) {
+            val elem = target.denseElem(index)
+            if (elem !== Scriptable.NOT_FOUND) return elem
+        }
+        if (hasProxy(target)) return if (hasElem(target, index)) getElem(target, index) else Scriptable.NOT_FOUND
         if (index < 0 || index > Int.MAX_VALUE) {
             return ScriptableObject.getProperty(target, index.toString())
         }
         // A typed array reads undefined past its end, but has no such index, as after a shrink (#114).
         if (target is NativeTypedArrayView && !target.has(index.toInt(), target)) return Scriptable.NOT_FOUND
         return ScriptableObject.getProperty(target, index.toInt())
+    }
+
+    private fun hasProxy(target: Scriptable): Boolean {
+        var o: Scriptable? = target
+        while (o != null) {
+            if (o is NativeProxy) return true
+            o = o.prototype
+        }
+        return false
     }
 
     public fun toSliceIndex(value: Double, length: Long): Long = when {
@@ -274,7 +310,7 @@ public object ArrayLikeAbstractOperations {
         var value: Any? = if (args.size > 1) args[1] else Scriptable.NOT_FOUND
         for (i in 0 until length) {
             val index = if (movingLeft) i else (length - 1 - i)
-            val elem = if (readEveryIndex) ScriptableObject.getProperty(o, index.toInt()) else getRawElem(o, index)
+            val elem = if (readEveryIndex) getElem(o, index) else getRawElem(o, index)
             if (elem === Scriptable.NOT_FOUND) continue
             if (value === Scriptable.NOT_FOUND) {
                 value = elem

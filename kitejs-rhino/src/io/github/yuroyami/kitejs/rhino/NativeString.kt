@@ -876,10 +876,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             ScriptRuntime.checkStringLength(intMaxLength.toDouble())
             val fillLen = (intMaxLength - pad.length).toInt()
             val concat = StringBuilder()
-            do {
-                concat.append(filler)
-            } while (concat.length < fillLen)
-            concat.setLength(fillLen)
+            while (concat.length < fillLen) concat.append(filler, 0, minOf(filler.length, fillLen - concat.length))
             if (atStart) {
                 return concat.append(pad).toString()
             }

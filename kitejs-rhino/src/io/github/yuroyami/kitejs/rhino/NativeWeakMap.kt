@@ -56,8 +56,9 @@ public class NativeWeakMap : ScriptableObject() {
                 CLASS_NAME,
                 0,
                 LambdaConstructor.CONSTRUCTOR_NEW,
-                SerializableConstructable { icx, s, args -> jsConstructor(icx, s, args) },
+                SerializableConstructable { _, _, _ -> NativeWeakMap().also { it.instanceOfWeakMap = true } },
             )
+            constructor.initializer = { icx, s, map, args -> NativeMap.loadFromIterable(icx, s, map as NativeWeakMap, NativeMap.key(args)) }
             constructor.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
 
             constructor.definePrototypeMethod(scope, "set", 2, SerializableCallable { _, _, thisObj, args ->
@@ -75,19 +76,11 @@ public class NativeWeakMap : ScriptableObject() {
 
             constructor.definePrototypeProperty(SymbolKey.TO_STRING_TAG, CLASS_NAME, DONTENUM or READONLY)
 
-            ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)
             if (sealed) {
                 constructor.sealObject()
                 (constructor.prototypeProperty as ScriptableObject).sealObject()
             }
             return constructor
-        }
-
-        private fun jsConstructor(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable {
-            val nm = NativeWeakMap()
-            nm.instanceOfWeakMap = true
-            if (args.isNotEmpty()) NativeMap.loadFromIterable(cx, scope, nm, NativeMap.key(args))
-            return nm
         }
 
         private fun isValidKey(key: Any?): Boolean =

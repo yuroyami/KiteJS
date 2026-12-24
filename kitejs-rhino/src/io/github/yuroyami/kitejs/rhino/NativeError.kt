@@ -290,11 +290,8 @@ internal class NativeError : IdScriptableObject() {
         }
 
         private fun js_captureStackTrace(cx: Context, scope: Scriptable, args: Array<Any?>) {
-            val obj = ScriptRuntime.toObject(cx, scope, args[0]) as ScriptableObject
-            var func: Function? = null
-            if (args.size > 1) {
-                func = ScriptRuntime.toObjectOrNull(cx, args[1], scope) as Function?
-            }
+            val obj = ensureScriptableObject(ScriptRuntime.toObject(cx, scope, args.getOrElse(0) { Undefined.instance }))
+            val func = args.getOrNull(1) as? Function
             // %Error%, never the global binding, which a script may have replaced.
             val err = ScriptRuntime.newNativeError(cx, scope, TopLevel.NativeErrors.Error, null) as NativeError
             err.setStackProvider(EvaluatorException("[object Object]"))
