@@ -162,7 +162,8 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
     private class NameInference(ids: Array<Any?>?, length: Int, createKeys: Boolean) : NewLiteralStorage(ids, length, createKeys) {
         override fun attemptToInferFunctionName(value: Any?) {
             val k = keysField ?: return
-            if (value !is JSFunction) return
+            // Upstream named any nameless function it met here, such as one held by a variable.
+            if (value !is JSFunction || !value.descriptor.takesPropertyName) return
             val fun_: BaseFunction = value
             if (fun_.get("name", fun_) != "") return
             val prefix = when (getterSettersField[index]) {

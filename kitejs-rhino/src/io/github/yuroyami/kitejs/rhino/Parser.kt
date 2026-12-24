@@ -129,6 +129,16 @@ public class Parser(
     private var currentLabel: LabeledStatement? = null
     private var inDestructuringAssignment = false
 
+    /**
+     * Where the first `a = 1` of a `{ a = 1 }` stands that is not yet known to be part of a
+     * pattern, or -1. A `=`, `=>`, `of` or `in` after the literal settles that; anything else
+     * makes it an error (ECMA-262, 13.2.5.1, CoverInitializedName).
+     */
+    private var coverInitializer = -1
+
+    /** Whether the [assignExpr] about to start may turn out to be part of a pattern. */
+    private var patternPossible = false
+
     internal var inUseStrictDirective = false
     private var inFunctionParameters = false
 
@@ -184,7 +194,11 @@ public class Parser(
     private var labelSet: MutableMap<String, LabeledStatement>? = null
     private var loopSet: MutableList<Loop>? = null
     private var loopAndSwitchSet: MutableList<Jump>? = null
-    private var hasUndefinedBeenRedefined = false
+    /**
+     * Whether the name `undefined` may mean something else than the global property: the source
+     * declares it, or has a `with` or a direct eval. IRFactory reads it as the constant otherwise.
+     */
+    private var undefinedMayBeShadowed = false
     // end of per function variables
 
     // Lacking two-token lookahead, labels are a problem. These hold the token info of the last
@@ -665,6 +679,7 @@ public class Parser(
                         if (directive == null) {
                             inDirectivePrologue = false
                         } else if ("use strict" == directive) {
+                            if (octalEscapePosition >= 0) reportError("msg.no.octal.escape.strict")
                             inUseStrictDirective = true
                             root.isInStrictMode = true
                         }
@@ -694,6 +709,7 @@ public class Parser(
         root.sourceName = sourceURI
         root.baseLineno = baseLineno
         root.endLineno = ts.lineno
+        root.readsUndefinedAsConstant = !undefinedMayBeShadowed && !compilerEnv.inEval
         return root
     }
 
@@ -706,10 +722,9 @@ public class Parser(
         fnNode.parsingBody = true
         var isExpressionClosure = false
         if (!matchToken(Token.LC, true)) {
-            // An expression closure is JavaScript 1.8's, which SpiderMonkey never took for a
-            // generator or an async function either.
+            // An expression closure is JavaScript 1.8's, which ECMAScript never took over.
             if (type != FunctionNode.ARROW_FUNCTION &&
-                (compilerEnv.languageVersion < Context.VERSION_1_8 || fnNode.isAsync || fnNode.isES6Generator)
+                (compilerEnv.languageVersion < Context.VERSION_1_8 || compilerEnv.languageVersion >= Context.VERSION_ES6)
             ) {
                 reportError("msg.no.brace.body")
             } else {
@@ -765,6 +780,7 @@ public class Parser(
                                 if (directive == null) {
                                     inDirectivePrologue = false
                                 } else if ("use strict" == directive) {
+                                    if (octalEscapePosition > pos) reportError("msg.no.octal.escape.strict")
                                     // Only a simple parameter list may sit before the directive
                                     // (ECMAScript 2016, 14.1.2). Upstream checked defaults alone.
                                     if (fnNode.defaultParams != null || fnNode.hasRestParameter ||
@@ -913,8 +929,7 @@ public class Parser(
                         }
                     }
 
-                    if (matchToken(Token.UNDEFINED, true) ||
-                        mustMatchToken(Token.NAME, "msg.no.parm", true)
+                    if (mustMatchToken(Token.NAME, "msg.no.parm", true)
                     ) {
                         if (!wasRest && fnNode.hasRestParameter) {
                             // Error: parameter after rest parameter.
@@ -1028,7 +1043,7 @@ public class Parser(
                 !inUseStrictDirective && compilerEnv.languageVersion >= Context.VERSION_ES6
             // The same holds for `await` in a class static block or an async function.
             val awaitNameAllowed = type == FunctionNode.FUNCTION_EXPRESSION && !isAsync
-            if (matchToken(Token.NAME, true) || matchToken(Token.UNDEFINED, true) ||
+            if (matchToken(Token.NAME, true) ||
                 yieldNameAllowed && matchToken(Token.YIELD, true)
             ) {
                 name = createNameNode(true, Token.NAME)
@@ -1216,6 +1231,8 @@ public class Parser(
         if (params != null && containsAwaitExpression(params) || isAsync && lastAwaitNamePos > asyncStart) {
             reportError("msg.await.params")
         }
+        // Nor does it take a yield of the generator around it (ECMA-262, 15.3.1).
+        if (params != null && contains(params) { it is Yield }) reportError("msg.bad.yield")
 
         // Would prefer to defer createDestructuringAssignment to codegen, but the symbol
         // definitions have to happen now, before the body is parsed.
@@ -1325,10 +1342,12 @@ public class Parser(
     }
 
     /** Whether [node] holds an await expression outside any function nested in it. */
-    private fun containsAwaitExpression(node: AstNode): Boolean {
+    private fun containsAwaitExpression(node: AstNode): Boolean = contains(node) { it is AwaitExpression }
+
+    private fun contains(node: AstNode, test: (AstNode) -> Boolean): Boolean {
         var found = false
         node.visit { n ->
-            if (n is AwaitExpression) found = true
+            if (test(n)) found = true
             !found && n !is FunctionNode
         }
         return found
@@ -1563,6 +1582,8 @@ public class Parser(
         // frame every level of nested statements leaves on the stack stays small, as
         // [finishStatement] is.
         val tt = peekToken()
+        // A `continue` finds the loop the label stands on, not one inside its statement.
+        if (tt != Token.FOR && tt != Token.WHILE && tt != Token.DO && tt != Token.COMMENT) currentLabel = null
         when (tt) {
             Token.IF -> return ifStatement()
 
@@ -1604,6 +1625,9 @@ public class Parser(
             Token.CONTINUE -> pn = continueStatement()
 
             Token.CONST, Token.VAR -> {
+                if (tt == Token.CONST && !inStatementListItem && compilerEnv.languageVersion >= Context.VERSION_ES6) {
+                    reportError("msg.const.decl.not.in.block")
+                }
                 consumeToken()
                 lineno = lineNumber()
                 column = columnNumber()
@@ -1993,7 +2017,7 @@ public class Parser(
                 if ("await" == ts.string && !ts.identifierEscaped && awaitContext == AWAIT_OPERATOR) {
                     // `for await` belongs to async functions and async generators (ECMAScript 2018, 14.7.5).
                     isForAwait = true
-                } else if ("each" == ts.string) {
+                } else if ("each" == ts.string && compilerEnv.languageVersion < Context.VERSION_ES6) {
                     isForEach = true
                     eachPos = ts.tokenBeg - forPos
                 } else {
@@ -2007,20 +2031,27 @@ public class Parser(
                 compilerEnv.languageVersion >= Context.VERSION_ES6
             init = forLoopInit(tt)
             if (matchToken(Token.IN, true)) {
+                coverInitializer = -1
                 isForIn = true
                 inPos = ts.tokenBeg - forPos
                 markDestructuring(init)
                 cond = expr(false) // object being iterated
             } else if (compilerEnv.languageVersion >= Context.VERSION_ES6 &&
-                matchToken(Token.NAME, true) &&
+                peekToken() == Token.NAME &&
                 "of" == ts.string && !ts.identifierEscaped
             ) {
+                consumeToken()
+                coverInitializer = -1
                 if (startsWithLet && init !is VariableDeclaration) reportError("msg.bad.for.in.lhs")
                 isForOf = true
                 inPos = ts.tokenBeg - forPos
                 markDestructuring(init)
-                cond = expr(false) // object being iterated
+                cond = assignExpr() // object being iterated, with no comma (ECMA-262, 14.7.5)
             } else { // ordinary for loop
+                if (coverInitializer >= 0) {
+                    coverInitializer = -1
+                    reportError("msg.syntax")
+                }
                 // Ordinary for declarations require destructuring and const initializers;
                 // for-in and for-of declarations take their values from iteration instead.
                 if (init is VariableDeclaration) {
@@ -2151,7 +2182,8 @@ public class Parser(
                     blockScopedConst = saved
                 }
             } else {
-                init = expr(false)
+                patternPossible = true
+                init = exprTail(assignExpr(), allowTrailingComma = false, allowRest = false)
             }
             return init
         } finally {
@@ -2195,7 +2227,6 @@ public class Parser(
             peek = peekToken()
         }
 
-        val previous = hasUndefinedBeenRedefined
         if (peek == Token.CATCH) {
             while (matchToken(Token.CATCH, true)) {
                 if (sawDefaultCatch) {
@@ -2226,16 +2257,12 @@ public class Parser(
                             }
                         } else {
                             // Simple identifier.
-                            if (!matchToken(Token.UNDEFINED, true)) {
-                                mustMatchToken(Token.NAME, "msg.bad.catchcond", true)
-                            }
+                            mustMatchToken(Token.NAME, "msg.bad.catchcond", true)
 
                             varName = rejectEscapedReservedWord(createNameNode())
                             getAndResetJsDoc()?.let { varName.jsDocNode = it }
                             val varNameString = varName.identifier
-                            if ("undefined" == varNameString) {
-                                hasUndefinedBeenRedefined = true
-                            }
+                            if ("undefined" == varNameString) undefinedMayBeShadowed = true
                             if (inUseStrictDirective) {
                                 if ("eval" == varNameString || "arguments" == varNameString) {
                                     reportError("msg.bad.id.strict", varNameString)
@@ -2243,8 +2270,8 @@ public class Parser(
                             }
                         }
 
-                        // Non-standard extension: "catch (e if cond)" is supported.
-                        if (varName is Name && matchToken(Token.IF, true)) {
+                        // Non-standard extension: "catch (e if cond)", in the old language versions.
+                        if (varName is Name && compilerEnv.languageVersion < Context.VERSION_ES6 && matchToken(Token.IF, true)) {
                             guardPos = ts.tokenBeg
                             catchCond = expr(false)
                         } else {
@@ -2275,7 +2302,6 @@ public class Parser(
                 try {
                     statements(catchScope)
                 } finally {
-                    hasUndefinedBeenRedefined = previous
                     popScope()
                 }
                 // The catch parameter conflicts with a let, const, class or function the block
@@ -2463,21 +2489,16 @@ public class Parser(
 
         val pn = WithStatement(pos)
 
-        val previous = hasUndefinedBeenRedefined
-        try {
-            hasUndefinedBeenRedefined = true
-            val body = getNextStatementAfterInlineComments(pn)
-            checkControlBody(body, isIfBody = false)
+        undefinedMayBeShadowed = true
+        val body = getNextStatementAfterInlineComments(pn)
+        checkControlBody(body, isIfBody = false)
 
-            pn.length = getNodeEnd(body) - pos
-            pn.jsDocNode = withComment
-            pn.expression = obj
-            pn.statement = body
-            pn.setParens(lp, rp)
-            pn.setLineColumnNumber(lineno, column)
-        } finally {
-            hasUndefinedBeenRedefined = previous
-        }
+        pn.length = getNodeEnd(body) - pos
+        pn.jsDocNode = withComment
+        pn.expression = obj
+        pn.statement = body
+        pn.setParens(lp, rp)
+        pn.setLineColumnNumber(lineno, column)
 
         return pn
     }
@@ -2820,12 +2841,7 @@ public class Parser(
                 markDestructuring(destructuring)
             } else {
                 // Simple variable name.
-                val matchedName = if (tt == Token.UNDEFINED) {
-                    consumeToken()
-                    true
-                } else {
-                    mustMatchToken(Token.NAME, "msg.bad.var", true)
-                }
+                val matchedName = mustMatchToken(Token.NAME, "msg.bad.var", true)
                 name = createNameNode()
                 if (matchedName) rejectEscapedReservedWord(name)
                 name.setLineColumnNumber(lineNumber(), columnNumber())
@@ -2850,7 +2866,7 @@ public class Parser(
             }
 
             if (init == null && !inForInit && declType == Token.CONST &&
-                (tt == Token.NAME || tt == Token.UNDEFINED)
+                tt == Token.NAME
             ) {
                 reportError("msg.const.no.init")
             }
@@ -2940,7 +2956,7 @@ public class Parser(
             }
             codeBug()
         } else if ("undefined" == name) {
-            hasUndefinedBeenRedefined = true
+            undefinedMayBeShadowed = true
         } else if ("await" == name && awaitContext != AWAIT_NAME) {
             // A binding named `await` in an async function or a static block (ECMAScript 2017,
             // 12.1.1), whichever pattern or declaration it comes from.
@@ -3131,7 +3147,9 @@ public class Parser(
     }
 
     private fun expr(allowTrailingComma: Boolean, allowRest: Boolean = false): AstNode {
-        val pn = if (allowRest && peekToken() == Token.DOTDOTDOT) return restElement() else assignExpr()
+        if (allowRest && peekToken() == Token.DOTDOTDOT) return restElement()
+        patternPossible = allowTrailingComma
+        val pn = assignExpr()
         return exprTail(pn, allowTrailingComma, allowRest)
     }
 
@@ -3160,6 +3178,7 @@ public class Parser(
             if (allowRest && peekToken() == Token.DOTDOTDOT) {
                 return InfixExpression(Token.COMMA, pn, restElement(), opPos)
             }
+            patternPossible = allowTrailingComma
             pn = InfixExpression(Token.COMMA, pn, assignExpr(), opPos)
         }
         return pn
@@ -3175,6 +3194,7 @@ public class Parser(
         val spreadPos = ts.tokenBeg
         val spread = Spread(spreadPos, 0)
         spread.setLineColumnNumber(lineNumber(), columnNumber())
+        patternPossible = true
         val target = assignExpr()
         spread.expression = target
         spread.length = ts.tokenEnd - spreadPos
@@ -3189,9 +3209,10 @@ public class Parser(
     private fun assignExpr(): AstNode = nested { assignExprAtDepth() }
 
     private fun assignExprAtDepth(): AstNode {
+        val outerCover = openCover()
         val tt = peekToken()
         if (tt == Token.YIELD) {
-            return returnOrYield(tt, true)
+            return returnOrYield(tt, true).also { closeCover(it, outerCover) }
         }
 
         // Intentionally not calling lineNumber/columnNumber here: no token has been consumed
@@ -3199,7 +3220,24 @@ public class Parser(
         val startLine = ts.lineno
         val startColumn = ts.tokenColumn
 
-        return assignExprTail(condExpr(), startLine, startColumn)
+        return assignExprTail(condExpr(), startLine, startColumn).also { closeCover(it, outerCover) }
+    }
+
+    /** Starts the expression with no [coverInitializer] of its own, and gives what [closeCover] needs. */
+    private fun openCover(): Int {
+        val outer = (coverInitializer + 1) * 2 + (if (patternPossible) 1 else 0)
+        patternPossible = false
+        coverInitializer = -1
+        return outer
+    }
+
+    /** Ends the expression [pn]: a cover initializer in it stays open only when [pn] can still be a pattern. */
+    private fun closeCover(pn: AstNode, outer: Int) {
+        if (coverInitializer >= 0 && !(outer and 1 == 1 && pn is DestructuringForm)) {
+            coverInitializer = -1
+            reportError("msg.syntax")
+        }
+        if (outer >= 2) coverInitializer = outer / 2 - 1
     }
 
     /** The rest of [assignExpr] after the conditional expression, out of line as [exprTail] is. */
@@ -3223,10 +3261,19 @@ public class Parser(
                 reportError("msg.bad.assign.left")
             }
             markDestructuring(pn)
+            if (tt == Token.ASSIGN && pn is DestructuringForm) coverInitializer = -1
             val opPos = ts.tokenBeg
-            if (isNotValidSimpleAssignmentTarget(pn)) {
+            val target = removeParens(pn)
+            // A call as the target fails when it runs, as on the web, except that the logical
+            // operators, which are newer, never took one.
+            if (isNotValidSimpleAssignmentTarget(pn) || target.getIntProp(Node.OPTIONAL_CHAINING, 0) != 0 ||
+                target is TaggedTemplateLiteral ||
+                target.type == Token.CALL &&
+                (tt == Token.ASSIGN_LOGICAL_OR || tt == Token.ASSIGN_LOGICAL_AND || tt == Token.ASSIGN_NULLISH)
+            ) {
                 reportError("msg.syntax.invalid.assignment.lhs")
             }
+            checkStrictTarget(target)
 
             pn = Assignment(tt, pn, assignExpr(), opPos)
 
@@ -3241,11 +3288,8 @@ public class Parser(
             }
         } else if (!hasEOL && tt == Token.ARROW) {
             consumeToken()
+            coverInitializer = -1
             pn = arrowFunction(pn, startLine, startColumn, asyncArrowStart(pn))
-        } else if (pn.getIntProp(Node.OBJECT_LITERAL_DESTRUCTURING, 0) == 1 &&
-            !inDestructuringAssignment
-        ) {
-            reportError("msg.syntax")
         }
         return pn
     }
@@ -3558,6 +3602,7 @@ public class Parser(
         var target = operand
         while (target is ParenthesizedExpression) target = target.expression!!
         if (target is ElementGet && isPrivateNameNode(target.element)) reportError("msg.private.delete")
+        if (target is Name && inUseStrictDirective) reportError("msg.delete.name.strict", target.identifier)
         val node = UnaryExpression(tt, opPos, operand)
         node.setLineColumnNumber(line, column)
         return node
@@ -3606,7 +3651,8 @@ public class Parser(
         return makeErrorNode()
     }
 
-    private fun argumentList(): MutableList<AstNode>? {
+    /** [asyncHead] says that the arguments may turn out to be the parameters of an async arrow function. */
+    private fun argumentList(asyncHead: Boolean = false): MutableList<AstNode>? {
         argumentsTrailingComma = false
         if (matchToken(Token.RP, true)) return null
 
@@ -3634,12 +3680,14 @@ public class Parser(
                     val spreadColumn = columnNumber()
                     val spread = Spread(spreadPos, ts.tokenEnd - spreadPos)
                     spread.setLineColumnNumber(spreadLineno, spreadColumn)
+                    patternPossible = asyncHead
                     spread.expression = assignExpr()
                     result.add(spread)
                     continue
                 }
+                patternPossible = asyncHead
                 val en = assignExpr()
-                if (peekToken() == Token.FOR) {
+                if (peekToken() == Token.FOR && compilerEnv.languageVersion < Context.VERSION_ES6) {
                     result.add(generatorExpression(en, 0, true))
                 } else {
                     result.add(en)
@@ -3736,6 +3784,8 @@ public class Parser(
             val tt = peekToken()
             when (tt) {
                 Token.DOT, Token.QUESTION_DOT, Token.DOTDOT -> {
+                    // No chain may start in the callee of a `new` (ECMA-262, 13.3).
+                    if (tt == Token.QUESTION_DOT && !allowCallSyntax) reportError("msg.syntax")
                     isOptionalChain = isOptionalChain or (tt == Token.QUESTION_DOT)
                     node = propertyAccess(tt, node, isOptionalChain)
                 }
@@ -3773,6 +3823,7 @@ public class Parser(
                 }
 
                 Token.TEMPLATE_LITERAL -> {
+                    if (isOptionalChain) reportError("msg.syntax")
                     consumeToken()
                     node = taggedTemplateLiteral(node)
                 }
@@ -3790,7 +3841,7 @@ public class Parser(
         val f = FunctionCall(pos)
         f.target = pn
         f.lp = ts.tokenBeg - pos
-        val args = argumentList()
+        val args = argumentList(pn.getIntProp(Node.ASYNC_ARROW_PROP, -1) >= 0)
         if (args != null && args.size > ARGC_LIMIT) reportError("msg.too.many.function.args")
         f.setArguments(args)
         f.rp = ts.tokenBeg - pos
@@ -3868,7 +3919,7 @@ public class Parser(
             }
 
             Token.MUL -> {
-                if (compilerEnv.xmlAvailable) {
+                if (compilerEnv.xmlAvailable && compilerEnv.languageVersion < Context.VERSION_ES6) {
                     // Handles: *, *::name, *::*, *::[expr]
                     saveNameTokenData(ts.tokenBeg, "*", lineNumber(), columnNumber())
                     ref = propertyName(-1, memberTypeFlags)
@@ -3879,7 +3930,7 @@ public class Parser(
             }
 
             Token.XMLATTR -> {
-                if (compilerEnv.xmlAvailable) {
+                if (compilerEnv.xmlAvailable && compilerEnv.languageVersion < Context.VERSION_ES6) {
                     // Handles: @attr, @ns::attr, @ns::*, @::attr, @::*, @*, @*::attr, @*::*
                     ref = attributeAccess()
                 } else {
@@ -4040,21 +4091,32 @@ public class Parser(
         return makeErrorNode()
     }
 
-    private fun destructuringAssignExpr(): AstNode {
-        try {
-            inDestructuringAssignment = true
-            return assignExpr()
-        } finally {
-            inDestructuringAssignment = false
-        }
+    private fun destructuringAssignExpr(): AstNode = inPattern {
+        patternPossible = true
+        assignExpr()
     }
 
     private fun destructuringPrimaryExpr(): AstNode {
+        val pattern = inPattern { primaryExpr() }
+        // IRFactory declares the names of most patterns, too late for this.
+        if (!undefinedMayBeShadowed) {
+            val names = ArrayList<String>()
+            boundNames(pattern, names)
+            if ("undefined" in names) undefinedMayBeShadowed = true
+        }
+        return pattern
+    }
+
+    /** Parses what is a pattern for sure, so its shorthand defaults are in their place. */
+    private inline fun inPattern(parse: () -> AstNode): AstNode {
+        val saved = inDestructuringAssignment
+        val savedCover = coverInitializer
+        inDestructuringAssignment = true
         try {
-            inDestructuringAssignment = true
-            return primaryExpr()
+            return parse()
         } finally {
-            inDestructuringAssignment = false
+            inDestructuringAssignment = saved
+            coverInitializer = savedCover
         }
     }
 
@@ -4144,19 +4206,6 @@ public class Parser(
                 re.flags = ts.readAndClearRegExpFlags()
                 re.setLineColumnNumber(lineNumber(), columnNumber())
                 return re
-            }
-
-            Token.UNDEFINED -> {
-                consumeToken()
-                pos = ts.tokenBeg
-                end = ts.tokenEnd
-                if (hasUndefinedBeenRedefined) {
-                    return Name(pos, end - pos, "undefined")
-                }
-
-                val keywordLiteral = KeywordLiteral(pos, end - pos, tt)
-                keywordLiteral.setLineColumnNumber(lineNumber(), columnNumber())
-                return keywordLiteral
             }
 
             Token.NULL, Token.THIS, Token.FALSE, Token.TRUE -> {
@@ -4253,7 +4302,7 @@ public class Parser(
      */
     private fun parenExprTail(e: AstNode, begin: Int, lineno: Int, column: Int, firstJsDoc: Comment?): AstNode {
         var jsdocNode = firstJsDoc
-        if (peekToken() == Token.FOR) {
+        if (peekToken() == Token.FOR && compilerEnv.languageVersion < Context.VERSION_ES6) {
             return generatorExpression(e, begin)
         }
         mustMatchToken(Token.RP, "msg.no.paren", true)
@@ -4266,10 +4315,8 @@ public class Parser(
 
         val length = ts.tokenEnd - begin
 
-        val hasObjectLiteralDestructuring =
-            e.getIntProp(Node.OBJECT_LITERAL_DESTRUCTURING, 0) == 1
         val hasTrailingComma = e.getIntProp(Node.TRAILING_COMMA, 0) == 1
-        if ((hasTrailingComma || hasObjectLiteralDestructuring || e.type == Token.EMPTY) &&
+        if ((hasTrailingComma || coverInitializer >= 0 || e.type == Token.EMPTY) &&
             peekToken() != Token.ARROW
         ) {
             reportError("msg.syntax")
@@ -4396,7 +4443,9 @@ public class Parser(
                 pn.skipCount = skipCount
                 if (afterComma != -1) warnTrailingComma(pos, elements, afterComma)
                 break
-            } else if (tt == Token.FOR && !afterLbOrComma && elements.size == 1) {
+            } else if (tt == Token.FOR && !afterLbOrComma && elements.size == 1 &&
+                compilerEnv.languageVersion < Context.VERSION_ES6
+            ) {
                 return arrayComprehension(elements[0], pos)
             } else if (tt == Token.EOF) {
                 reportError("msg.no.bracket.arg")
@@ -4413,12 +4462,14 @@ public class Parser(
                     val spreadPos = ts.tokenBeg
                     val spreadLineno = lineNumber()
                     val spreadColumn = columnNumber()
+                    patternPossible = true
                     val exprNode = assignExpr()
                     val spread = Spread(spreadPos, ts.tokenEnd - spreadPos)
                     spread.setLineColumnNumber(spreadLineno, spreadColumn)
                     spread.expression = exprNode
                     element = spread
                 } else {
+                    patternPossible = true
                     element = assignExpr()
                 }
                 elements.add(element)
@@ -4665,7 +4716,7 @@ public class Parser(
         val savedStrictMode = inUseStrictDirective
         inUseStrictDirective = true
         try {
-            if (matchToken(Token.NAME, true) || matchToken(Token.UNDEFINED, true)) {
+            if (matchToken(Token.NAME, true)) {
                 val name = rejectEscapedReservedWord(createNameNode(true, Token.NAME))
                 val id = name.identifier
                 if ("eval" == id || "arguments" == id) reportError("msg.bad.id.strict", id)
@@ -4674,7 +4725,8 @@ public class Parser(
                 reportError("msg.class.name")
             }
             if (matchToken(Token.EXTENDS, true)) {
-                pn.superClass = memberExpr(true)
+                val outerCover = openCover()
+                pn.superClass = memberExpr(true).also { closeCover(it, outerCover) }
             }
             mustMatchToken(Token.LC, "msg.no.brace.class", true)
             val derived = pn.superClass != null
@@ -5123,7 +5175,7 @@ public class Parser(
             setterNames = HashSet()
         }
         val objJsdocNode = getAndResetJsDoc()
-        var objectLiteralDestructuringDefault = false
+        var commaAfterSpread = false
         commaLoop@ while (true) {
             var propertyName: String? = null
             var entryKind = PROP_ENTRY
@@ -5172,7 +5224,7 @@ public class Parser(
                 if (peeked != Token.COMMA && peeked != Token.COLON && peeked != Token.RC) {
                     if (peeked == Token.ASSIGN) {
                         // An object literal with a destructuring assignment and a default value.
-                        objectLiteralDestructuringDefault = true
+                        if (coverInitializer < 0) coverInitializer = firstName.position
                         if (compilerEnv.languageVersion >= Context.VERSION_ES6) {
                             elems.add(plainProperty(firstName, tt))
                             if (matchToken(Token.COMMA, true)) {
@@ -5272,6 +5324,7 @@ public class Parser(
 
             if (matchToken(Token.COMMA, true)) {
                 afterComma = ts.tokenEnd
+                commaAfterSpread = elems.lastOrNull() is SpreadObjectProperty
             } else {
                 break@commaLoop
             }
@@ -5279,9 +5332,7 @@ public class Parser(
 
         mustMatchToken(Token.RC, "msg.no.brace.prop", true)
         val pn = ObjectLiteral(pos, ts.tokenEnd - pos)
-        if (objectLiteralDestructuringDefault) {
-            pn.putIntProp(Node.OBJECT_LITERAL_DESTRUCTURING, 1)
-        }
+        pn.hasCommaAfterSpread = commaAfterSpread
         if (objJsdocNode != null) {
             pn.jsDocNode = objJsdocNode
         }
@@ -5400,6 +5451,8 @@ public class Parser(
             return pn
         } else if (tt == Token.ASSIGN) {
             // Destructuring with defaults in an object literal: treat defaults as values.
+            if (ptt != Token.NAME) reportError("msg.bad.prop")
+            rejectEscapedReservedWord(property.position, property.string)
             val pn = ObjectProperty()
             consumeToken() // consume the '='
             val defaultValue = Assignment(property, assignExpr())
@@ -5409,6 +5462,7 @@ public class Parser(
         }
         mustMatchToken(Token.COLON, "msg.no.colon.prop", true)
         val pn = ObjectProperty()
+        patternPossible = true
         pn.setKeyAndValue(property, assignExpr())
         return pn
     }
@@ -5549,6 +5603,9 @@ public class Parser(
         return name
     }
 
+    /** Where the last string with an octal escape begins, which a "use strict" after it in the prologue forbids. */
+    private var octalEscapePosition = -1
+
     private fun createStringLiteral(): StringLiteral {
         val pos = ts.tokenBeg
         val end = ts.tokenEnd
@@ -5556,6 +5613,10 @@ public class Parser(
         s.setLineColumnNumber(lineNumber(), columnNumber())
         s.value = ts.string
         s.quoteCharacter = ts.quoteChar
+        if (ts.stringHasOctalEscape && compilerEnv.languageVersion >= Context.VERSION_ES6) {
+            if (inUseStrictDirective) reportError("msg.no.octal.escape.strict")
+            octalEscapePosition = pos
+        }
         return s
     }
 
@@ -5670,6 +5731,7 @@ public class Parser(
         if ((pn.type == Token.NAME && "eval" == (pn as Name).identifier) ||
             (pn.type == Token.GETPROP && "eval" == (pn as PropertyGet).property?.identifier)
         ) {
+            undefinedMayBeShadowed = true
             setRequiresActivation()
             setRequiresArgumentObject()
         }
@@ -5687,9 +5749,23 @@ public class Parser(
         }
     }
 
+    /** Strict code assigns to neither `eval` nor `arguments`, in a pattern either (ECMA-262, 13.15.1). */
+    private fun checkStrictTarget(target: AstNode) {
+        if (!inUseStrictDirective) return
+        if (target is Name) {
+            val name = target.identifier
+            if (name == "eval" || name == "arguments") reportError("msg.bad.id.strict", name)
+        } else if (target is DestructuringForm) {
+            val names = ArrayList<String>()
+            boundNames(target, names)
+            for (name in names) if (name == "eval" || name == "arguments") reportError("msg.bad.id.strict", name)
+        }
+    }
+
     private fun checkBadIncDec(expr: UpdateExpression) {
         val op = removeParens(expr.operand!!)
         val tt = op.type
+        checkStrictTarget(op)
         if (op.getIntProp(Node.OPTIONAL_CHAINING, 0) != 0 ||
             !(tt == Token.NAME ||
                 tt == Token.GETPROP ||
@@ -5776,7 +5852,7 @@ public class Parser(
         private val savedLabelSet: MutableMap<String, LabeledStatement>?
         private val savedLoopSet: MutableList<Loop>?
         private val savedLoopAndSwitchSet: MutableList<Jump>?
-        private val savedHasUndefinedBeenRedefined: Boolean
+        private val savedCoverInitializer: Int
 
         init {
             savedCurrentScriptOrFn = this@Parser.currentScriptOrFn
@@ -5803,8 +5879,8 @@ public class Parser(
             savedInFunctionParameters = this@Parser.inFunctionParameters
             this@Parser.inFunctionParameters = false
 
-            // The current value is inherited on purpose.
-            savedHasUndefinedBeenRedefined = this@Parser.hasUndefinedBeenRedefined
+            savedCoverInitializer = this@Parser.coverInitializer
+            this@Parser.coverInitializer = -1
         }
 
         fun restore() {
@@ -5816,7 +5892,7 @@ public class Parser(
             this@Parser.endFlags = savedEndFlags
             this@Parser.inForInit = savedInForInit
             this@Parser.inFunctionParameters = savedInFunctionParameters
-            this@Parser.hasUndefinedBeenRedefined = savedHasUndefinedBeenRedefined
+            this@Parser.coverInitializer = savedCoverInitializer
         }
     }
 
@@ -6000,11 +6076,8 @@ public class Parser(
             val n = patternTarget(element, variableType)
             if (n.type == Token.ASSIGN) {
                 // The default tests the value and may stand in for it, so the value is read once into a temporary.
-                val elemTempName = newDestructuringTemp()
-                parent.addChildToBack(
-                    Node(Token.SETNAME, createName(Token.BINDNAME, elemTempName, null), destructureStep(Icode.DESTRUCTURE_STEP, createName(iteratorName))),
-                )
-                processDestructuringDefaults(variableType, parent, destructuringNames, n as Assignment, elemTempName, setOp, transformer, isFunctionParameter)
+                val step = destructureStep(Icode.DESTRUCTURE_STEP, createName(iteratorName))
+                processDestructuringDefaults(variableType, parent, destructuringNames, n as Assignment, step, setOp, transformer, isFunctionParameter)
             } else {
                 assignPatternTarget(
                     variableType, parent, destructuringNames, n,
@@ -6033,9 +6106,7 @@ public class Parser(
             if (n.type == Token.EMPTY) continue
             val rightElem = Node(Token.GETELEM, createName(tempName), createNumber(index.toDouble()))
             if (n.type == Token.ASSIGN) {
-                val elemTempName = newDestructuringTemp()
-                parent.addChildToBack(Node(Token.SETNAME, createName(Token.BINDNAME, elemTempName, null), rightElem))
-                processDestructuringDefaults(variableType, parent, destructuringNames, n as Assignment, elemTempName, setOp, transformer, isFunctionParameter)
+                processDestructuringDefaults(variableType, parent, destructuringNames, n as Assignment, rightElem, setOp, transformer, isFunctionParameter)
             } else {
                 assignPatternTarget(variableType, parent, destructuringNames, n, rightElem, setOp, transformer, isFunctionParameter)
             }
@@ -6116,13 +6187,17 @@ public class Parser(
         }
     }
 
-    /** An element or property with a default, [n], whose value [valueTempName] holds. */
+    /**
+     * An element or property with a default, [n]. [value] reads what the source has, which the
+     * test does once, into a temporary, so that the reference the element assigns to is
+     * evaluated before (ECMA-262, 13.15.5.5 and 13.15.5.6).
+     */
     private fun processDestructuringDefaults(
         variableType: Int,
         parent: Node,
         destructuringNames: MutableList<String>,
         n: Assignment,
-        valueTempName: String,
+        value: Node,
         setOp: Int,
         transformer: Transformer?,
         isFunctionParameter: Boolean,
@@ -6138,16 +6213,19 @@ public class Parser(
             reportError("msg.bad.assign.left")
             return
         }
-        // value === undefined ? default : value
+        // (temp = value) === undefined ? default : temp
+        val valueTempName = newDestructuringTemp()
+        val read = Node(Token.SETNAME, createName(Token.BINDNAME, valueTempName, null), value)
+        val named = isAnonymousFunctionDefinition(n.right)
         val right = transformer?.transform(n.right!!) ?: n.right!!
         val nameNode = if (left.type == Token.NAME && !parenthesized) Name((left as? AstNode)?.position ?: 0, left.string!!) else null
         // A default for a plain name names an anonymous function or class after it
         // (ECMAScript 2015, 13.3.3.6); a deferred default is named when IRFactory transforms it.
-        if (transformer != null && nameNode != null) inferNameIfMissing(nameNode, right, null)
+        if (transformer != null && nameNode != null && named) inferNameIfMissing(nameNode, right, null)
         val withDefault =
             Node(
                 Token.HOOK,
-                Node(Token.SHEQ, KeywordLiteral().apply { type = Token.UNDEFINED }, createName(valueTempName)),
+                Node(Token.SHEQ, KeywordLiteral().apply { type = Token.UNDEFINED }, read),
                 right,
                 createName(valueTempName),
             )
@@ -6224,7 +6302,7 @@ public class Parser(
         for ((index, abstractProp) in elements.withIndex()) {
             if (abstractProp is SpreadObjectProperty) {
                 // {a, ...rest}: last, and the target is a name, or in an assignment a property.
-                if (index != elements.size - 1) reportError("msg.rest.not.last")
+                if (index != elements.size - 1 || node.hasCommaAfterSpread) reportError("msg.rest.not.last")
                 val target = patternTarget(abstractProp.spreadNode.expression!!, variableType)
                 if (target !is Name && !(variableType == -1 && (target.type == Token.GETPROP || target.type == Token.GETELEM))) {
                     reportError("msg.bad.assign.left")
@@ -6302,9 +6380,7 @@ public class Parser(
             val value = patternTarget(prop.value!!, variableType)
             if (value.type == Token.ASSIGN) {
                 // The default tests the value and may stand in for it, so a getter runs once.
-                val valueTempName = newDestructuringTemp()
-                parent.addChildToBack(Node(Token.SETNAME, createName(Token.BINDNAME, valueTempName, null), rightElem))
-                processDestructuringDefaults(variableType, parent, destructuringNames, value as Assignment, valueTempName, setOp, transformer, isFunctionParameter)
+                processDestructuringDefaults(variableType, parent, destructuringNames, value as Assignment, rightElem, setOp, transformer, isFunctionParameter)
             } else {
                 assignPatternTarget(variableType, parent, destructuringNames, value, rightElem, setOp, transformer, isFunctionParameter)
             }
@@ -6357,10 +6433,6 @@ public class Parser(
     internal fun simpleAssignment(left: Node, right: Node, transformer: Transformer?): Node {
         val nodeType = left.type
         when (nodeType) {
-            Token.UNDEFINED -> {
-                return Node(Token.SETNAME, Node.newString(Token.BINDNAME, "undefined"), right)
-            }
-
             Token.NAME -> {
                 val name = (left as Name).identifier
                 if (inUseStrictDirective && ("eval" == name || "arguments" == name)) {
@@ -6427,6 +6499,7 @@ public class Parser(
      * 13.3.3). Upstream rejected every parenthesized element.
      */
     private fun patternTarget(element: AstNode, variableType: Int): AstNode {
+        if (element.getIntProp(Node.OPTIONAL_CHAINING, 0) != 0) reportError("msg.bad.assign.left")
         if (element !is ParenthesizedExpression) return element
         val inner = removeParens(element)
         if (variableType != -1 || !(inner is Name || inner.type == Token.GETPROP || inner.type == Token.GETELEM)) {
@@ -6603,6 +6676,24 @@ public class Parser(
         /** True when every bit in [mask] is set in [after] but not in [before]. */
         private fun nowAllSet(before: Int, after: Int, mask: Int): Boolean =
             ((before and mask) != mask) && ((after and mask) == mask)
+
+        /**
+         * The function or class constructor when [expr] is an anonymous function definition
+         * (ECMAScript 2015, 14.1.10): a nameless function, arrow function or class, alone or in
+         * parentheses. It is asked before the transformation, which can fold `(0, function () {})`
+         * down to the function.
+         */
+        internal fun anonymousFunctionDefinition(expr: Node?): FunctionNode? {
+            var e = expr
+            while (e is ParenthesizedExpression) e = e.expression
+            return when (e) {
+                is FunctionNode -> if (e.functionType == FunctionNode.ARROW_FUNCTION || e.functionName == null) e else null
+                is ClassNode -> if (e.className == null) e.constructor else null
+                else -> null
+            }
+        }
+
+        internal fun isAnonymousFunctionDefinition(expr: Node?): Boolean = anonymousFunctionDefinition(expr) != null
 
         private fun isNotValidSimpleAssignmentTarget(pn: AstNode): Boolean {
             if (pn.type == Token.GETPROP) {

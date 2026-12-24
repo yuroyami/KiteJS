@@ -76,7 +76,6 @@ internal class TokenStream(
                 "this" -> Token.THIS
                 "true" -> Token.TRUE
                 "typeof" -> Token.TYPEOF
-                "undefined" -> Token.UNDEFINED
                 "var" -> Token.VAR
                 "void" -> Token.VOID
                 "while" -> Token.WHILE
@@ -177,7 +176,6 @@ internal class TokenStream(
                 // 11.8 Literals
                 "false" -> Token.FALSE
                 "null" -> Token.NULL
-                "undefined" -> Token.UNDEFINED
                 "true" -> Token.TRUE
                 // Non ReservedWord, but Non IdentifierName in strict mode code.
                 // 12.1.1 Static Semantics: Early Errors
@@ -278,6 +276,10 @@ internal class TokenStream(
         }
         return ""
     }
+
+    /** Whether the string just returned as a token has a `\1`, `\01` or `\8` in it, which strict code forbids. */
+    var stringHasOctalEscape: Boolean = false
+        private set
 
     /** Whether the comment just returned as a token has a line terminator in it. */
     var commentSpansLines: Boolean = false
@@ -474,7 +476,7 @@ internal class TokenStream(
                         // 11.6.2): it is a name, fine as a property name and an error as an
                         // identifier when the word is reserved here. Upstream took it as the
                         // keyword itself.
-                        val contextual = result == Token.UNDEFINED || str == "await" ||
+                        val contextual = str == "await" ||
                             ((result == Token.LET || result == Token.YIELD) && !parser.inUseStrictDirective)
                         if (!contextual) escapedReservedWords.add(tokenBeg)
                         this.string = internString(str)
@@ -634,6 +636,14 @@ internal class TokenStream(
                 ungetChar(c)
                 var numString = getStringFromBuffer()
                 this.string = numString
+                if (es6 && (isDigit(c) || c == '$'.code || c == '_'.code || c == '\\'.code || Characters.isUnicodeIdentifierStart(c) ||
+                        isNumericOldOctal && NUMERIC_SEPARATOR in numString)
+                ) {
+                    // No name and no digit follows a number at once, and one with a leading zero
+                    // takes no separator (ECMA-262, 12.9.3).
+                    parser.addError("msg.caught.nfe")
+                    return Token.ERROR
+                }
 
                 // try to remove the separator in a fast way
                 var pos = numString.indexOf(NUMERIC_SEPARATOR)
@@ -683,6 +693,7 @@ internal class TokenStream(
 
                 quoteCharCode = c
                 stringBufferTop = 0
+                stringHasOctalEscape = false
 
                 c = getCharIgnoreLineEnd(false)
                 strLoop@ while (c != quoteCharCode) {
@@ -801,9 +812,13 @@ internal class TokenStream(
                             }
 
                             else ->
-                                if ('0'.code <= c && c < '8'.code) {
+                                if (c == '8'.code || c == '9'.code) {
+                                    stringHasOctalEscape = true
+                                } else if ('0'.code <= c && c < '8'.code) {
                                     var value = c - '0'.code
                                     c = getChar()
+                                    // Only a `\0` with no digit after it is no octal escape.
+                                    if (value != 0 || isDigit(c)) stringHasOctalEscape = true
                                     if ('0'.code <= c && c < '8'.code) {
                                         value = 8 * value + c - '0'.code
                                         c = getChar()
@@ -1878,7 +1893,7 @@ internal class TokenStream(
         }
         return when (stringToKeyword(sourceString.substring(start, i), parser.compilerEnv.languageVersion,
             parser.inUseStrictDirective)) {
-            Token.EOF, Token.LET, Token.YIELD, Token.UNDEFINED -> true
+            Token.EOF, Token.LET, Token.YIELD -> true
             else -> false
         }
     }

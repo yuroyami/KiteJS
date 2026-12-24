@@ -150,7 +150,8 @@ class ParserOracleTest {
     fun nodePositionsMatchUpstream() {
         val failures = mutableListOf<String>()
         for (file in corpusFiles()) {
-            val source = file.readText()
+            // `undefined` is a plain name here (#246). Upstream reads a literal, one character too long.
+            val source = file.readText().replace("undefined", "undefines")
 
             val uenv = UCompilerEnvirons()
             uenv.languageVersion = UContext.VERSION_ES6
@@ -182,7 +183,8 @@ class ParserOracleTest {
             }
 
             if (upstreamShape.toString() != portedShape.toString()) {
-                failures.add("${file.name}: node types, positions, lengths or line numbers differ")
+                val first = upstreamShape.lines().zip(portedShape.lines()).firstOrNull { it.first != it.second }
+                failures.add("${file.name}: node types, positions, lengths or line numbers differ, first at $first")
             }
         }
         assertEquals(emptyList(), failures)

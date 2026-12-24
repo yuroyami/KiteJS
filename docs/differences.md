@@ -187,6 +187,11 @@ that:
   that extends it.
 - `__proto__` as a plain property, which browsers also still allow.
 
+The syntax only old JavaScript versions had is an error at `LanguageVersion.ES6` and later, as in a
+browser: expression closures (`function f(x) x * 2`), array comprehensions, generator expressions,
+`for each`, `catch (e if ...)` and the E4X operators. `LanguageVersion.ES5` still takes all but the
+last.
+
 ## Everything else
 
 The rest of ES5.1 and most of ES2015 and later is there and tested: `let`, `const` (also in a

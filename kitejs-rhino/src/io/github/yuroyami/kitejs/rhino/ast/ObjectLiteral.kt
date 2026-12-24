@@ -16,6 +16,9 @@ public class ObjectLiteral(pos: Int = -1, len: Int = 1) : AstNode(pos, len), Des
 
     private var elementList: MutableList<AbstractObjectProperty>? = null
 
+    /** Whether a comma follows a `...x` at the end, which a pattern does not take. */
+    internal var hasCommaAfterSpread: Boolean = false
+
     override var isDestructuring: Boolean = false
 
     init {

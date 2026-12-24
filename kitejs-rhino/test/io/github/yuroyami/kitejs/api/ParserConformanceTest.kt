@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.api
 
+import io.github.yuroyami.kitejs.rhino.LanguageVersion
 import kotlin.test.Test
 
 /** Syntax that the Rhino front end read wrongly. Each answer is the one V8 gives. */
@@ -190,5 +191,220 @@ class ParserConformanceTest {
     @Test
     fun manyPatternsInAParameterListCompile() = assertAnswers(
         "var p = []; for (var i = 0; i < 2000; i++) p.push('{a' + i + '}'); eval('(function(' + p + '){})').length" to "2000",
+    )
+
+    @Test
+    fun aShorthandDefaultMayStandInAPattern() = assertAnswers(
+        "(({ a = 1 }) => a)({})" to "1",
+        "[{}].map(({ a = 1 }) => a).join()" to "1",
+        "((x, { a = 1 }) => x + a)(2, {})" to "3",
+        "typeof (async ({ a = 1 }) => a)({}).then" to "function",
+        "typeof (async (x, [{ a = 1 }], ...{ b = 2 }) => a)" to "function",
+        "(([{ a = 1 }]) => a)([{}])" to "1",
+        "(({ a: { b = 1 } }) => b)({ a: {} })" to "1",
+        "(({ a = 1 } = {}) => a)()" to "1",
+        "var a; for ({ a = 1 } of [{}]) ; a" to "1",
+        "var a; for ({ a = 1 } in { x: 1 }) ; a" to "1",
+        "var a, b; [{ a = 1 }, b = 2] = [{}]; a + b" to "3",
+        "var a; [...{ a = 1 }] = []; a" to "1",
+        "var a, b; ({ a = 1, b: { b = 2 } } = { b: {} }); a + b" to "3",
+        "(function ({ a = function ({ b }) { return b }, c: { d = 1 } }) { return d })({ c: {} })" to "1",
+        "var a, r = { m() { for ({ a = 1 } of [{}]); return a } }.m(); r" to "1",
+        "var { a = 1 } = {}; a" to "1",
+        "try { throw {} } catch ({ a = 1 }) { a }" to "1",
+        "({ a = 1 })" to "throws SyntaxError",
+        "({ a = 1 }).a" to "throws SyntaxError",
+        "[{ a = 1 }]" to "throws SyntaxError",
+        "[{ a = 1 }].b = 1" to "throws SyntaxError",
+        "({ a = 1 }) = 1" to "throws SyntaxError",
+        "(({ a = 1 })) => 1" to "throws SyntaxError",
+        "f({ a = 1 })" to "throws SyntaxError",
+        "async({ a = 1 })" to "throws SyntaxError",
+        "({ a = 1 } += 1)" to "throws SyntaxError",
+        "var { a = { b = 1 } } = {}" to "throws SyntaxError",
+        "({ a: { b = 1 }.c })" to "throws SyntaxError",
+        "for ({ a = 1 }; false;);" to "throws SyntaxError",
+        "({ a = 1, m() { for ({ c = 1 } of []); } })" to "throws SyntaxError",
+        "class C extends { a = 1 } {}" to "throws SyntaxError",
+        "[{ a = 1 }, ({ b = 1 } = {})]" to "throws SyntaxError",
+        "`\${{ a = 1 }}`" to "throws SyntaxError",
+        "-{ a = 1 }" to "throws SyntaxError",
+        "({ while = 1 } = {})" to "throws SyntaxError",
+        "({ 'a' = 1 } = {})" to "throws SyntaxError",
+    )
+
+    @Test
+    fun strictCodeKeepsItsEarlyErrors() = assertAnswers(
+        "'use strict'; var x; delete x" to "throws SyntaxError",
+        "'use strict'; var x; delete (x)" to "throws SyntaxError",
+        "'use strict'; arguments += 1" to "throws SyntaxError",
+        "'use strict'; eval++" to "throws SyntaxError",
+        "'use strict'; ++arguments" to "throws SyntaxError",
+        "'use strict'; (eval) = 1" to "throws SyntaxError",
+        "'use strict'; [arguments] = [1]" to "throws SyntaxError",
+        "'use strict'; ({ eval } = {})" to "throws SyntaxError",
+        "'use strict'; ({ a: eval } = {})" to "throws SyntaxError",
+        "'use strict'; ({ eval = 1 } = {})" to "throws SyntaxError",
+        "'use strict'; [...eval] = []" to "throws SyntaxError",
+        "'use strict'; for (eval of []);" to "throws SyntaxError",
+        "'use strict'; for (arguments in {});" to "throws SyntaxError",
+        "'use strict'; for ([eval] of []);" to "throws SyntaxError",
+        "'use strict'; '\\01'" to "throws SyntaxError",
+        "'use strict'; '\\8'" to "throws SyntaxError",
+        "'use strict'; '\\08'" to "throws SyntaxError",
+        "'use strict'; '\\1'" to "throws SyntaxError",
+        "'use strict'; ({ '\\01': 1 })" to "throws SyntaxError",
+        "function f() { '\\01'; 'use strict' }" to "throws SyntaxError",
+        "'\\8'; 'use strict'" to "throws SyntaxError",
+        "'use strict'; '\\0'.length" to "1",
+        "'\\1018'" to "A8",
+        "'\\8'" to "8",
+        "var x = '\\101'; (function () { 'use strict'; return x })()" to "A",
+        "'use strict'; var o = { x: 1 }; delete o.x" to "true",
+        "'use strict'; var o = { eval: 1 }; o.eval += 1" to "2",
+        "var x = 1; delete x" to "false",
+        "arguments = 1; eval = 2; eval" to "2",
+    )
+
+    @Test
+    fun programsTheGrammarForbidsAreErrors() = assertAnswers(
+        "if (0) const x = 1" to "throws SyntaxError",
+        "while (0) const x = 1" to "throws SyntaxError",
+        "do const x = 1; while (0)" to "throws SyntaxError",
+        "for (;0;) const x = 1" to "throws SyntaxError",
+        "with ({}) const x = 1" to "throws SyntaxError",
+        "l: const x = 1" to "throws SyntaxError",
+        "for (var a b; false;);" to "throws SyntaxError",
+        "for (var i = 0 foo; i < 1; i++);" to "throws SyntaxError",
+        "l: { for (;;) { continue l } }" to "throws SyntaxError",
+        "l: if (1) { do { continue l } while (0) }" to "throws SyntaxError",
+        "l: switch (1) { case 1: for (;;) continue l }" to "throws SyntaxError",
+        "function f() {} f() &&= 1" to "throws SyntaxError",
+        "function f() {} f() ??= 1" to "throws SyntaxError",
+        "var x; x`a` = 1" to "throws SyntaxError",
+        "var x; x`a`++" to "throws SyntaxError",
+        "for (var x of [], []);" to "throws SyntaxError",
+        "3in []" to "throws SyntaxError",
+        "3 in []; 3x" to "throws SyntaxError",
+        "0b12" to "throws SyntaxError",
+        "1_" to "throws SyntaxError",
+        "07_1" to "throws SyntaxError",
+        "08_1" to "throws SyntaxError",
+        "01n" to "throws SyntaxError",
+        "08n" to "throws SyntaxError",
+        "function* g() { (x = yield) => {} }" to "throws SyntaxError",
+        "function* g() { (x = yield 1, y) => {} }" to "throws SyntaxError",
+        "var a; new a?.b()" to "throws SyntaxError",
+        "var a; a?.b`x`" to "throws SyntaxError",
+        "var { ...a, } = {}" to "throws SyntaxError",
+        "({ ...a, } = {})" to "throws SyntaxError",
+        "(({ ...a, }) => a)" to "throws SyntaxError",
+        "var \u2E2F" to "throws SyntaxError",
+        "1\u180E+ 1" to "throws SyntaxError",
+        "var a; [a?.b] = []" to "throws SyntaxError",
+        "var a; [a?.b.c] = []" to "throws SyntaxError",
+        "var n = 0; l: for (;;) { do { if (++n < 3) continue l } while (0); break } n" to "3",
+        "var n = 0; l: m: for (;;) { for (;;) { if (++n < 3) continue l; break m } } n" to "3",
+        "l: { for (;;) { break l } } 1" to "1",
+        "var x; for (x of [1, 2]); x" to "2",
+        "var x; for (x in {}, { a: 1 }); x" to "a",
+        "typeof {...{}, }" to "object",
+        "1..toString()" to "1",
+        "08.5" to "8.5",
+        "var a = { f: function () { this.x = 1 } }; new a.f().x === 1" to "true",
+        "var o = { x: 5 }, a = o; new Array(2)?.length" to "2",
+    )
+
+    @Test
+    fun undefinedIsAnOrdinaryName() = assertAnswers(
+        "undefined += 1; undefined" to "undefined",
+        "undefined ||= 1; undefined" to "undefined",
+        "undefined++; undefined" to "undefined",
+        "undefined = 1; undefined" to "undefined",
+        "'undefined' in { undefined }" to "true",
+        "({ undefined }).undefined" to "undefined",
+        "(undefined => undefined)(1)" to "1",
+        "((undefined, a) => undefined + a)(1, 2)" to "3",
+        "typeof (async undefined => 1)" to "function",
+        "[undefined] = [1]; undefined" to "undefined",
+        "({ a: undefined } = { a: 1 }); undefined" to "undefined",
+        "(function () { var [undefined] = [4]; return undefined })()" to "4",
+        "undefined: for (;;) break undefined; 1" to "1",
+        "(function (undefined) { return eval('undefined') })(4)" to "4",
+        "(function (undefined) { return (() => undefined)() })(4)" to "4",
+        "with ({ undefined: 5 }) undefined" to "5",
+        "(function () { eval('var undefined = 6'); return undefined })()" to "6",
+        "try { throw 7 } catch (undefined) { undefined }" to "7",
+        "(function () { 'use strict'; try { undefined = 1 } catch (e) { return e.name } })()" to "TypeError",
+        "delete undefined" to "false",
+        "typeof undefined" to "undefined",
+        "var o = { undefined: 1 }; o.undefined" to "1",
+        "for (undefined in { a: 1 }); undefined" to "undefined",
+        "(function () { class undefined {} return typeof undefined })()" to "function",
+    )
+
+    @Test
+    fun theOldExtensionsAreErrorsInEs6() = assertAnswers(
+        "function f(x) x * 2" to "throws SyntaxError",
+        "({ get a() 1 })" to "throws SyntaxError",
+        "[i * 2 for each (i in [1, 2, 3])]" to "throws SyntaxError",
+        "[i for (i in [])]" to "throws SyntaxError",
+        "(x for (x in { a: 1 }))" to "throws SyntaxError",
+        "f(x for (x in {}))" to "throws SyntaxError",
+        "for each (var v in { a: 1 }) v" to "throws SyntaxError",
+        "try { throw 5 } catch (e if e > 3) { e }" to "throws SyntaxError",
+        "({ '*': 5 }).*" to "throws SyntaxError",
+        "({}).@a" to "throws SyntaxError",
+    )
+
+    @Test
+    fun theOldExtensionsStayInTheOldVersions() = assertAnswers(
+        "function f(x) x * 2; f(4)" to "8",
+        "[i * 2 for each (i in [1, 2, 3])].join()" to "2,4,6",
+        "var r = 0; for each (var v in { a: 1, b: 2 }) r += v; r" to "3",
+        "var r; try { throw 5 } catch (e if e > 3) { r = e } r" to "5",
+        "function g(undefined) { return undefined } g(3)" to "3",
+        configure = { languageVersion = LanguageVersion.ES5 },
+    )
+
+    @Test
+    fun aPatternEvaluatesItsTargetFirst() = assertAnswers(
+        """var L = [], o = { get a() { L.push('get') } }
+           function t() { L.push('target'); return {} }
+           function k() { L.push('key'); return 'a' }
+           function tk() { L.push('tkey'); return 'z' }
+           function d() { L.push('def'); return 1 }
+           ;({ [k()]: t()[tk()] = d() } = o)
+           L.join()""" to "key,target,tkey,get,def",
+        """var L = [], it = { [Symbol.iterator]() { return { next() { L.push('next'); return { done: false } }, return() { L.push('return'); return {} } } } }
+           function t() { L.push('target'); return {} }
+           ;[t().x = L.push('def'), t().y] = it
+           L.join()""" to "target,next,def,target,next,return",
+        "var o = {}; ({ a: o.x = 1, b: o['y'] = 2 } = { b: 5 }); o.x + o.y" to "6",
+    )
+
+    @Test
+    fun onlyAFunctionWrittenAsTheValueTakesTheName() = assertAnswers(
+        "({ b: (0, function () {}) }).b.name" to "",
+        "var a = 1 && function () {}; a.name" to "",
+        "var b = 1 && (() => 1); b.name" to "",
+        "var c = true ? function () {} : 0; c.name" to "",
+        "let d = (true ? class {} : 0); d.name" to "",
+        "var [e = (true ? function () {} : 0)] = []; e.name" to "",
+        "var x; x = (true ? function () {} : 0); x.name" to "",
+        "(function (a = (0, function () {})) { return a.name })()" to "",
+        "({ ['b']: (0, function () {}) }).b.name" to "",
+        "var f = (0, function () {}); ({ g: f }).g.name" to "",
+        "var f = (function () {}); f.name" to "f",
+        "({ ['b']: function () {} }).b.name" to "b",
+        "({ ['b']: () => 1 }).b.name" to "b",
+        "({ ['b']: class {} }).b.name" to "b",
+        "({ ['b']() {} }).b.name" to "b",
+        "({ b: class {} }).b.name" to "b",
+        "var s = Symbol('s'); ({ [s]: function () {} })[s].name" to "[s]",
+        "Object.getOwnPropertyDescriptor({ get ['b']() {} }, 'b').get.name" to "get b",
+        "({ __proto__() {} }).__proto__.name" to "__proto__",
+        "(function (a = function () {}, { b = () => 1 } = {}) { return a.name + b.name })()" to "ab",
+        "({ b: function () {} }).b.name" to "b",
     )
 }

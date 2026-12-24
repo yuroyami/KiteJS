@@ -161,7 +161,7 @@ class ForInEnumerationTest {
 
     @Test
     fun for_each_and_for_of_still_destructure_values() {
-        assertEquals("7|8", eval("for each (var [a, b] in { xy: [7, 8] }) {} a + '|' + b"))
+        assertEquals("7|8", eval("for each (var [a, b] in { xy: [7, 8] }) {} a + '|' + b", LanguageVersion.ES5))
         assertEquals("7|8", eval("for (var [a, b] of [[7, 8]]) {} a + '|' + b"))
     }
 

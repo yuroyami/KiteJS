@@ -23,6 +23,9 @@ public class AstRoot(pos: Int = -1) : ScriptNode(pos) {
 
     private var commentList: MutableList<Comment>? = null
 
+    /** Whether the name `undefined` can only mean the global property here, which never changes. */
+    internal var readsUndefinedAsConstant: Boolean = false
+
     init {
         typeField = Token.SCRIPT
     }

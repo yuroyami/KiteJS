@@ -104,9 +104,10 @@ class IcodeOracleTest {
     private fun renderPorted(desc: JSDescriptor<*>, sb: StringBuilder, depth: Int) {
         val code = desc.code as InterpreterData<*>?
         val pad = "  ".repeat(depth)
-        // The port adds parameter-shape metadata for unmapped arguments; upstream has no such bit.
+        // The port adds parameter-shape metadata for unmapped arguments, and marks the functions
+        // an object literal names; upstream has no such bits.
         // Compare every shared flag and all generated instructions and pools below.
-        val sharedFlags = (field(desc, "flags") as Int) and (1 shl 18).inv()
+        val sharedFlags = (field(desc, "flags") as Int) and ((1 shl 18) or (1 shl 20)).inv()
         sb.append(pad).append("fn=").append(desc.name).append(" type=").append(desc.functionType)
             .append(" strict=").append(desc.isStrict).append(" params=").append(desc.paramCount)
             .append(" vars=").append(desc.paramAndVarCount).append(" arity=").append(desc.arity)

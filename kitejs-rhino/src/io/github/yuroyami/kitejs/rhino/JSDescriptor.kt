@@ -71,6 +71,9 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
     /** A named function expression, whose closure gets a read-only binding of its name. */
     internal val bindsOwnName: Boolean get() = (flags and BINDS_OWN_NAME_FLAG) != 0
 
+    /** A function an object literal names after its key. */
+    internal val takesPropertyName: Boolean get() = (flags and TAKES_PROPERTY_NAME_FLAG) != 0
+
     /** A class constructor, which [[Call]] refuses and [[Construct]] runs with class semantics. */
     public val isClassConstructor: Boolean get() = (flags and IS_CLASS_CONSTRUCTOR_FLAG) != 0
 
@@ -144,6 +147,7 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
         public var isES6Generator: Boolean = false
         public var isAsync: Boolean = false
         public var isShorthand: Boolean = false
+        internal var takesPropertyName: Boolean = false
         public var hasPrototype: Boolean = false
         public var hasLexicalThis: Boolean = false
         public var isEvalFunction: Boolean = false
@@ -216,6 +220,7 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
             f = f or (if (isDefaultConstructor) IS_DEFAULT_CONSTRUCTOR_FLAG else 0)
             f = f or (if (isClassFieldInitializer) IS_CLASS_FIELD_INITIALIZER_FLAG else 0)
             f = f or (if (bindsOwnName) BINDS_OWN_NAME_FLAG else 0)
+            f = f or (if (takesPropertyName) TAKES_PROPERTY_NAME_FLAG else 0)
 
             val result = JSDescriptor<T>(
                 code!!.build(),
@@ -269,5 +274,6 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
         const val IS_ASYNC_FLAG = 1 shl 17
         const val NON_SIMPLE_PARAMETERS_FLAG = 1 shl 18
         const val BINDS_OWN_NAME_FLAG = 1 shl 19
+        const val TAKES_PROPERTY_NAME_FLAG = 1 shl 20
     }
 }

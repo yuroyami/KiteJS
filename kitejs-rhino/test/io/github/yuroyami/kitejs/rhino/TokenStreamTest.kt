@@ -224,7 +224,7 @@ class TokenStreamTest {
             tokens("if else class let await yield"),
         )
         assertEquals(listOf(Token.NAME, Token.NAME), tokens("letx ifx"))
-        assertEquals(listOf(Token.UNDEFINED, Token.NULL, Token.TRUE, Token.FALSE), tokens("undefined null true false"))
+        assertEquals(listOf(Token.NAME, Token.NULL, Token.TRUE, Token.FALSE), tokens("undefined null true false"))
     }
 
     @Test

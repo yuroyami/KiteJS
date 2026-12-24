@@ -298,6 +298,9 @@ public open class FunctionNode(pos: Int = -1, name: Name? = null) : ScriptNode(p
         functionForm = Form.METHOD
     }
 
+    /** Whether this stands directly as the value in an object literal, whose key names it. */
+    internal var takesPropertyName: Boolean = false
+
     /** Whether a comma follows the last parameter. */
     internal var hasTrailingComma: Boolean = false
 

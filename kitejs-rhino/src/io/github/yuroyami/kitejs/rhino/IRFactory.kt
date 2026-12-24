@@ -88,6 +88,7 @@ public class IRFactory(
     private val parser = Parser(env, errorReporter)
     private val astNodePos = AstNodePosition(sourceString)
     private var outerScopeIsStrict = false
+    private var readsUndefinedAsConstant = false
 
     public constructor(env: CompilerEnvirons, sourceString: String) :
         this(env, null, sourceString, env.errorReporter)
@@ -101,6 +102,7 @@ public class IRFactory(
     public fun transformTree(root: AstRoot): ScriptNode? {
         parser.currentScriptOrFn = root
         parser.inUseStrictDirective = root.isInStrictMode
+        readsUndefinedAsConstant = root.readsUndefinedAsConstant
 
         astNodePos.push(root)
         return try {
@@ -393,6 +395,7 @@ public class IRFactory(
 
         astNodePos.push(left)
         try {
+            shouldTryToInferName = shouldTryToInferName && Parser.isAnonymousFunctionDefinition(right)
             val transformedRight = transform(right)
             if (shouldTryToInferName) {
                 inferNameIfMissing(node.left!!, transformedRight, null)
@@ -644,8 +647,9 @@ public class IRFactory(
                     raw.putIntProp(Node.PARAMETER_VALUE_PROP, i)
                     val default = defaultValues[name]
                     val value = if (default == null) raw else {
+                        val named = Parser.isAnonymousFunctionDefinition(default)
                         val transformed = transform(default)
-                        inferNameIfMissing(Name(default.position, name), transformed, null)
+                        if (named) inferNameIfMissing(Name(default.position, name), transformed, null)
                         val testRaw = parser.createName(name)
                         testRaw.putIntProp(Node.PARAMETER_VALUE_PROP, i)
                         createCondExpr(createBinary(Token.SHEQ, testRaw, Node(Token.UNDEFINED)), transformed, raw)
@@ -665,10 +669,11 @@ public class IRFactory(
                 val a = pair[0]
                 val b = pair[1]
                 if (b is AstNode) {
+                    val named = Parser.isAnonymousFunctionDefinition(b)
                     val transformed = transform(b)
                     a.replaceChild(b, transformed)
                     // A default for a plain name names an anonymous function or class after it.
-                    if (pair.size > 2) inferNameIfMissing(pair[2], transformed, null)
+                    if (named && pair.size > 2) inferNameIfMissing(pair[2], transformed, null)
                 }
             }
 
@@ -786,7 +791,7 @@ public class IRFactory(
                 if (fn != null) {
                     // A field whose initializer is an anonymous function or class names it after
                     // the field (ECMAScript 2022, 15.7.10, NamedEvaluation).
-                    if (e.kind == ClassElement.FIELD && isAnonymousFunctionDefinition((fn.body!!.firstChild as ReturnStatement).returnValue)) {
+                    if (e.kind == ClassElement.FIELD && Parser.isAnonymousFunctionDefinition((fn.body!!.firstChild as ReturnStatement).returnValue)) {
                         elementFlags = elementFlags or Node.CLASS_NAMED_INITIALIZER
                     }
                     element.putIntProp(Node.FUNCTION_PROP, transformFunction(fn).getExistingIntProp(Node.FUNCTION_PROP))
@@ -810,17 +815,6 @@ public class IRFactory(
         is StringLiteral -> Node.newString(key.value!!)
         is ComputedPropertyKey -> transform(key.expression!!)
         else -> transform(key)
-    }
-
-    /** IsAnonymousFunctionDefinition (ECMAScript 2015, 14.1.10): a nameless function, arrow function or class. */
-    private fun isAnonymousFunctionDefinition(expr: AstNode?): Boolean {
-        var e = expr
-        while (e is ParenthesizedExpression) e = e.expression
-        return when (e) {
-            is FunctionNode -> e.functionType == FunctionNode.ARROW_FUNCTION || e.functionName == null
-            is ClassNode -> e.className == null
-            else -> false
-        }
     }
 
     private fun transformGenExpr(node: GeneratorExpression): Node {
@@ -1002,7 +996,12 @@ public class IRFactory(
     // The parser has already decided where super() and super.x may stand (HasDirectSuper).
     private fun transformLiteral(node: AstNode): Node = node
 
-    private fun transformName(node: Name): Node = node
+    private fun transformName(node: Name): Node =
+        if (readsUndefinedAsConstant && node.identifier == "undefined") {
+            Node(Token.UNDEFINED).also { it.setLineColumnNumber(node.lineno, node.column) }
+        } else {
+            node
+        }
 
     private fun transformNewExpr(node: NewExpression): Node {
         val nx = createCallOrNew(Token.NEW, transform(node.target!!))
@@ -1055,8 +1054,12 @@ public class IRFactory(
                         inferrableName.setLineColumnNumber(prop.key!!.lineno, prop.key!!.column)
                     }
 
+                    // Only a function or class written directly as the value takes the property's
+                    // name. The literal itself names it when the key is computed.
+                    val definition = Parser.anonymousFunctionDefinition(prop.value)
+                    definition?.takesPropertyName = true
                     var right = transform(prop.value!!)
-                    if (inferrableName != null) {
+                    if (inferrableName != null && definition != null) {
                         inferNameIfMissing(
                             inferrableName,
                             right,
@@ -1349,7 +1352,9 @@ public class IRFactory(
             val left: Node = if (v.isDestructuring) target else transform(target)
 
             var right: Node? = null
+            var inferName = false
             if (init != null) {
+                inferName = Parser.isAnonymousFunctionDefinition(init)
                 right = transform(init)
             }
 
@@ -1377,7 +1382,7 @@ public class IRFactory(
                     }
                 }
             } else {
-                inferNameIfMissing(left, right, null)
+                if (inferName) inferNameIfMissing(left, right, null)
                 if (right != null) {
                     left.addChildToBack(right)
                 }
@@ -2383,6 +2388,7 @@ public class IRFactory(
         }
 
         private fun createIncDec(nodeType: Int, post: Boolean, child: Node): Node {
+            // The parser has turned away what is no reference.
             val ref = makeReference(child) ?: throw Kit.codeBug()
             when (ref.type) {
                 Token.NAME, Token.GETPROP, Token.GETELEM, Token.GET_REF -> {
@@ -2523,8 +2529,10 @@ public class IRFactory(
 
         private fun makeReference(node: Node): Node? {
             when (node.type) {
-                Token.NAME, Token.UNDEFINED, Token.GETPROP, Token.GETELEM, Token.GET_REF ->
+                Token.NAME, Token.GETPROP, Token.GETELEM, Token.GET_REF ->
                     return node
+                // The name again, for a write to it.
+                Token.UNDEFINED -> return Node.newString(Token.NAME, "undefined")
                 Token.CALL -> {
                     node.type = Token.REF_CALL
                     return Node(Token.GET_REF, node)

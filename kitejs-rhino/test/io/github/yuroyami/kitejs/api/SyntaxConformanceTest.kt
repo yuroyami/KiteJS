@@ -267,7 +267,7 @@ class SyntaxConformanceTest {
     /** JavaScript 1.8's expression closures stay plain functions' own. */
     @Test
     fun expression_closures() {
-        check("5", "function f() 5; f()")
+        check("SyntaxError", early("function f() 5"))
         check("SyntaxError", early("function* g() 0"))
         check("SyntaxError", early("async function f() 0"))
         check("SyntaxError", early("void async function () 0"))

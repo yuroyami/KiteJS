@@ -51,6 +51,7 @@ class MessageParityTest {
         "msg.sharedarraybuf.not.growable", "msg.sharedarraybuf.shrink", "msg.atomics.bad.array",
         "msg.atomics.not.waitable", "msg.atomics.not.shared", "msg.atomics.index", "msg.atomics.cannot.block",
         "msg.atomics.pause.arg",
+        "msg.const.decl.not.in.block", "msg.delete.name.strict", "msg.no.octal.escape.strict",
         "msg.arg.not.string", "msg.re.too.complex", "msg.re.too.deep",
     )
 
