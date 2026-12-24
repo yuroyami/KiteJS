@@ -9,6 +9,9 @@ import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.JsError
 import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KiteJsConfig
+import io.github.yuroyami.kitejs.api.JsThrow
+import io.github.yuroyami.kitejs.api.function
+import io.github.yuroyami.kitejs.api.newError
 import io.github.yuroyami.kitejs.api.newPromise
 import io.github.yuroyami.kitejs.coroutines.AsyncKiteJs
 import io.github.yuroyami.kitejs.coroutines.asyncKiteJs
@@ -22,6 +25,8 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -78,12 +83,12 @@ public abstract class ShutdownContract<C : KiteJsConfig>(private val engine: JsE
             runCurrent()
             for (waiter in waiters) {
                 val e = waiter.await().exceptionOrNull()
-                assertTrue(e is IllegalStateException, "expected the closed engine, got $e")
+                assertTrue(e is JsEngineError, "expected the closed engine, got $e")
                 assertContains(e.message.orEmpty(), "closed before the promise settled")
             }
             // Nothing can settle it now, and trying says why instead of settling it late.
             assertFailsWith<JsEngineError> { later.resolve("too late") }
-            assertFailsWith<IllegalStateException> { js.await(never) }
+            assertFailsWith<JsEngineError> { js.await(never) }
         } finally {
             release(js)
         }
@@ -210,5 +215,62 @@ public abstract class ShutdownContract<C : KiteJsConfig>(private val engine: JsE
         } finally {
             release(js)
         }
+    }
+
+    @Test
+    fun aHostFunctionCanCloseTheEngine() = runTest {
+        val js = asyncKiteJs(engine)
+        js.onEngine { it.global.function("quit") { js.close(); 1 } }
+        assertFailsWith<JsEngineError> { js.evaluate("quit(); for (;;) {}") }
+        js.closeAndJoin()
+        assertFailsWith<JsEngineError> { js.evaluate("1") }
+    }
+
+    @Test
+    fun closingStopsAReaction() = runTest {
+        val failures = mutableListOf<Throwable>()
+        val scope = CoroutineScope(Job() + StandardTestDispatcher(testScheduler) + CoroutineExceptionHandler { _, e -> failures += e })
+        for (stop in listOf<(AsyncKiteJs) -> Unit>({ it.close() }, { scope.cancel() })) {
+            val js = engine()
+            js.onEngine { it.global.function("stop") { stop(js) } }
+            js.suspendFunction(js.onEngine { it.global }, "work", scope = scope) { "done" }
+            js.evaluate("work().then(function () { stop(); for (;;) {} })")
+            runCurrent()
+            release(js)
+        }
+        assertEquals(emptyList(), failures)
+    }
+
+    @Test
+    fun aRejectionCarriesAnErrorObject() = runTest {
+        val js = engine()
+        try {
+            val global = js.onEngine { it.global }
+            suspend fun rejects(expected: String, body: suspend (List<JsValue>) -> Any?) {
+                js.suspendFunction(global, "work", 0, this, body)
+                assertEquals(expected, js.evaluateAwaiting(REASON).asString())
+            }
+            rejects("true Error boom") { error("boom") }
+            val typed = js.onEngine { it.newError("TypeError", "typed").value }
+            js.onEngine { it.global["typed"] = typed }
+            rejects("true TypeError typed same") { throw JsThrow(typed) }
+            rejects("true RangeError inner") { js.evaluate("throw new RangeError('inner')") }
+            rejects("false string") { throw JsThrow(JsValue.of("s")) }
+            rejects("false undefined") { js.evaluate("throw undefined") }
+            rejects("true TypeError") { JsValue.of(1).asObject() }
+            rejects("true AbortError stopped") { throw CancellationException("stopped") }
+            js.evaluate("globalThis.Error = null")
+            rejects("false string") { error("boom") }
+        } finally {
+            release(js)
+        }
+    }
+
+    private companion object {
+        const val REASON = """work().catch(function (e) {
+            if (typeof e !== 'object') return 'false ' + typeof e;
+            var text = 'message' in e && e.name + ' ' + (e.name === 'TypeError' && e !== globalThis.typed ? '' : e.message);
+            return (e instanceof Object && String(Object.prototype.toString.call(e)) === '[object Error]') + ' ' + text.trim() + (e === globalThis.typed ? ' same' : '');
+        })"""
     }
 }

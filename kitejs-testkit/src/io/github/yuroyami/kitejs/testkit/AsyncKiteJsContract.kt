@@ -258,6 +258,6 @@ public abstract class AsyncKiteJsContract<C : KiteJsConfig>(private val engine: 
     fun aClosedAsyncEngineRefusesToRun() = runTest {
         val js = asyncKiteJs(engine)
         js.close()
-        assertFailsWith<IllegalStateException> { js.evaluate("1") }
+        assertFailsWith<JsEngineError> { js.evaluate("1") }
     }
 }

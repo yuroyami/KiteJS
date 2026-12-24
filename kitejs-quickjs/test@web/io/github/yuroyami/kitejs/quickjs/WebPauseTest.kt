@@ -181,7 +181,7 @@ class WebPauseTest {
         realWait(30)
         js.close()
         val failure = run.await().exceptionOrNull()
-        assertTrue(failure is IllegalStateException, "$failure")
-        assertFailsWith<IllegalStateException> { js.evaluate("1") }
+        assertTrue(failure is JsEngineError, "$failure")
+        assertFailsWith<JsEngineError> { js.evaluate("1") }
     }
 }

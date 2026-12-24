@@ -4,27 +4,35 @@
 
 package io.github.yuroyami.kitejs.testkit
 
+import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.JsEngine
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.KiteJsConfig
+import io.github.yuroyami.kitejs.api.function
 import io.github.yuroyami.kitejs.coroutines.AsyncKiteJs
 import io.github.yuroyami.kitejs.coroutines.asyncKiteJs
 import java.util.concurrent.Executors
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 
 /**
@@ -93,6 +101,54 @@ public abstract class EngineThreadContract<C : KiteJsConfig>(private val engine:
         js.close()
         home.join(10_000)
         assertFalse(home.isAlive, "the engine's thread outlived close()")
+    }
+
+    @Test
+    fun closingStopsWhatRuns() = runBlocking {
+        for (script in listOf("spin(); for (;;) {}", "work().then(() => { spin(); for (;;) {} }); 1")) {
+            val js = asyncKiteJs(engine)
+            val spinning = CompletableDeferred<Unit>()
+            val home = js.onEngine {
+                it.global.function("spin") { spinning.complete(Unit); null }
+                Thread.currentThread()
+            }
+            js.suspendFunction(js.onEngine { it.global }, "work", scope = this) { 1 }
+            val call = async(Dispatchers.Default) { runCatching { js.evaluate(script) } }
+            spinning.await()
+            withTimeout(10_000) { js.closeAndJoin() }
+            val e = call.await().exceptionOrNull()
+            assertTrue(e == null && "work" in script || e is JsEngineError, "$e")
+            home.join(10_000)
+            assertFalse(home.isAlive, "the engine's thread outlived close()")
+        }
+    }
+
+    @Test
+    fun cancellingTheScopeStopsItsReactions() = runBlocking {
+        val js = asyncKiteJs(engine)
+        val failure = CompletableDeferred<Throwable>()
+        val scope = CoroutineScope(Job() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> failure.complete(e) })
+        val spinning = CompletableDeferred<Unit>()
+        js.onEngine { it.global.function("spin") { spinning.complete(Unit); null } }
+        js.suspendFunction(js.onEngine { it.global }, "work", scope = scope) { 1 }
+        js.evaluate("work().then(() => { spin(); for (;;) {} }); 1")
+        spinning.await()
+        scope.cancel()
+        assertEquals("alive", withTimeout(10_000) { js.evaluate("'alive'") }.asString())
+        assertFalse(failure.isCompleted)
+        js.close()
+    }
+
+    @Test
+    fun closingAfterTheDispatcherSaysSo() = runBlocking {
+        val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val js = asyncKiteJs(engine, thread)
+        val never = js.evaluate("new Promise(() => {})")
+        val waiting = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { runCatching { js.await(never) } }
+        thread.close()
+        assertContains(assertFailsWith<JsEngineError> { js.close() }.message.orEmpty(), "dispatcher")
+        assertTrue(waiting.await().isFailure)
+        js.close()
     }
 
     @Test

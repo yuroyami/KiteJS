@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.testkit
 
 import io.github.yuroyami.kitejs.api.JsEngine
+import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.KiteJsConfig
 import io.github.yuroyami.kitejs.api.function
 import io.github.yuroyami.kitejs.coroutines.asyncKiteJs
@@ -131,7 +132,7 @@ public abstract class CancellationContract<C : KiteJsConfig>(private val engine:
         js.close()
         for (waiter in listOf(onPromise, onThenable)) {
             val outcome = withTimeout(10_000) { waiter.await() }
-            assertTrue(outcome.exceptionOrNull() is IllegalStateException, "expected the closed engine, got $outcome")
+            assertTrue(outcome.exceptionOrNull() is JsEngineError, "expected the closed engine, got $outcome")
         }
     }
 

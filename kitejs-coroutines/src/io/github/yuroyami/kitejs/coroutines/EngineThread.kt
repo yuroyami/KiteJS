@@ -23,7 +23,7 @@ internal expect class EngineThread() : CoroutineDispatcher {
 
     /**
      * Runs [last] on the thread after the tasks already queued there, then lets the thread end.
-     * Returns without waiting. Where there is only one thread, [last] runs at once.
+     * Returns without waiting.
      */
     fun finish(last: () -> Unit)
 }

@@ -36,7 +36,13 @@ if (promise.isThenable) {
 }
 ```
 
-There is no `async`/`await`. See [Differences from a browser](differences.md).
+A script can use `async` and `await` too:
+
+```kotlin
+val name = js.evaluate("(async () => { const user = await fetchUser(7); return user.name })()")
+```
+
+`name` is a promise like any other.
 
 ## Rejections nobody handles
 
@@ -77,10 +83,19 @@ try {
 
 The engine is single threaded, as JavaScript is, and the thread that opens it holds it.
 `asyncKiteJs` gives the engine a thread of its own and moves every call onto that thread, so two
-callers never overlap. `close()` releases the engine on that thread, and the thread then ends.
+callers never overlap. `close()` stops a script that still runs and releases the engine on that
+thread, and the thread then ends. Every later call throws a `JsEngineError`, as it does on `KiteJs`.
 
 To run the engine on a dispatcher of your own, pass one that runs everything on one thread, such
-as one from `newSingleThreadContext`. You close that dispatcher yourself. A pool view such as
+as one from `newSingleThreadContext`. You close that dispatcher yourself, once the engine is
+released:
+
+```kotlin
+js.closeAndJoin()
+thread.close()
+```
+
+A pool view such as
 `Dispatchers.Default.limitedParallelism(1)` does not work, because it moves calls between threads.
 
 Reach the engine directly with `onEngine`:
@@ -122,8 +137,7 @@ try {
 Any value can be a rejection reason. When reading its `name` or `message` fails, the error is
 still raised, named `Error`, with the original value in `JsError.value`.
 
-Closing the engine ends every `await` still waiting with `IllegalStateException`, because nothing
-can settle the promise any more. A waiting coroutine that is cancelled simply stops waiting.
+Closing the engine ends every `await` still waiting with a `JsEngineError`, because nothing can settle the promise any more. A waiting coroutine that is cancelled simply stops waiting.
 
 ## Giving a script a promise
 
@@ -147,7 +161,9 @@ js.suspendFunction(js.onEngine { it.global }, "fetch", 1, scope) { args ->
 val length = js.evaluateAwaiting("fetch('/a').then(function (body) { return body.length })")
 ```
 
-If the body throws, the promise rejects with that message. The body runs on `scope`, off the
+If the body throws, the promise rejects. `JsThrow` rejects with its value, and a `JsError` with the
+value the script threw. Every other failure rejects with an `Error` that has the failure's message,
+so `load().catch(e => show(e.message))` works as it does with any promise. The body runs on `scope`, off the
 engine's thread, so read an object or a function argument inside `onEngine`; scalars can be read
 as they are.
 
@@ -156,13 +172,17 @@ Every promise these hand out settles once, whatever happens to the work behind i
 | What happens | The script sees |
 |---|---|
 | The body returns, or the `Deferred` completes | The promise fulfils with the value |
-| The body throws, or the `Deferred` fails | It rejects with the failure's message |
-| `scope` is cancelled, before the work starts or while it runs, or the `Deferred` is cancelled | It rejects with the cancellation's message |
+| The body throws, or the `Deferred` fails | It rejects with the value of a `JsThrow` or a `JsError`, or an `Error` with the failure's message |
+| `scope` is cancelled, before the work starts or while it runs, or the `Deferred` is cancelled | It rejects with an `Error` whose name is `AbortError` |
 | The engine is closed first | Nothing: the engine is gone, and the work carries on in its scope |
 
 Settling a promise runs the script's reactions to it. If one of them fails in a way the script
 cannot catch, such as running out of its instruction budget, the failure goes to the
 `CoroutineExceptionHandler` in `scope`, or to the platform's handler if there is none.
+
+No call of yours waits for these reactions. Cancelling `scope` stops one that is still running, and
+so does closing the engine. For a script you do not trust, set an `instructionBudget` too: a
+reaction to the rejection of a `scope` that was cancelled already has no scope left to stop it.
 
 ## Long scripts on the web
 
@@ -176,7 +196,7 @@ val answer = js.evaluatePausing(longScript, "long.js", slice = 16.milliseconds)
 - While the script is paused, every other call to this engine waits until the script ends.
 - Cancelling the caller stops the script at its next pause.
 - Closing the engine stops the script too. The script's caller then gets an
-  `IllegalStateException`, and the engine is released once the script has ended.
+  `JsEngineError`, and the engine is released once the script has ended.
 - Where the script cannot pause, it runs like `evaluate`.
 
 ## Cancellation

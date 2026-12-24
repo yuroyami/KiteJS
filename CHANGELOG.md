@@ -152,6 +152,11 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - On QuickJS, a module that was stopped after a top-level `await` fails when it is imported again, and `evaluateModule` no longer gets slower with every call. A syntax error in source that a host function compiles has its place whatever the script did to `Error.stackTraceLimit`.
 - On QuickJS, `Iterator.prototype.drop` and a stopped `Array.fromAsync` no longer leak.
 - On Rhino, `delete super.x()` runs the call and answers `true`.
+- `AsyncKiteJs.close()` stops the script that runs, also one in a reaction to a promise that the host settled. Cancelling the scope of `suspendFunction` or `deferredToPromise` stops the reactions its promise started (#186).
+- Breaking: a failing `suspendFunction` or `deferredToPromise` rejects with an `Error`, or with the value of a `JsThrow` or `JsError`. It was a string (#187).
+- Breaking: a closed `AsyncKiteJs` throws `JsEngineError`, as `KiteJs` does. It was an `IllegalStateException`, which ended a Swift app (#188).
+- `kitejs-coroutines` depends on the stable kotlinx.coroutines 1.11.0, and a release with a pre-release dependency fails (#203).
+- `AsyncKiteJs.closeAndJoin()` waits until the engine is released. `close()` works from a host function on JavaScript and Wasm, and throws when the dispatcher of the engine was closed first (#204).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

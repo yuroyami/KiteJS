@@ -1,6 +1,7 @@
 public final class io/github/yuroyami/kitejs/coroutines/AsyncKiteJs : java/lang/AutoCloseable {
 	public final fun await (Lio/github/yuroyami/kitejs/api/JsValue;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close ()V
+	public final fun closeAndJoin (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun compile (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun compile$default (Lio/github/yuroyami/kitejs/coroutines/AsyncKiteJs;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun deferredToPromise (Lkotlinx/coroutines/Deferred;Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -12,12 +12,15 @@ import io.github.yuroyami.kitejs.api.JsFunction
 import io.github.yuroyami.kitejs.api.JsObject
 import io.github.yuroyami.kitejs.api.JsPromiseHandle
 import io.github.yuroyami.kitejs.api.JsScript
+import io.github.yuroyami.kitejs.api.JsThrow
 import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.KiteJsConfig
 import io.github.yuroyami.kitejs.api.function
+import io.github.yuroyami.kitejs.api.newError
 import io.github.yuroyami.kitejs.api.newPromise
 import io.github.yuroyami.kitejs.api.onSettled
+import io.github.yuroyami.kitejs.api.property
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,6 +32,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,9 +68,6 @@ public class AsyncKiteJs internal constructor(
     private val state: EngineState,
 ) : AutoCloseable {
 
-    /** Set by whichever thread closes first. The engine's own thread learns it from [EngineState]. */
-    private val closed = AtomicBoolean(false)
-
     /** Runs [block] on the engine's dispatcher with the engine in hand. */
     @Throws(JsException::class, CancellationException::class)
     public suspend fun <T> onEngine(block: (KiteJs) -> T): T = reach(pausing = false) { block(it) }
@@ -92,22 +93,22 @@ public class AsyncKiteJs internal constructor(
      * on the engine's thread, and the gate keeps every other call out until it ends.
      */
     private suspend fun <T> reach(pausing: Boolean, block: suspend (KiteJs) -> T): T {
-        check(!closed.load()) { "this engine is closed" }
+        if (state.closed.load()) throw closedError()
         val caller = coroutineContext[Job]
         try {
             return state.gate.withLock {
                 withContext(dispatcher) {
                     // A close that raced the check above has already released the engine on this thread.
-                    check(!state.released) { "this engine is closed" }
+                    if (state.released) throw closedError()
                     state.runningJob = caller
                     state.pausingRun = pausing
                     try {
                         block(engine)
                     } catch (e: JsEngineError) {
-                        // The interrupt hook stops the script with this; a cancelled caller wants the
+                        // The interrupt hook stops the script with this. A cancelled caller wants the
                         // cancellation, not an engine failure.
                         if (caller?.isActive == false) throw CancellationException(e.message ?: "cancelled")
-                        if (state.closing) throw IllegalStateException("this engine is closed", e)
+                        if (state.closed.load()) throw closedError(e)
                         throw e
                     } finally {
                         state.runningJob = null
@@ -123,10 +124,12 @@ public class AsyncKiteJs internal constructor(
         } catch (e: CancellationException) {
             // A thread made for the engine refuses work once it has ended, and the refused call
             // comes back cancelled. A caller that was not cancelled itself is told why instead.
-            if (closed.load() && caller?.isActive != false) throw IllegalStateException("this engine is closed", e)
+            if (state.closed.load() && caller?.isActive != false) throw closedError(e)
             throw e
         }
     }
+
+    private fun closedError(cause: Throwable? = null) = JsEngineError("this engine is closed", cause)
 
     /** Parses and runs [source] on the engine's dispatcher. */
     @Throws(JsException::class, CancellationException::class)
@@ -149,7 +152,7 @@ public class AsyncKiteJs internal constructor(
      * promise resolves it, so a thenable that answers with a promise comes back as that promise's
      * value. A value that is not thenable comes straight back.
      *
-     * Closing the engine while this waits ends the wait with [IllegalStateException], since
+     * Closing the engine while this waits ends the wait with a [JsEngineError], since
      * nothing can settle the promise any more.
      */
     @Throws(JsException::class, CancellationException::class)
@@ -185,8 +188,8 @@ public class AsyncKiteJs internal constructor(
 
     /**
      * Hands the script a promise that settles when [deferred] does. If [deferred] fails, or is
-     * cancelled, or [scope] is cancelled before it is awaited, the promise rejects with the
-     * failure's message.
+     * cancelled, or [scope] is cancelled before it is awaited, the promise rejects, with the reason
+     * that [suspendFunction] describes.
      */
     @Throws(JsException::class, CancellationException::class)
     public suspend fun <T> deferredToPromise(deferred: Deferred<T>, scope: CoroutineScope): JsObject {
@@ -197,8 +200,17 @@ public class AsyncKiteJs internal constructor(
 
     /**
      * Binds a host function that suspends. The script sees a normal function returning a promise;
-     * [body] runs on [scope] and settles it. A body that throws, or is cancelled with [scope]
-     * before or while it runs, rejects the promise with the failure's message.
+     * [body] runs on [scope] and settles it.
+     *
+     * A body that throws rejects the promise. A [JsThrow] rejects with its value, and a [JsError]
+     * with the value the script threw. Any other failure rejects with an `Error` that has the
+     * failure's message. When [scope] is cancelled before or while the body runs, the error's name
+     * is `AbortError`.
+     *
+     * The script's reactions to the promise run when it settles, on the engine's thread, and no
+     * call of the host waits for them. Cancelling [scope] stops one that is still running, and so
+     * does [close]. A reaction to the rejection of a scope that was cancelled already is stopped by
+     * [close] and by an `instructionBudget` only.
      *
      * [body] runs off the engine's thread, so its arguments follow the rule above: scalars can be
      * read as they are, and an object or a function argument is read inside [onEngine].
@@ -229,6 +241,7 @@ public class AsyncKiteJs internal constructor(
     private fun bridge(handle: JsPromiseHandle, scope: CoroutineScope, work: suspend () -> Any?) {
         var outcome: Result<Any?>? = null
         val job = scope.launch { outcome = runCatching { work() } }
+        val owner = scope.coroutineContext[Job]
         // A failure while the reactions run has nobody waiting for it, so it goes to the handler
         // the caller's scope names, as an uncaught failure in that scope would.
         val handler = scope.coroutineContext[CoroutineExceptionHandler] ?: EmptyCoroutineContext
@@ -236,7 +249,18 @@ public class AsyncKiteJs internal constructor(
             val result = outcome ?: Result.failure(cause ?: CancellationException("the work never ran"))
             state.settling.launch(handler) {
                 // Settling runs the script's reactions, so it waits while a paused script holds the engine.
-                state.gate.withLock { settle(result, handle) }
+                state.gate.withLock {
+                    // A cancelled scope still gets its rejections through. Cancelling it during the
+                    // reactions stops them, and that is no failure.
+                    state.runningJob = owner?.takeUnless { it.isCancelled }
+                    try {
+                        settle(result, handle)
+                    } catch (e: JsEngineError) {
+                        if (!state.stopped()) throw e
+                    } finally {
+                        state.runningJob = null
+                    }
+                }
             }
         }
     }
@@ -254,47 +278,106 @@ public class AsyncKiteJs internal constructor(
         )
     }
 
-    private fun reasonOf(failure: Throwable): String = failure.message ?: failure::class.simpleName ?: "failed"
+    /** What the script's `catch` gets for [failure]: the value a script threw, or an `Error` for it. */
+    private fun reasonOf(failure: Throwable): Any? {
+        val thrown = when {
+            failure is JsThrow -> failure.value
+            // An error that the API made, as for an argument of the wrong type, has no value.
+            failure is JsError && (!failure.value.isUndefined || failure.name == "Error") -> failure.value
+            else -> null
+        }
+        // A value of another engine cannot go in, so its message does.
+        if (thrown != null) runCatching { return engine.valueOf(thrown) }
+        val message = failure.message ?: failure::class.simpleName ?: "failed"
+        return try {
+            when (failure) {
+                is CancellationException -> engine.newError("Error", message).also { it.property("name", "AbortError") }
+                is JsError -> engine.newError(failure.name.takeIf { it == "TypeError" || it == "RangeError" } ?: "Error", failure.errorMessage)
+                else -> engine.newError("Error", message)
+            }
+        } catch (e: JsException) {
+            // A script can replace `Error`, and the promise still has to settle.
+            message
+        }
+    }
 
     /**
-     * Releases the engine. The release runs on the engine's thread, after any call still running
-     * there, so it can happen after this returns. A thread made for the engine then ends.
+     * Stops the script that runs, if one does, and releases the engine. The call that ran the
+     * script then ends with a [JsEngineError]. The release runs on the engine's thread, so it can
+     * happen after this returns, and [closeAndJoin] waits for it. A thread made for the engine then
+     * ends.
      *
-     * An [await] still waiting ends with [IllegalStateException], and a promise handed out by
+     * An [await] still waiting ends with a [JsEngineError], and a promise handed out by
      * [deferredToPromise] or [suspendFunction] is no longer settled. The work behind such a
      * promise belongs to the scope it was given and carries on.
+     *
+     * A dispatcher that you passed to [asyncKiteJs] has to run until the engine is released, so
+     * close it after [closeAndJoin]. When it runs no more tasks, this throws a [JsEngineError], and
+     * the engine cannot be released.
      */
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
+        if (!state.closed.compareAndSet(expectedValue = false, newValue = true)) return
         state.settling.cancel()
         // Only the thread that opened the engine can release it. A paused script holds the engine,
-        // so then the interrupt hook stops it, and the release waits for the run to end.
+        // so the interrupt hook stops it, and the release waits for the run to end.
         val release = {
             val now = {
                 state.release()
-                engine.close()
+                val outcome = runCatching { engine.close() }
+                state.ended.completeWith(outcome)
+                outcome.getOrThrow()
             }
-            if (state.pausingRun) {
-                state.closing = true
-                state.deferredRelease = now
-            } else {
-                now()
-            }
+            if (state.pausingRun) state.deferredRelease = now else now()
         }
-        if (dispatcher is EngineThread) dispatcher.finish(release)
-        else dispatcher.dispatch(EmptyCoroutineContext, Runnable(release))
+        if (dispatcher is EngineThread) return dispatcher.finish(release)
+
+        // A closed executor cancels the job in the context, and runs the task on another thread.
+        val accepted = Job()
+        val refusal = try {
+            dispatcher.dispatch(accepted, Runnable { if (accepted.isActive) release() })
+            null
+        } catch (e: IllegalStateException) {
+            e
+        }
+        if (refusal == null && accepted.isActive) return
+        state.release()
+        val e = JsEngineError("the dispatcher of this engine runs no more tasks, so the engine cannot be released. Close the engine first", refusal)
+        state.ended.completeExceptionally(e)
+        throw e
     }
 
+    /**
+     * Closes the engine as [close] does and waits until it is released. Afterwards you can close
+     * the dispatcher that you passed to [asyncKiteJs].
+     */
+    @Throws(JsException::class, CancellationException::class)
+    public suspend fun closeAndJoin() {
+        close()
+        state.ended.await()
+    }
 }
 
 /**
- * What the engine's thread keeps beside the engine. Everything here but [settling] is touched only
- * on that thread, so it needs no locking.
+ * What the engine's thread keeps beside the engine. Everything here but [closed], [settling] and
+ * [ended] is touched only on that thread, so it needs no locking.
  */
+@OptIn(ExperimentalAtomicApi::class)
 internal class EngineState(dispatcher: CoroutineDispatcher) {
+
+    /** Set by whichever thread closes first. The interrupt hook reads it, so a close stops the script. */
+    val closed = AtomicBoolean(false)
+
+    /** Completes when the engine is released. */
+    val ended = CompletableDeferred<Unit>()
 
     /** What the interrupt hook reads to notice a cancelled caller. */
     var runningJob: Job? = null
+
+    /**
+     * Whether the script that runs has to stop. The job behind a reaction can have completed, so
+     * only a cancelled one counts.
+     */
+    fun stopped(): Boolean = closed.load() || runningJob?.isCancelled == true
 
     /** Set as the engine is released; nothing reaches the engine afterwards. */
     var released = false
@@ -305,10 +388,7 @@ internal class EngineState(dispatcher: CoroutineDispatcher) {
     /** Set while [AsyncKiteJs.evaluatePausing] runs, which can suspend with the engine in use. */
     var pausingRun = false
 
-    /** Set by a close during a pausing run, so the interrupt hook stops the script. */
-    var closing = false
-
-    /** The release that such a close left for the pausing run to do as it ends. */
+    /** The release that a close during a pausing run left for that run to do as it ends. */
     var deferredRelease: (() -> Unit)? = null
 
     /** Where bridged promises are settled. Cancelled on close, so nothing queued there runs. */
@@ -331,7 +411,7 @@ internal class EngineState(dispatcher: CoroutineDispatcher) {
     fun release() {
         released = true
         for (wait in waiting) {
-            wait.completeExceptionally(IllegalStateException("the engine was closed before the promise settled"))
+            wait.completeExceptionally(JsEngineError("the engine was closed before the promise settled"))
         }
         waiting.clear()
     }
@@ -348,7 +428,7 @@ internal class EngineState(dispatcher: CoroutineDispatcher) {
  * The thread that opens an engine holds it, so every call to the engine has to run on that
  * thread. By default the engine gets a new thread, which [AsyncKiteJs.close] ends. A [dispatcher]
  * you pass instead must run everything on one thread, such as one from `newSingleThreadContext`,
- * and you close it yourself. A pool view such as `Dispatchers.Default.limitedParallelism(1)` does
+ * and you close it yourself, after [AsyncKiteJs.closeAndJoin]. A pool view such as `Dispatchers.Default.limitedParallelism(1)` does
  * not work, because it moves calls between the threads of the pool.
  *
  * Cancelling the coroutine that called into the engine stops the running script: the engine asks
@@ -371,11 +451,7 @@ public suspend fun <C : KiteJsConfig> asyncKiteJs(
                 configure()
                 // Whatever the caller asked for still gets asked; the job check is added to it.
                 val theirs = interruptWhen
-                val caller = state
-                interruptWhen = {
-                    val job = caller.runningJob
-                    caller.closing || (job != null && !job.isActive) || theirs?.invoke() == true
-                }
+                interruptWhen = { state.stopped() || theirs?.invoke() == true }
             }
         }
     } catch (e: Throwable) {

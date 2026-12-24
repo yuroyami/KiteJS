@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.coroutines
 
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
@@ -14,5 +15,6 @@ internal actual class EngineThread actual constructor() : CoroutineDispatcher() 
 
     actual override fun dispatch(context: CoroutineContext, block: Runnable) = Dispatchers.Default.dispatch(context, block)
 
-    actual fun finish(last: () -> Unit) = last()
+    // Later, as the call to close may come from a host function, with the engine in use.
+    actual fun finish(last: () -> Unit) = Dispatchers.Default.dispatch(EmptyCoroutineContext, Runnable(last))
 }
