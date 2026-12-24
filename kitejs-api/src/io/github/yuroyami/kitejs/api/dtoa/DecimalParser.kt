@@ -16,7 +16,9 @@ import io.github.yuroyami.kitejs.api.KBigInt
  * JavaScript engine that reads `5.65865417e-315` as a different number than the JVM does is not
  * the same engine. This is the last conversion the port asked a platform for.
  *
- * Two paths. Almost every literal a script contains takes the first one.
+ * Three paths. Almost every literal a script contains takes the first one. The rest go to the platform's
+ * parser where that one is known to round correctly, which is the JVM and JavaScript, and through exact
+ * arithmetic everywhere else.
  */
 @InternalKiteJsApi
 public object DecimalParser {
@@ -135,8 +137,10 @@ public object DecimalParser {
         if (leadingExponent > 309) return if (negative) Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
         if (leadingExponent < -400) return if (negative) -0.0 else 0.0
 
-        val fast = fastPath(significant, exp10.toInt())
-        val value = fast ?: exactPath(significant, exp10.toInt())
+        fastPath(significant, exp10.toInt())?.let { return if (negative) -it else it }
+        val platform = platformDecimal(text)
+        if (!platform.isNaN()) return platform
+        val value = exactPath(significant, exp10.toInt())
         return if (negative) -value else value
     }
 

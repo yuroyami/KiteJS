@@ -834,7 +834,7 @@ public class NativeArray : ScriptableObject {
             // toLocaleString is ECMA 15.4.4.3. toSource is a Mozilla extension.
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
             val length = getLengthProperty(cx, o)
-            val result = StringBuilder(256)
+            val result = LimitedText(256)
             val separator: String
             if (toSource) {
                 result.append('[')
@@ -908,7 +908,7 @@ public class NativeArray : ScriptableObject {
             if (o is NativeArray) {
                 if (o.denseOnly) {
                     val dense = o.dense!!
-                    val sb = StringBuilder()
+                    val sb = LimitedText()
                     for (i in 0 until length) {
                         if (i != 0) sb.append(separator)
                         if (i < dense.size) {
@@ -917,7 +917,6 @@ public class NativeArray : ScriptableObject {
                                 sb.append(ScriptRuntime.toString(temp))
                             }
                         }
-                        ScriptRuntime.checkStringLength(sb.length.toDouble() + separator.length)
                     }
                     return sb.toString()
                 }

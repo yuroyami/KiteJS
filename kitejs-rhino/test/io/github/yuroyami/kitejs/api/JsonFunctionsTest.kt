@@ -36,11 +36,13 @@ class JsonFunctionsTest {
     @Test
     fun aCycleIsATypeErrorAndARepeatIsNot() = assertAnswers(
         "var a = []; a[0] = a; JSON.stringify(a)" to "throws TypeError",
+        "var s = Symbol('a'), a = Object(s), b = Object(s); a.x = b; JSON.stringify(a)" to """{"x":{}}""",
         "var a = {}; JSON.stringify([a, a, { a }])" to """[{},{},{"a":{}}]""",
     )
 
+    /** #321. The time of this grew with the depth, which only a measurement shows. The test checks the text. */
     @Test
-    fun theTextIsCopiedOnce() = assertAnswers(
+    fun aLongTextInsideManyContainersIsWhole() = assertAnswers(
         "var o = 'x'.repeat(1e6); for (var i = 0; i < 300; i++) o = [o]; JSON.stringify(o).length" to "1000602",
     )
 

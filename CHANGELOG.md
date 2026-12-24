@@ -22,7 +22,7 @@ The notes of each release are also on the [releases page](https://github.com/yur
 - Rhino: a string longer than 2^29 - 24 code units is a `RangeError`, as in V8 (#347).
 - Rhino: `split` and `replace` pass a String object on unchanged, and a primitive argument of `split`, `replace`, `match`, `search` and their relatives has no `Symbol` method looked up (#350, #373).
 - Rhino: fixes in `String`: `String.raw` returns a real string, `split('', limit)` takes an unsigned limit, `indexOf('', -1)` is 0, `fromCodePoint` converts an argument once, and `trimLeft` and `trimRight` are the `trimStart` and `trimEnd` functions (#345, #346, #348, #349, #351).
-- Rhino: fixes in `Date`: a UTC date prints `GMT+0000`, the loose parser reads `GMT+0020` and `GMT+00:15` and refuses years out of range, arguments are converted once, a setter leaves an invalid date alone, `setYear` rounds first, and `new Date(-0.5)` holds `0` (#354, #355, #356, #357, #358, #359, #360, #369).
+- Rhino: fixes in `Date`: a UTC date prints `GMT+0000`, the loose parser reads `GMT+0020` and `GMT+00:15` and refuses years out of range, arguments are converted once, a setter leaves an invalid date alone, `setYear` drops the fraction first, and `new Date(-0.5)` holds `0` (#354, #355, #356, #357, #358, #359, #360, #369).
 - Rhino: `(-0.5).toString(2)` keeps its sign and `(0.0625).toPrecision(5)` has all its digits (#364, #365).
 - Rhino: a BigInt shift or power takes any right side: small answers are computed, and one past 2^30 bits is a `RangeError` (#319).
 - Rhino: a BigInt with many digits is read and printed in halves, and a radix that is a power of two in linear time (#320).
@@ -30,6 +30,11 @@ The notes of each release are also on the [releases page](https://github.com/yur
 - `JsValue.asDouble` reads only ASCII digits after `0x`, `0o` and `0b`, as scripts do (#368).
 - `Number.prototype.toLocaleString` and `Intl.NumberFormat` print a currency in scientific, engineering and
   compact notation with ICU's digits, and follow CLDR 48 (#370).
+- Rhino: every built-in that makes a string throws a RangeError before the string passes the length limit. That now covers `replace` with a regular expression, the text of arrays and typed arrays, `escape`, `encodeURIComponent`, case mapping, `normalize`, the HTML methods and errors.
+- Rhino: a BigInt over 2^30 bits is a RangeError in every operator, and a SyntaxError as a literal or in `BigInt(text)`. A power of a multiple of two no longer multiplies the zeros.
+- Rhino: `slice`, `substring`, `substr`, `charAt` and `toWellFormed` call an own `toString` of a String object, `parseFloat('1e5.5')` is 100000, `012n` is a SyntaxError, and a proxy gets the primitive that a method was called on.
+- Numbers with more than 15 digits are read faster on the JVM and in JavaScript, and so are the integers in `JSON.parse`.
+- `Intl.NumberFormat`: a negative amount with the accounting sign and a compact suffix prints `-$1.2K`, as ICU does, and the directed rounding modes choose the exponent of a negative number correctly.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

@@ -90,4 +90,40 @@ class BigIntFunctionsTest {
             ".filter(s => { var a = [Number(s), parseFloat(s), JSON.parse(s), (0, eval)(s)]; return !a.every(x => Object.is(x, a[0])) }).join()" to "",
         "[parseFloat('.'), parseFloat('-.'), parseFloat('-.5e1x'), parseFloat('1.e2'), parseFloat('1e'), parseFloat('1e+'), parseFloat('+3..2')].join()" to "NaN,NaN,-5,100,1,1,3",
     )
+
+    @Test
+    fun aLongNumberPrintsAndReadsBack() = assertAnswers(
+        "var ok = true; for (var r = 2; r <= 36; r++) { var x = (BigInt(r) ** 300n - 1n) * 7n + 5n, t = x.toString(r), y = 0n; for (var c of t) y = y * BigInt(r) + BigInt(parseInt(c, r)); ok = ok && x === y } ok" to "true",
+        "(10n ** 50n - 1n).toString() === '9'.repeat(50) && (10n ** 2000n).toString() === '1' + '0'.repeat(2000)" to "true",
+    )
+
+    @Test
+    fun aBigIntHasNoLeadingZero() = assertAnswers(
+        "00012n" to "throws SyntaxError",
+        "09n" to "throws SyntaxError",
+        "0n + 0x0fn" to "15",
+    )
+
+    @Test
+    fun parseFloatStopsAfterTheExponent() = assertAnswers(
+        "[parseFloat('1e5.'), parseFloat('1e5.5'), parseFloat('12e3.4')].join()" to "100000,100000,12000",
+    )
+
+    @Test
+    fun toStringChecksItsReceiverFirst() = assertAnswers(
+        "Number.prototype.toString.call({}, { valueOf() { throw 1 } })" to "throws TypeError",
+        "Number.prototype.toString.call('1', 99)" to "throws TypeError",
+    )
+
+    @Test
+    fun aProxyPassesOnAPrimitiveReceiver() = assertAnswers(
+        "Number.prototype.p = new Proxy(function () { 'use strict'; return typeof this }, {}); (5).p()" to "number",
+        "Number.prototype.p = new Proxy(function () {}, { apply(t, self) { return typeof self } }); (5).p()" to "number",
+    )
+
+    @Test
+    fun jsonReadsShortAndLongNumbers() = assertAnswers(
+        "JSON.parse('[0,-0,7,-12,123456789,-123456789,1234567890,1.5,1e3]').map(x => Object.is(x, -0) ? '-0' : x).join()" to
+            "0,-0,7,-12,123456789,-123456789,1234567890,1.5,1000",
+    )
 }

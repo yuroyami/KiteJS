@@ -107,15 +107,20 @@ public class KBigInt private constructor(
         if (exponent < 0) throw ArithmeticException("BigInt negative exponent")
         if (exponent == 0) return ONE
         if (sign == 0) return ZERO
+        // The factors of two in the base only move the result, so they need no multiplication.
+        val limb = mag.indexOfFirst { it != 0 }
+        val twos = limb * 32 + mag[limb].countTrailingZeroBits()
+        val shift = twos.toLong() * exponent
+        if (shift > Int.MAX_VALUE) throw ArithmeticException("BigInt too large")
         var result = ONE
-        var base = this
+        var base = shiftRight(twos)
         var e = exponent
         while (e > 0) {
             if ((e and 1) == 1) result = result.multiply(base)
             e = e ushr 1
             if (e > 0) base = base.multiply(base)
         }
-        return result
+        return result.shiftLeft(shift.toInt())
     }
 
     // ---- Bit operations ------------------------------------------------------------------------
@@ -751,18 +756,22 @@ public class KBigInt private constructor(
 
         private fun appendChunks(a: IntArray, radix: Int, width: Int, sb: StringBuilder) {
             val perChunk = digitsPerLimb(radix)
-            val chunkScale = ul(powInt(radix, perChunk))
+            val chunkScale = ul(powInt(radix, perChunk)).toDouble()
             val cur = a.copyOf()
             var size = cur.size
             val parts = ArrayList<String>()
             while (size > 0) {
-                // Short division, peeling off `perChunk` digits at a time, ULong because the
-                // running remainder shifted up does not fit a signed Long.
-                var rem = 0uL
+                // Short division, peeling off `perChunk` digits at a time. Half a limb at a time keeps
+                // every value below 2^48, which a Double holds exactly. A 64-bit integer is slow on JS.
+                var rem = 0.0
                 for (j in size - 1 downTo 0) {
-                    val v = (rem shl 32) or ul(cur[j])
-                    cur[j] = (v / chunkScale).toInt()
-                    rem = v % chunkScale
+                    val limb = cur[j]
+                    val upper = rem * 65536.0 + (limb ushr 16)
+                    val high = kotlin.math.floor(upper / chunkScale)
+                    val lower = (upper - high * chunkScale) * 65536.0 + (limb and 0xFFFF)
+                    val low = kotlin.math.floor(lower / chunkScale)
+                    rem = lower - low * chunkScale
+                    cur[j] = (high.toInt() shl 16) or low.toInt()
                 }
                 while (size > 0 && cur[size - 1] == 0) size--
                 parts.add(rem.toLong().toString(radix))

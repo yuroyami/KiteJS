@@ -233,6 +233,13 @@ final class io.github.yuroyami.kitejs.api/ConsoleMessage { // io.github.yuroyami
     final fun toString(): kotlin/String // io.github.yuroyami.kitejs.api/ConsoleMessage.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kitejs.api/IdentityKey { // io.github.yuroyami.kitejs.api/IdentityKey|null[0]
+    constructor <init>(kotlin/Any) // io.github.yuroyami.kitejs.api/IdentityKey.<init>|<init>(kotlin.Any){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api/IdentityKey.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kitejs.api/IdentityKey.hashCode|hashCode(){}[0]
+}
+
 final class io.github.yuroyami.kitejs.api/JsEngineError : io.github.yuroyami.kitejs.api/JsException { // io.github.yuroyami.kitejs.api/JsEngineError|null[0]
     constructor <init>(kotlin/String, kotlin/Throwable? = ...) // io.github.yuroyami.kitejs.api/JsEngineError.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
 }

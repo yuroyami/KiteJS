@@ -94,7 +94,7 @@ internal object Normalizer {
         }
         reorder(cps)
         if (form.composed) compose(cps)
-        val sb = StringBuilder(cps.size)
+        val sb = LimitedText(cps.size)
         for (cp in cps) appendCodePoint(sb, cp)
         return sb.toString()
     }
@@ -176,7 +176,7 @@ internal object Normalizer {
         return c.code
     }
 
-    private fun appendCodePoint(sb: StringBuilder, cp: Int) {
+    private fun appendCodePoint(sb: LimitedText, cp: Int) {
         if (cp >= 0x10000) {
             val v = cp - 0x10000
             sb.append((0xD800 + (v ushr 10)).toChar()).append((0xDC00 + (v and 0x3FF)).toChar())

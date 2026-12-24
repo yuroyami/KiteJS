@@ -72,6 +72,12 @@ public final class io/github/yuroyami/kitejs/api/HostBindingKt {
 	public static synthetic fun setter$default (Lio/github/yuroyami/kitejs/api/JsObject;Ljava/lang/String;Lio/github/yuroyami/kitejs/api/PropertyFlags;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
+public final class io/github/yuroyami/kitejs/api/IdentityKey {
+	public fun <init> (Ljava/lang/Object;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+}
+
 public abstract interface annotation class io/github/yuroyami/kitejs/api/InternalKiteJsApi : java/lang/annotation/Annotation {
 }
 

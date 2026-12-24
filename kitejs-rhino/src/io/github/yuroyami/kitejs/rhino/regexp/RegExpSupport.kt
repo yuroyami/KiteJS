@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.regexp
 
+import io.github.yuroyami.kitejs.rhino.LimitedText
 import io.github.yuroyami.kitejs.rhino.RhinoInternals
 
 /** A substring that is only cut out of its source when someone asks for it. */
@@ -56,7 +57,7 @@ internal class RECompiled(
      */
     val escapedSource: String by lazy {
         if (source.isEmpty()) return@lazy "(?:)"
-        val out = StringBuilder(source.length + 2)
+        val out = LimitedText(source.length + 2)
         var escaped = false
         var inClass = false
         for (c in source) {

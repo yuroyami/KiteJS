@@ -222,12 +222,29 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
                 readDigits()
             }
         }
+        // Most numbers are short integers, which need no parser.
+        if (pos - numberStart <= MAX_INT_DIGITS) {
+            shortInteger(numberStart, pos)?.let { return it }
+        }
         val num = src.substring(numberStart, pos)
         val dval = DecimalParser.parse(num)!!
         val ival = dval.toInt()
         // -0 compares equal to 0, so it is kept as a double; upstream turned "-0" into 0.
         if (ival.toDouble() == dval && (ival != 0 || 1.0 / dval > 0)) return ival
         return dval
+    }
+
+    /** The integer from [start] to [end], or null when the text has more than digits after a sign, or is `-0`. */
+    private fun shortInteger(start: Int, end: Int): Int? {
+        val negative = src[start] == '-'
+        var value = 0
+        for (i in (if (negative) start + 1 else start) until end) {
+            val c = src[i]
+            if (c !in '0'..'9') return null
+            value = value * 10 + (c - '0')
+        }
+        if (!negative) return value
+        return if (value == 0) null else -value
     }
 
     private fun numberError(start: Int, end: Int): ParseException =
@@ -311,6 +328,9 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
     internal companion object {
         /** The deepest nesting that `JSON.parse` reads and `JSON.stringify` writes, as for source text. */
         internal const val MAX_DEPTH: Int = 1000
+
+        /** Text of this length, a sign included, always fits an Int when it is digits. */
+        private const val MAX_INT_DIGITS: Int = 9
 
         /** How many levels go by between two checks of the native stack. */
         internal const val STACK_CHECK_INTERVAL: Int = 16

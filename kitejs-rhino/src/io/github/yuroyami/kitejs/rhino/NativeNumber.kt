@@ -136,8 +136,8 @@ internal class NativeNumber internal constructor(private val doubleValue: Double
             LambdaConstructor.convertThisObject<NativeNumber>(thisObj)
 
         private fun js_toString(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            val base = ScriptRuntime.toRadix(args)
-            return ScriptRuntime.numberToString(toSelf(thisObj).doubleValue, base)
+            val value = toSelf(thisObj).doubleValue
+            return ScriptRuntime.numberToString(value, ScriptRuntime.toRadix(args))
         }
 
         private fun js_toLocaleString(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =

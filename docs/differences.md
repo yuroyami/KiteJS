@@ -79,7 +79,7 @@ the last digit for some arguments. The answer here is the closest double for all
 powers of ten, and for small integer powers.
 
 ```js
-121.60979304462671 ** 21   // 6.086106353125176e43 here, 6.086106353125175e43 in Chrome
+3 ** 34   // 16677181699666568 here, 16677181699666570 in Chrome. The exact value ends in 569
 ```
 
 ### Numbers format for en-US only

@@ -255,7 +255,7 @@ internal class NativeError : IdScriptableObject() {
             return when {
                 name.isEmpty() -> msg
                 msg.isEmpty() -> name
-                else -> "$name: $msg"
+                else -> LimitedText(name.length + msg.length + 2).append(name).append(": ").append(msg).toString()
             }
         }
 

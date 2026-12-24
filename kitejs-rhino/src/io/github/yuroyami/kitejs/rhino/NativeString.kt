@@ -414,12 +414,13 @@ internal class NativeString internal constructor(private val string: CharSequenc
 
         private fun tagify(cx: Context, thisObj: Scriptable?, functionName: String, tag: String, attribute: String?, args: Array<Any?>): String {
             val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, functionName))
-            val result = StringBuilder()
+            val result = LimitedText()
             result.append('<').append(tag)
             if (!attribute.isNullOrEmpty()) {
-                var attributeValue = ScriptRuntime.toString(args, 0)
-                attributeValue = attributeValue.replace("\"", "&quot;")
-                result.append(' ').append(attribute).append("=\"").append(attributeValue).append('"')
+                val attributeValue = ScriptRuntime.toString(args, 0)
+                result.append(' ').append(attribute).append("=\"")
+                for (c in attributeValue) if (c == '"') result.append("&quot;") else result.append(c)
+                result.append('"')
             }
             result.append('>').append(str).append("</").append(tag).append('>')
             return result.toString()

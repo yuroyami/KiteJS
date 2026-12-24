@@ -56,7 +56,7 @@ public class EnUsNumberFormat private constructor(
         var exponent = 0
         if (!negativeZero) {
             if (style == Style.PERCENT) x = x.scale(2)
-            exponent = computeExponent(x)
+            exponent = computeExponent(x, negative)
             x = x.scale(-exponent)
         }
         val result = formatNumericToString(x, negative)
@@ -68,11 +68,11 @@ public class EnUsNumberFormat private constructor(
      * ComputeExponent: the exponent the notation shows for [x], taken again one magnitude up when
      * rounding carries into it, as 999,999 does in compact notation.
      */
-    private fun computeExponent(x: Dec): Int {
+    private fun computeExponent(x: Dec, negative: Boolean): Int {
         if (x.isZero) return 0
         val magnitude = x.magnitude
         val exponent = exponentForMagnitude(magnitude)
-        val rounded = formatNumericToString(x.scale(-exponent), false).rounded
+        val rounded = formatNumericToString(x.scale(-exponent), negative).rounded
         if (rounded.isZero) return exponent
         if (rounded.magnitude == magnitude - exponent) return exponent
         return exponentForMagnitude(magnitude + 1)
@@ -164,7 +164,9 @@ public class EnUsNumberFormat private constructor(
             SignDisplay.EXCEPT_ZERO -> if (isNaN || isZero) 0 else if (negative) -1 else 1
             SignDisplay.NEGATIVE -> if (negative && !isZero) -1 else 0
         }
-        val accountingStyle = accounting && style == Style.CURRENCY && currencyDisplay != CurrencyDisplay.NAME
+        // CLDR has no accounting pattern with a compact suffix, and ICU then writes a minus sign.
+        val hasSuffix = raw != null && notation == Notation.COMPACT && exponent != 0
+        val accountingStyle = accounting && style == Style.CURRENCY && currencyDisplay != CurrencyDisplay.NAME && !hasSuffix
         return when {
             sign < 0 && accountingStyle -> "($body)"
             sign < 0 -> "-$body"

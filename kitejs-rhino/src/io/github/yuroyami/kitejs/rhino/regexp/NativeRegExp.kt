@@ -11,6 +11,7 @@ import io.github.yuroyami.kitejs.rhino.Callable
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.IdFunctionObject
 import io.github.yuroyami.kitejs.rhino.IdScriptableObject
+import io.github.yuroyami.kitejs.rhino.LimitedText
 import io.github.yuroyami.kitejs.rhino.Messages
 import io.github.yuroyami.kitejs.rhino.NativeArray
 import io.github.yuroyami.kitejs.rhino.NativeObject
@@ -471,7 +472,7 @@ public open class NativeRegExp : IdScriptableObject {
             if (sticky) setLastIndex(if (results.isEmpty()) ScriptRuntime.zeroObj else indexp[0])
         }
 
-        val accumulatedResult = StringBuilder()
+        val accumulatedResult = LimitedText()
         var nextSourcePosition = 0
         for (result in results) {
             val matched = result.match!!
@@ -543,7 +544,7 @@ public open class NativeRegExp : IdScriptableObject {
             }
         }
 
-        val accumulatedResult = StringBuilder()
+        val accumulatedResult = LimitedText()
         var nextSourcePosition = 0
         for (result in results) {
             val resultLength = ScriptRuntime.toLength(ScriptRuntime.getObjectProp(result, "length", cx, scope))

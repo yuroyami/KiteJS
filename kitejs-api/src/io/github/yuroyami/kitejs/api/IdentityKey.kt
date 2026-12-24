@@ -5,7 +5,8 @@
 package io.github.yuroyami.kitejs.api
 
 /** A map key that never calls the source object's structural equals or hashCode. */
-internal class IdentityKey(private val value: Any) {
+@InternalKiteJsApi
+public class IdentityKey(private val value: Any) {
     override fun equals(other: Any?): Boolean = other is IdentityKey && value === other.value
     override fun hashCode(): Int = identityHash(value)
 }

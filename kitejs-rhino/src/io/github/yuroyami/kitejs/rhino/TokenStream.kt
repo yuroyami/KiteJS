@@ -573,6 +573,11 @@ internal class TokenStream(
                 var isBigInt = false
 
                 if (es6 && c == 'n'.code) {
+                    if (isNumericOldOctal) {
+                        // A BigInt has no legacy octal form, and no other leading zero.
+                        parser.addError("msg.caught.nfe")
+                        return Token.ERROR
+                    }
                     isBigInt = true
                     c = getChar()
                 } else if (base == 10 && (c == '.'.code || c == 'e'.code || c == 'E'.code)) {
@@ -623,7 +628,13 @@ internal class TokenStream(
                 }
 
                 if (isBigInt) {
-                    this.bigInt = KBigInt(numString, base)
+                    val digits = numString.trimStart('0').length
+                    val value = if (ScriptRuntime.exceedsBigIntBits(digits, base)) null else KBigInt(numString, base)
+                    if (value == null || value.bitLength() > ScriptRuntime.MAX_BIGINT_BITS) {
+                        parser.addError("msg.caught.nfe")
+                        return Token.ERROR
+                    }
+                    this.bigInt = value
                     return Token.BIGINT
                 }
 

@@ -93,7 +93,7 @@ public object AbstractEcmaStringOperations {
         replacementTemplate: List<ReplacementOperation>,
     ): String {
         if (position > str.length) throw Kit.codeBug()
-        val result = StringBuilder()
+        val result = LimitedText()
         for (op in replacementTemplate) {
             result.append(op.replacement(cx, scope, matched, str, position, capturesList, namedCaptures))
         }

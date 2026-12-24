@@ -38,7 +38,7 @@ internal object CaseMapping {
             return chars.concatToString()
         }
         val table = if (lowerCase) lower else upper
-        val sb = StringBuilder(s.length)
+        val sb = LimitedText(s.length)
         var i = 0
         while (i < s.length) {
             val cp = codePointAt(s, i)

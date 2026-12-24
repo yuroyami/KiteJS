@@ -81,4 +81,16 @@ class StringFunctionsTest {
         "Object.keys(String.prototype).length" to "0",
         "''.anchor.length + ''.fontcolor.length + ''.fontsize.length + ''.link.length" to "4",
     )
+
+    @Test
+    fun theLastSeparatorOfAJoinIsNotCounted() = assertAnswers(
+        "['a'.repeat(5), 'b'].join('x'.repeat(2 ** 20)).length" to "1048582",
+        "['a'].join('x'.repeat(2 ** 29 - 24)).length" to "1",
+    )
+
+    @Test
+    fun aStringObjectWithItsOwnToStringUsesIt() = assertAnswers(
+        "var s = new String('abc'); s.toString = () => 'xyz'; [s.slice(1), s.substring(1), s.substr(1), s.charAt(0), s.charCodeAt(0), s.toWellFormed(), String(s)].join()" to
+            "yz,yz,yz,x,120,xyz,xyz",
+    )
 }

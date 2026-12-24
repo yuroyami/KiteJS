@@ -429,7 +429,8 @@ public object ScriptRuntime {
     /** A bigint printed in [base], which is just what [KBigInt] already does. */
     public fun bigIntToString(n: KBigInt, base: Int): String {
         if (base < 2 || base > 36) throw rangeErrorById("msg.bad.radix", base.toString())
-        return n.toString(base)
+        checkStringLength(kotlin.math.floor((n.abs().bitLength() - 1) / kotlin.math.log2(base.toDouble())))
+        return n.toString(base).also { checkStringLength(it.length.toDouble()) }
     }
 
     public fun toString(d: Double): String = numberToString(d, 10)
@@ -808,7 +809,7 @@ public object ScriptRuntime {
         if (Undefined.isUndefined(obj)) return "[object Undefined]"
         // NOT_FOUND is not a CharSequence, so a missing tag needs no separate check.
         val tagValue = ScriptableObject.getProperty(obj, SymbolKey.TO_STRING_TAG)
-        if (tagValue is CharSequence) return "[object $tagValue]"
+        if (tagValue is CharSequence) return LimitedText(tagValue.length + 9).append("[object ").append(tagValue).append(']').toString()
         return "[object " + obj.className + "]"
     }
 
@@ -1612,7 +1613,7 @@ public object ScriptRuntime {
     }
 
     public fun toCharSequence(value: Any?): CharSequence {
-        if (value is NativeString) return value.toCharSequence()
+        // A String object can have a toString of its own, so it takes the way of any other object.
         return if (value is CharSequence) value else toString(value)
     }
 
@@ -1685,12 +1686,16 @@ public object ScriptRuntime {
      * StringToBigInt owes the caller a JavaScript error, never a Kotlin one. The checks above miss
      * a string that is only a sign, so anything [KBigInt.parse] rejects is reported the same way.
      */
-    private fun parseBigIntOrThrow(text: String, radix: Int): KBigInt =
-        try {
-            KBigInt.parse(text, radix)
+    private fun parseBigIntOrThrow(text: String, radix: Int): KBigInt {
+        val digits = text.length - (text.indexOfFirst { it != '0' && it != '+' && it != '-' }).coerceAtLeast(0)
+        val value = try {
+            if (exceedsBigIntBits(digits, radix)) null else KBigInt.parse(text, radix)
         } catch (e: ArithmeticException) {
-            throw syntaxErrorById("msg.bigint.bad.form")
+            null
         }
+        if (value == null || value.abs().bitLength() > MAX_BIGINT_BITS) throw syntaxErrorById("msg.bigint.bad.form")
+        return value
+    }
 
     public fun syntaxError(message: String): EcmaError = constructError("SyntaxError", message)
 
@@ -1707,7 +1712,7 @@ public object ScriptRuntime {
     /** The `+` operator: string concatenation when either side is a string, addition otherwise. */
     public fun add(lval: Any?, rval: Any?, cx: Context): Any? {
         if (isInt(lval) && isInt(rval)) return add(lval as Int, rval as Int)
-        if (lval is KBigInt && rval is KBigInt) return lval.add(rval)
+        if (lval is KBigInt && rval is KBigInt) return checked(lval.add(rval))
         if (lval is Number && lval !is KBigInt && rval is Number && rval !is KBigInt) {
             return wrapNumber(lval.toDouble() + rval.toDouble())
         }
@@ -1720,7 +1725,7 @@ public object ScriptRuntime {
         }
         val lnum = toNumeric(lprim)
         val rnum = toNumeric(rprim)
-        if (lnum is KBigInt && rnum is KBigInt) return lnum.add(rnum)
+        if (lnum is KBigInt && rnum is KBigInt) return checked(lnum.add(rnum))
         if (lnum is KBigInt || rnum is KBigInt) throw bigIntOperand()
         return numericToDouble(lnum) + numericToDouble(rnum)
     }
@@ -1746,7 +1751,7 @@ public object ScriptRuntime {
     }
 
     public fun subtract(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> val1.subtract(val2)
+        val1 is KBigInt && val2 is KBigInt -> checked(val1.subtract(val2))
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> subtract(val1 as Int, val2 as Int)
         else -> numericToDouble(val1) - numericToDouble(val2)
@@ -1755,7 +1760,7 @@ public object ScriptRuntime {
     public fun multiply(val1: Any?, val2: Any?): Any = when {
         val1 is KBigInt && val2 is KBigInt -> {
             checkBigIntBits(val1.bitLength().toDouble() + val2.bitLength() - 1)
-            val1.multiply(val2)
+            checked(val1.multiply(val2))
         }
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> multiply(val1 as Int, val2 as Int)
@@ -1797,15 +1802,25 @@ public object ScriptRuntime {
         if (bits > MAX_BIGINT_BITS) throw rangeErrorById("msg.bigint.out.of.range.arithmetic")
     }
 
+    /** [value], or a RangeError when it has more than [MAX_BIGINT_BITS] bits. */
+    internal fun checked(value: KBigInt): KBigInt {
+        if (value.bitLength() > MAX_BIGINT_BITS) checkBigIntBits(value.abs().bitLength().toDouble())
+        return value
+    }
+
+    /** Whether [digits] digits in [radix], the first of them not zero, need more than [MAX_BIGINT_BITS] bits for sure. */
+    internal fun exceedsBigIntBits(digits: Int, radix: Int): Boolean = (digits - 1) * kotlin.math.log2(radix.toDouble()) >= MAX_BIGINT_BITS
+
     /** `base ** exponent` for an exponent that is not negative. */
     private fun bigIntPower(base: KBigInt, exponent: KBigInt): KBigInt {
         if (exponent.isZero) return KBigInt.ONE
         if (base.abs() <= KBigInt.ONE) return if (base.signum() < 0 && !exponent.testBit(0)) KBigInt.ONE else base
-        // The size of the result, to well within one bit of the truth.
+        // A lower bound of the size, so that no result far past the limit is computed. It is within one
+        // bit of the truth for a base of up to 1023 bits.
         val bits = base.abs().bitLength()
         val log = if (bits <= 1023) kotlin.math.log2(base.abs().toDouble()) else bits - 1.0
         checkBigIntBits(log * exponent.toDouble())
-        return base.pow(exponent.toInt())
+        return checked(base.pow(exponent.toInt()))
     }
 
     /** `value << count` or `value >> count`, where a negative [count] shifts the other way. */
@@ -2987,7 +3002,7 @@ public object ScriptRuntime {
     }
 
     private fun incrDecrResult(number: Any?, incrDecrMask: Int): Any = when {
-        number is KBigInt -> if ((incrDecrMask and Node.DECR_FLAG) == 0) number.add(KBigInt.ONE) else number.subtract(KBigInt.ONE)
+        number is KBigInt -> if ((incrDecrMask and Node.DECR_FLAG) == 0) checked(number.add(KBigInt.ONE)) else checked(number.subtract(KBigInt.ONE))
         isInt(number) -> if ((incrDecrMask and Node.DECR_FLAG) == 0) (number as Int) + 1 else (number as Int) - 1
         else -> if ((incrDecrMask and Node.DECR_FLAG) == 0) toNumber(number) + 1.0 else toNumber(number) - 1.0
     }

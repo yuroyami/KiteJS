@@ -216,7 +216,7 @@ public object NativeGlobal {
         scan@ while (i < len) {
             when (s[i]) {
                 '.' -> {
-                    if (decimal != -1) break@scan
+                    if (decimal != -1 || exponent != -1) break@scan
                     decimal = i
                 }
                 'e', 'E' -> {
@@ -245,7 +245,7 @@ public object NativeGlobal {
 
     private fun js_escape(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val s = ScriptRuntime.toString(args, 0)
-        var sb: StringBuilder? = null
+        var sb: LimitedText? = null
         val l = s.length
         for (k in 0 until l) {
             val c = s[k].code
@@ -258,9 +258,8 @@ public object NativeGlobal {
                 sb?.append(c.toChar())
             } else {
                 if (sb == null) {
-                    sb = StringBuilder(l + 3)
-                    sb.append(s)
-                    sb.setLength(k)
+                    sb = LimitedText(l + 3)
+                    sb.append(s, 0, k)
                 }
                 val hexSize: Int
                 if (c < 256) {
@@ -330,7 +329,7 @@ public object NativeGlobal {
 
     private fun encode(str: String, fullUri: Boolean): String {
         var utf8buf: ByteArray? = null
-        var sb: StringBuilder? = null
+        var sb: LimitedText? = null
         val length = str.length
         var k = 0
         while (k != length) {
@@ -339,9 +338,8 @@ public object NativeGlobal {
                 sb?.append(c)
             } else {
                 if (sb == null) {
-                    sb = StringBuilder(length + 3)
-                    sb.append(str)
-                    sb.setLength(k)
+                    sb = LimitedText(length + 3)
+                    sb.append(str, 0, k)
                     utf8buf = ByteArray(6)
                 }
                 if (c.code in 0xDC00..0xDFFF) {

@@ -531,10 +531,6 @@ built-ins/Set/prototype/union/set-like-class-order.js	sloppy	threw TypeError
 built-ins/Set/prototype/union/set-like-class-order.js	strict	threw TypeError
 built-ins/SharedArrayBuffer/data-allocation-after-object-creation.js	sloppy	threw Test262Error
 built-ins/SharedArrayBuffer/data-allocation-after-object-creation.js	strict	threw Test262Error
-built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call-fn.js	sloppy	threw TypeError
-built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call-fn.js	strict	threw TypeError
-built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call.js	sloppy	threw TypeError
-built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call.js	strict	threw TypeError
 built-ins/String/prototype/replaceAll/searchValue-replacer-method-abrupt.js	sloppy	threw Test262Error
 built-ins/String/prototype/replaceAll/searchValue-replacer-method-abrupt.js	strict	threw Test262Error
 built-ins/String/prototype/substring/S15.5.4.15_A1_T5.js	sloppy	threw TypeError

@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.regexp
 
+import io.github.yuroyami.kitejs.rhino.LimitedText
 import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaObjectOperations
 import io.github.yuroyami.kitejs.rhino.Context
@@ -129,7 +130,7 @@ internal object NativeRegExpCtor {
     private fun js_escape(value: Any?): String {
         if (value !is CharSequence) throw ScriptRuntime.typeErrorById("msg.arg.not.string", ScriptRuntime.typeOf(value))
         val text = value.toString()
-        val out = StringBuilder(text.length + 8)
+        val out = LimitedText(text.length + 8)
         var i = 0
         while (i < text.length) {
             val c = text[i]
@@ -155,7 +156,7 @@ internal object NativeRegExpCtor {
         return out.toString()
     }
 
-    private fun appendHex(out: StringBuilder, c: Char) {
+    private fun appendHex(out: LimitedText, c: Char) {
         val hex = c.code.toString(16)
         if (c.code <= 0xFF) out.append("\\x").append(hex.padStart(2, '0')) else out.append("\\u").append(hex.padStart(4, '0'))
     }

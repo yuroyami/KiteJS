@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.api.IdentityKey
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.rhino.json.JsonParser
 
@@ -31,7 +32,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
         val out = StringBuilder()
 
         /** The containers that are open, for the cycle check and the depth. */
-        val open = HashSet<Any>()
+        val open = HashSet<IdentityKey>()
 
         fun write(text: String) {
             ScriptRuntime.checkStringLength(out.length.toDouble() + text.length)
@@ -286,11 +287,11 @@ public class NativeJSON private constructor() : ScriptableObject() {
         }
 
         private fun open(value: Scriptable, state: StringifyState) {
-            if (value in state.open) {
+            if (IdentityKey(value) in state.open) {
                 throw ScriptRuntime.typeErrorById("msg.cyclic.value", value::class.simpleName)
             }
             checkDepth(state)
-            state.open.add(value)
+            state.open.add(IdentityKey(value))
         }
 
         private fun jo(value: Scriptable, state: StringifyState) {
@@ -341,7 +342,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
                 state.write(stepback)
             }
             state.write(bracket.toString())
-            state.open.remove(value)
+            state.open.remove(IdentityKey(value))
             state.indent = stepback
         }
 

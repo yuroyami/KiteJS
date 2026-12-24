@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.typedarrays
 
+import io.github.yuroyami.kitejs.rhino.LimitedText
 import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaObjectOperations
 import io.github.yuroyami.kitejs.rhino.ArrayLikeAbstractOperations
@@ -625,7 +626,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             if (self.isTypedArrayOutOfBounds) throw ScriptRuntime.typeErrorById("msg.typed.array.out.of.bounds")
 
             val len = self.length
-            val builder = StringBuilder()
+            val builder = LimitedText()
             for (i in 0 until len) {
                 if (i > 0) builder.append(',')
                 builder.append(self.getElemForToString(cx, scope, i, useLocale))
@@ -782,7 +783,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val separator = if (args.isEmpty() || args[0] === Undefined.instance) "," else ScriptRuntime.toString(args[0])
             if (len == 0) return ""
 
-            val sb = StringBuilder()
+            val sb = LimitedText()
             for (i in 0 until len) {
                 if (i != 0) sb.append(separator)
                 val temp = self.js_get(i)

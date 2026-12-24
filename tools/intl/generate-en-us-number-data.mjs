@@ -286,6 +286,9 @@ const curated = [
     { style: "currency", currency: "USD", trailingZeroDisplay: "stripIfInteger" }, { roundingMode: "ceil", maximumFractionDigits: 0 },
     { roundingMode: "floor", maximumFractionDigits: 0 }, { notation: "compact", maximumFractionDigits: 2 },
     { notation: "compact", style: "currency", currency: "USD" }, { notation: "scientific", style: "percent" },
+    { notation: "compact", style: "currency", currency: "USD", currencySign: "accounting" },
+    { notation: "scientific", style: "currency", currency: "USD", currencySign: "accounting" },
+    ...["ceil", "floor", "halfCeil", "halfFloor"].flatMap((roundingMode) => ["scientific", "engineering", "compact"].map((notation) => ({ notation, roundingMode }))),
     { useGrouping: true, notation: "compact" }, { useGrouping: "true", notation: "compact" }, { useGrouping: "auto", notation: "compact" }, { maximumFractionDigits: 20 },
     { maximumSignificantDigits: 21 }, { localeMatcher: "lookup", numberingSystem: "latn" },
 ];
@@ -325,7 +328,7 @@ function run(value, o) {
 const encodeValue = (v) => typeof v === "bigint" ? "b" + v : "n" + (Object.is(v, -0) ? "-0" : String(v));
 const cases = [];
 // Every curated option set meets a spread of values; the random ones meet a few each.
-const SPREAD = [0, -0, 1, -1, 0.5, -2.5, 1.0005, 9.995, 1234.5678, -987654.321, 999950, 1234567, 4153e12, 1e21, 0.000123,
+const SPREAD = [0, -0, 1, -1, 0.5, -2.5, 1.0005, 9.995, 1234.5678, -987654.321, 999950, -999950, -9999.5, 1234567, 4153e12, 1e21, 0.000123,
     1.5e-7, NaN, -Infinity, 123n, -123456789n];
 for (const o of curated) for (const v of SPREAD) cases.push([encodeValue(v), encodeOptions(o), run(v, o)]);
 for (const o of errorCases) cases.push(["n1", encodeOptions(o), run(1, o)]);
