@@ -130,6 +130,7 @@ public class KBigInt private constructor(
     public fun xor(other: KBigInt): KBigInt = bitwise(other) { a, b -> a xor b }
 
     public fun shiftLeft(n: Int): KBigInt {
+        if (n == Int.MIN_VALUE) return shiftRight(Int.MAX_VALUE).shiftRight(1) // -n does not fit an Int
         if (n < 0) return shiftRight(-n)
         if (sign == 0 || n == 0) return this
         return make(sign, magShiftLeft(mag, n))
@@ -137,6 +138,7 @@ public class KBigInt private constructor(
 
     /** Arithmetic, so it floors: `-5 shr 1` is -3, not -2. */
     public fun shiftRight(n: Int): KBigInt {
+        if (n == Int.MIN_VALUE) return shiftLeft(Int.MAX_VALUE).shiftLeft(1)
         if (n < 0) return shiftLeft(-n)
         if (sign == 0 || n == 0) return this
         val shifted = magShiftRight(mag, n)
@@ -164,6 +166,7 @@ public class KBigInt private constructor(
     public fun asIntN(bits: Int): KBigInt {
         if (bits < 0) throw ArithmeticException("negative bit count")
         if (bits == 0) return ZERO
+        if (bitLength() < bits) return this
         val unsigned = asUintN(bits)
         return if (unsigned.testBit(bits - 1)) unsigned.subtract(ONE.shiftLeft(bits)) else unsigned
     }
@@ -295,6 +298,9 @@ public class KBigInt private constructor(
         /** Karatsuba pays off above this many limbs; below it schoolbook wins. */
         private const val KARATSUBA_LIMBS = 80
 
+        /** Above this many limbs a number is read and printed in two halves. */
+        private const val SPLIT_LIMBS = 40
+
         public fun fromLong(value: Long): KBigInt {
             if (value == 0L) return ZERO
             val sign = if (value < 0) -1 else 1
@@ -337,12 +343,50 @@ public class KBigInt private constructor(
             }
             if (i == text.length) throw ArithmeticException("no digits in BigInt literal")
 
-            // Digits go in a chunk at a time: as many as fit in a limb without overflowing.
+            return make(sign, if (isRadixPowerOfTwo(radix)) parseBits(text, i, radix) else parseDigits(text, i, text.length, radix, ArrayList()))
+        }
+
+        private fun isRadixPowerOfTwo(radix: Int): Boolean = radix and (radix - 1) == 0
+
+        /** The digits of [text] from [from] on in a radix of 2^n, each put where its bits belong. */
+        private fun parseBits(text: String, from: Int, radix: Int): IntArray {
+            val perDigit = radix.countTrailingZeroBits()
+            val out = IntArray(((text.length - from).toLong() * perDigit / 32 + 1).toInt())
+            var limb = 0
+            var bit = 0
+            for (i in text.length - 1 downTo from) {
+                val d = digitOf(text[i], radix)
+                out[limb] = out[limb] or (d shl bit)
+                bit += perDigit
+                if (bit >= 32) {
+                    bit -= 32
+                    limb++
+                    if (bit > 0) out[limb] = d ushr (perDigit - bit)
+                }
+            }
+            return out
+        }
+
+        /**
+         * The digits of [text] in [from] until [to]. Many digits are read in two halves, so the
+         * multiplication that joins them can be the fast one. [powers] holds radix^(perChunk * 2^i).
+         */
+        private fun parseDigits(text: String, from: Int, to: Int, radix: Int, powers: ArrayList<IntArray>): IntArray {
             val perChunk = digitsPerLimb(radix)
+            if (to - from > perChunk * SPLIT_LIMBS) {
+                var level = 0
+                while ((to - from).toLong() > (perChunk.toLong() shl (level + 1))) level++
+                val middle = to - (perChunk shl level)
+                val high = parseDigits(text, from, middle, radix, powers)
+                val low = parseDigits(text, middle, to, radix, powers)
+                return magAdd(magMultiply(high, chunkPower(radix, level, powers)), low)
+            }
+            // Digits go in a chunk at a time: as many as fit in a limb without overflowing.
             val chunkScale = powInt(radix, perChunk)
+            var i = from
             var mag = IntArray(0)
-            while (i < text.length) {
-                val take = minOf(perChunk, text.length - i)
+            while (i < to) {
+                val take = minOf(perChunk, to - i)
                 var chunk = 0L
                 for (k in 0 until take) {
                     val d = digitOf(text[i + k], radix)
@@ -352,8 +396,14 @@ public class KBigInt private constructor(
                 val scale = if (take == perChunk) chunkScale else powInt(radix, take)
                 mag = magMulAddSmall(mag, scale, chunk.toInt())
             }
-            mag = normalize(mag)
-            return if (mag.isEmpty()) ZERO else make(sign, mag)
+            return normalize(mag)
+        }
+
+        /** radix^(perChunk * 2^level), from [powers] or put there. */
+        private fun chunkPower(radix: Int, level: Int, powers: ArrayList<IntArray>): IntArray {
+            if (powers.isEmpty()) powers.add(intArrayOf(powInt(radix, digitsPerLimb(radix))))
+            while (powers.size <= level) powers.add(powers.last().let { magMultiply(it, it) })
+            return powers[level]
         }
 
         private fun digitOf(c: Char, radix: Int): Int {
@@ -650,31 +700,80 @@ public class KBigInt private constructor(
         }
 
         private fun magToString(a: IntArray, radix: Int): String {
+            if (isRadixPowerOfTwo(radix)) return magToBitString(a, radix)
+            val sb = StringBuilder()
+            var level = 0
+            while ((1L shl (level + 1)) < a.size) level++
+            appendDigits(a, radix, level, 0, ArrayList(), sb)
+            return sb.toString()
+        }
+
+        /** The digits in a radix of 2^n, read from the bits. */
+        private fun magToBitString(a: IntArray, radix: Int): String {
+            val perDigit = radix.countTrailingZeroBits()
+            val count = ((magBitLength(a).toLong() + perDigit - 1) / perDigit).toInt()
+            val out = CharArray(count)
+            var limb = 0
+            var bit = 0
+            for (i in count - 1 downTo 0) {
+                var d = a[limb] ushr bit
+                bit += perDigit
+                if (bit >= 32) {
+                    bit -= 32
+                    limb++
+                    if (bit > 0 && limb < a.size) d = d or (a[limb] shl (perDigit - bit))
+                }
+                d = d and (radix - 1)
+                out[i] = if (d < 10) '0' + d else 'a' + (d - 10)
+            }
+            return out.concatToString()
+        }
+
+        /**
+         * Appends [a] with zeros in front up to [width] digits. A long number is divided by a power
+         * of the radix that has about half its digits, and each half is written on its own.
+         */
+        private fun appendDigits(a: IntArray, radix: Int, level: Int, width: Int, powers: ArrayList<IntArray>, sb: StringBuilder) {
+            if (a.size <= SPLIT_LIMBS || level < 0) {
+                appendChunks(a, radix, width, sb)
+                return
+            }
+            val power = chunkPower(radix, level, powers)
+            if (magCompare(a, power) < 0) {
+                appendDigits(a, radix, level - 1, width, powers, sb)
+                return
+            }
+            val low = digitsPerLimb(radix) shl level
+            val (quotient, rest) = magDivRem(a, power)
+            appendDigits(quotient, radix, level - 1, maxOf(width - low, 0), powers, sb)
+            appendDigits(rest, radix, level - 1, low, powers, sb)
+        }
+
+        private fun appendChunks(a: IntArray, radix: Int, width: Int, sb: StringBuilder) {
             val perChunk = digitsPerLimb(radix)
             val chunkScale = ul(powInt(radix, perChunk))
-            var cur = a
+            val cur = a.copyOf()
+            var size = cur.size
             val parts = ArrayList<String>()
-            while (cur.isNotEmpty()) {
-                // Short division again, peeling off `perChunk` digits at a time, ULong for the
-                // same reason: the running remainder shifted up does not fit a signed Long.
-                val q = IntArray(cur.size)
+            while (size > 0) {
+                // Short division, peeling off `perChunk` digits at a time, ULong because the
+                // running remainder shifted up does not fit a signed Long.
                 var rem = 0uL
-                for (j in cur.size - 1 downTo 0) {
+                for (j in size - 1 downTo 0) {
                     val v = (rem shl 32) or ul(cur[j])
-                    q[j] = (v / chunkScale).toInt()
+                    cur[j] = (v / chunkScale).toInt()
                     rem = v % chunkScale
                 }
-                cur = normalize(q)
+                while (size > 0 && cur[size - 1] == 0) size--
                 parts.add(rem.toLong().toString(radix))
             }
-            val sb = StringBuilder()
-            sb.append(parts[parts.size - 1])
-            for (i in parts.size - 2 downTo 0) {
+            val digits = if (parts.isEmpty()) 0 else (parts.size - 1) * perChunk + parts.last().length
+            repeat(width - digits) { sb.append('0') }
+            for (i in parts.size - 1 downTo 0) {
                 val part = parts[i]
-                repeat(perChunk - part.length) { sb.append('0') }
+                if (i < parts.size - 1) repeat(perChunk - part.length) { sb.append('0') }
                 sb.append(part)
             }
-            return sb.toString()
         }
 
         /** The most digits of [radix] that always fit in one limb. */

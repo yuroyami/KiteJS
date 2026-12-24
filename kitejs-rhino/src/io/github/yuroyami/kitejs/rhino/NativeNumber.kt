@@ -136,7 +136,7 @@ internal class NativeNumber internal constructor(private val doubleValue: Double
             LambdaConstructor.convertThisObject<NativeNumber>(thisObj)
 
         private fun js_toString(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            val base = if (args.isEmpty() || Undefined.isUndefined(args[0])) 10 else ScriptRuntime.toInt32(args[0])
+            val base = ScriptRuntime.toRadix(args)
             return ScriptRuntime.numberToString(toSelf(thisObj).doubleValue, base)
         }
 

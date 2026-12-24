@@ -231,9 +231,12 @@ public class NativeJSON private constructor() : ScriptableObject() {
                 val toJSON = getProperty(value, "toJSON")
                 if (toJSON is Callable) value = toJSON.call(state.cx, state.scope, value, arrayOf(keyString))
             } else if (value is KBigInt) {
-                val bigInt = ScriptRuntime.toObject(state.cx, state.scope, value)
-                val toJSON = getProperty(bigInt, "toJSON")
-                if (toJSON is Callable) value = toJSON.call(state.cx, state.scope, bigInt, arrayOf(keyString))
+                // A receiver of its own for the getter and for the call, so both see the primitive.
+                val toJSON = getProperty(ScriptRuntime.toReceiver(state.cx, value, state.scope)!!, "toJSON")
+                if (toJSON is Callable) {
+                    val receiver = ScriptRuntime.toReceiver(state.cx, value, state.scope)
+                    value = toJSON.call(state.cx, state.scope, receiver, arrayOf(keyString))
+                }
             }
             val replacer = state.replacer
             if (replacer != null) {

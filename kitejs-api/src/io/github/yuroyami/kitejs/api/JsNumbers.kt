@@ -61,6 +61,8 @@ internal object JsNumbers {
     private fun radixToNumber(t: String, from: Int, radix: Int): Double {
         var sum = 0.0
         for (i in from until t.length) {
+            // digitToIntOrNull also reads the digits of other scripts, which ECMAScript does not.
+            if (t[i].code >= 128) return Double.NaN
             val digit = t[i].digitToIntOrNull(radix) ?: return Double.NaN
             sum = sum * radix + digit
         }

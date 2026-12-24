@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.api.dtoa.DecimalParser
 import io.github.yuroyami.kitejs.rhino.ScriptableObject.Companion.DONTENUM
 import io.github.yuroyami.kitejs.rhino.ScriptableObject.Companion.PERMANENT
 import io.github.yuroyami.kitejs.rhino.ScriptableObject.Companion.READONLY
@@ -239,7 +240,7 @@ public object NativeGlobal {
         }
         if (exponent != -1 && !exponentValid) i = exponent
         s = s.substring(start, i)
-        return s.toDoubleOrNull() ?: ScriptRuntime.NaNobj
+        return DecimalParser.parse(s) ?: ScriptRuntime.NaNobj
     }
 
     private fun js_escape(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {

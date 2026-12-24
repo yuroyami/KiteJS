@@ -418,6 +418,14 @@ public object ScriptRuntime {
         return io.github.yuroyami.kitejs.api.dtoa.RadixFormatter.toBaseString(base, d)
     }
 
+    /** The radix argument of the `toString` of a Number or a BigInt, 10 when it is not given. */
+    internal fun toRadix(args: Array<Any?>): Int {
+        if (args.isEmpty() || Undefined.isUndefined(args[0])) return 10
+        val radix = toInteger(args[0])
+        if (radix < 2 || radix > 36) throw rangeErrorById("msg.bad.radix", toString(radix))
+        return radix.toInt()
+    }
+
     /** A bigint printed in [base], which is just what [KBigInt] already does. */
     public fun bigIntToString(n: KBigInt, base: Int): String {
         if (base < 2 || base > 36) throw rangeErrorById("msg.bad.radix", base.toString())
@@ -1658,7 +1666,7 @@ public object ScriptRuntime {
             }
             if (radix != -1) {
                 val body = s.substring(start + 2, end + 1)
-                if (body.isEmpty() || body.any { it.digitToIntOrNull(radix) == null }) throw syntaxErrorById("msg.bigint.bad.form")
+                if (body.isEmpty() || body.any { it.code >= 128 || it.digitToIntOrNull(radix) == null }) throw syntaxErrorById("msg.bigint.bad.form")
                 return parseBigIntOrThrow(body, radix)
             }
         }
@@ -1744,7 +1752,10 @@ public object ScriptRuntime {
     }
 
     public fun multiply(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> val1.multiply(val2)
+        val1 is KBigInt && val2 is KBigInt -> {
+            checkBigIntBits(val1.bitLength().toDouble() + val2.bitLength() - 1)
+            val1.multiply(val2)
+        }
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> multiply(val1 as Int, val2 as Int)
         else -> numericToDouble(val1) * numericToDouble(val2)
@@ -1771,10 +1782,40 @@ public object ScriptRuntime {
     public fun exponentiate(val1: Any?, val2: Any?): Any = when {
         val1 is KBigInt && val2 is KBigInt -> {
             if (val2.signum() == -1) throw rangeErrorById("msg.bigint.negative.exponent")
-            val1.pow(val2.intValueExact())
+            bigIntPower(val1, val2)
         }
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         else -> ArmPow.pow(numericToDouble(val1), numericToDouble(val2))
+    }
+
+    /** The most bits a BigInt may have, which is V8's limit. */
+    internal const val MAX_BIGINT_BITS: Int = 1 shl 30
+
+    /** Refuses a BigInt of [bits] bits when that is more than [MAX_BIGINT_BITS]. */
+    internal fun checkBigIntBits(bits: Double) {
+        if (bits > MAX_BIGINT_BITS) throw rangeErrorById("msg.bigint.out.of.range.arithmetic")
+    }
+
+    /** `base ** exponent` for an exponent that is not negative. */
+    private fun bigIntPower(base: KBigInt, exponent: KBigInt): KBigInt {
+        if (exponent.isZero) return KBigInt.ONE
+        if (base.abs() <= KBigInt.ONE) return if (base.signum() < 0 && !exponent.testBit(0)) KBigInt.ONE else base
+        // The size of the result, to well within one bit of the truth.
+        val bits = base.abs().bitLength()
+        val log = if (bits <= 1023) kotlin.math.log2(base.abs().toDouble()) else bits - 1.0
+        checkBigIntBits(log * exponent.toDouble())
+        return base.pow(exponent.toInt())
+    }
+
+    /** `value << count` or `value >> count`, where a negative [count] shifts the other way. */
+    private fun bigIntShift(value: KBigInt, count: KBigInt, left: Boolean): KBigInt {
+        if (value.isZero || count.isZero) return value
+        if (left == (count.signum() > 0)) {
+            checkBigIntBits(value.bitLength() + count.abs().toDouble())
+            return value.shiftLeft(count.abs().toInt())
+        }
+        if (count.abs().toDouble() >= value.bitLength()) return if (value.signum() < 0) KBigInt.ONE.negate() else KBigInt.ZERO
+        return value.shiftRight(count.abs().toInt())
     }
 
     public fun bitwiseAND(val1: Double, val2: Double): Double = (toInt32(val1) and toInt32(val2)).toDouble()
@@ -1807,7 +1848,7 @@ public object ScriptRuntime {
     public fun leftShift(val1: Double, val2: Double): Double = (toInt32(val1) shl toInt32(val2)).toDouble()
 
     public fun leftShift(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> val1.shiftLeft(val2.intValueExact())
+        val1 is KBigInt && val2 is KBigInt -> bigIntShift(val1, val2, left = true)
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> (val1 as Int) shl (val2 as Int)
         else -> (toInt32(numericToDouble(val1)) shl toInt32(numericToDouble(val2))).toDouble()
@@ -1816,7 +1857,7 @@ public object ScriptRuntime {
     public fun signedRightShift(val1: Double, val2: Double): Double = (toInt32(val1) shr toInt32(val2)).toDouble()
 
     public fun signedRightShift(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> val1.shiftRight(val2.intValueExact())
+        val1 is KBigInt && val2 is KBigInt -> bigIntShift(val1, val2, left = false)
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> (val1 as Int) shr (val2 as Int)
         else -> (toInt32(numericToDouble(val1)) shr toInt32(numericToDouble(val2))).toDouble()

@@ -24,6 +24,10 @@ The notes of each release are also on the [releases page](https://github.com/yur
 - Rhino: fixes in `String`: `String.raw` returns a real string, `split('', limit)` takes an unsigned limit, `indexOf('', -1)` is 0, `fromCodePoint` converts an argument once, and `trimLeft` and `trimRight` are the `trimStart` and `trimEnd` functions (#345, #346, #348, #349, #351).
 - Rhino: fixes in `Date`: a UTC date prints `GMT+0000`, the loose parser reads `GMT+0020` and `GMT+00:15` and refuses years out of range, arguments are converted once, a setter leaves an invalid date alone, `setYear` rounds first, and `new Date(-0.5)` holds `0` (#354, #355, #356, #357, #358, #359, #360, #369).
 - Rhino: `(-0.5).toString(2)` keeps its sign and `(0.0625).toPrecision(5)` has all its digits (#364, #365).
+- Rhino: a BigInt shift or power takes any right side: small answers are computed, and one past 2^30 bits is a `RangeError` (#319).
+- Rhino: a BigInt with many digits is read and printed in halves, and a radix that is a power of two in linear time (#320).
+- Rhino: `toString(radix)` no longer takes the radix modulo 2^32, `toJSON` gets the BigInt itself as `this`, and `JSON.parse` and `parseFloat` use the exact number parser of the engine (#366, #374, #378).
+- `JsValue.asDouble` reads only ASCII digits after `0x`, `0o` and `0b`, as scripts do (#368).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

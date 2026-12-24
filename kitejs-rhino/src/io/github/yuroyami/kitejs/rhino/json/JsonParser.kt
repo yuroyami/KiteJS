@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.json
 
+import io.github.yuroyami.kitejs.api.dtoa.DecimalParser
 import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
@@ -222,7 +223,7 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
             }
         }
         val num = src.substring(numberStart, pos)
-        val dval = num.toDouble()
+        val dval = DecimalParser.parse(num)!!
         val ival = dval.toInt()
         // -0 compares equal to 0, so it is kept as a double; upstream turned "-0" into 0.
         if (ival.toDouble() == dval && (ival != 0 || 1.0 / dval > 0)) return ival

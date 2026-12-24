@@ -72,7 +72,7 @@ internal class NativeBigInt(private val bigIntValue: KBigInt) : ScriptableObject
             throw ScriptRuntime.typeErrorById("msg.no.new", CLASS_NAME)
 
         private fun js_toString(thisObj: Scriptable?, args: Array<Any?>): Any {
-            val base = if (args.isEmpty() || args[0] == Undefined.instance) 10 else ScriptRuntime.toInt32(args[0])
+            val base = ScriptRuntime.toRadix(args)
             return ScriptRuntime.bigIntToString(toSelf(thisObj).bigIntValue, base)
         }
 
@@ -81,6 +81,8 @@ internal class NativeBigInt(private val bigIntValue: KBigInt) : ScriptableObject
             val bits = ScriptRuntime.toIndex(if (args.isEmpty()) Undefined.instance else args[0])
             val value = ScriptRuntime.toBigInt(if (args.size < 2) Undefined.instance else args[1])
             if (bits == 0) return KBigInt.ZERO
+            // A negative value reaches its full width of [bits], unless asIntN finds that it fits.
+            if (value.signum() < 0 && (!isSigned || value.bitLength() >= bits)) ScriptRuntime.checkBigIntBits(bits.toDouble())
             return if (isSigned) value.asIntN(bits) else value.asUintN(bits)
         }
     }
