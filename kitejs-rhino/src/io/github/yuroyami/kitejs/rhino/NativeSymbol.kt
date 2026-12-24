@@ -147,7 +147,6 @@ public class NativeSymbol internal constructor(internal val key: SymbolKey) : Sc
         private fun js_keyFor(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val s = if (args.isNotEmpty()) args[0] else Undefined.instance
             val sym = when (s) {
-                is NativeSymbol -> s.key
                 is SymbolKey -> s
                 else -> throw ScriptRuntime.throwCustomError(cx, scope, "TypeError", "Not a Symbol")
             }

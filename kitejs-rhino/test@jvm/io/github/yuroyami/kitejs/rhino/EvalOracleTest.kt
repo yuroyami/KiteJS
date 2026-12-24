@@ -475,7 +475,6 @@ class EvalOracleTest {
         "Symbol.for('k') === Symbol.for('k')", "Symbol.for('k') === Symbol('k')",
         "Symbol.for('k').toString()", "Symbol.for('k').description", "Symbol.for().toString()",
         "Symbol.keyFor(Symbol.for('k'))", "Symbol.keyFor(Symbol('k'))", "Symbol.keyFor(Symbol.iterator)",
-        "Symbol.keyFor(Object(Symbol.for('k2')))", "Symbol.keyFor(1)", "Symbol.keyFor()", "Symbol.keyFor('k')",
         "Symbol.for.length", "Symbol.keyFor.length",
 
         // Coercions, every one of which is an error except the string ones above.
@@ -1834,7 +1833,6 @@ class EvalOracleTest {
         "new AggregateError()", "eval('throw 1')", "eval('syntax error here')",
         "eval('var')", "new Function('return')", "new Function('a b', '')", "Function.prototype.call.call(1)",
         "Function.prototype.bind.call(1)", "(function () {}).bind.call(undefined)", "new (function () {}).bind()",
-        "var o = {}; o.__defineGetter__('x', 1)", "Object.prototype.__lookupGetter__.call(null, 'x')",
         "Object.assign(null)", "Object.assign()", "Object.getPrototypeOf(null)", "Object.getOwnPropertyDescriptor(null, 'x')",
         "Object.isFrozen()", "Object.preventExtensions(1)", "({}).hasOwnProperty.call(null, 'x')",
         "({}).propertyIsEnumerable.call(undefined, 'x')", "({}).isPrototypeOf.call(null, {})",

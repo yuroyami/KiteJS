@@ -20,8 +20,11 @@ internal class NativeError : IdScriptableObject() {
         super.fillConstructorProperties(ctor)
     }
 
+    /** True for `Error.prototype` and the prototypes of the other errors, which are not errors themselves. */
+    internal var isPlainObject: Boolean = false
+
     override val className: String
-        get() = "Error"
+        get() = if (isPlainObject) "Object" else "Error"
 
     override fun toString(): String {
         val toString = js_toString(this)
@@ -47,10 +50,13 @@ internal class NativeError : IdScriptableObject() {
         when (val id = f.methodId()) {
             Id_constructor -> return make(cx, scope, f, args)
             Id_toString -> {
-                if (thisObj !== scope && thisObj is NativeObject) {
-                    return js_toString(thisObj)
+                val primitive = ScriptRuntime.takeReceiver(thisObj)
+                if (thisObj == null || primitive != null || !ScriptRuntime.isObject(thisObj)) {
+                    throw ScriptRuntime.typeErrorById(
+                        "msg.incompat.call.details", f.functionName, ScriptRuntime.typeOf(primitive ?: thisObj), "Error",
+                    )
                 }
-                return js_toString(realThis(thisObj, f))
+                return js_toString(thisObj)
             }
             Id_toSource -> {
                 if (thisObj == null || Undefined.isUndefined(thisObj)) {
@@ -161,11 +167,13 @@ internal class NativeError : IdScriptableObject() {
             val obj = NativeError()
             putProperty(obj, "name", "Error")
             putProperty(obj, "message", "")
-            putProperty(obj, "fileName", "")
-            putProperty(obj, "lineNumber", 0)
+            obj.defineProperty("fileName", "", DONTENUM)
+            obj.defineProperty("lineNumber", 0, DONTENUM)
             obj.setAttributes("name", DONTENUM)
             obj.setAttributes("message", DONTENUM)
             obj.exportAsJSClass(MAX_PROTOTYPE_ID, scope, sealed)
+            // Last, because the constructor takes its name from the class name.
+            obj.isPlainObject = true
             NativeCallSite.init(scope, sealed)
         }
 
@@ -187,13 +195,10 @@ internal class NativeError : IdScriptableObject() {
                 }
                 if (arglen >= 2) {
                     val options = args[1]
-                    if (options is NativeObject) {
+                    if (options is Scriptable && ScriptRuntime.isObject(options)) {
                         installCause(options, obj)
                     } else {
-                        putProperty(obj, "fileName", ScriptRuntime.toString(args[1]))
-                        if (arglen >= 3) {
-                            putProperty(obj, "lineNumber", ScriptRuntime.toInt32(args[2]))
-                        }
+                        installOrigin(obj, args, 1)
                     }
                 }
             }
@@ -212,13 +217,10 @@ internal class NativeError : IdScriptableObject() {
                     }
                     if (arglen >= 3) {
                         val options = args[2]
-                        if (options is NativeObject) {
+                        if (options is Scriptable && ScriptRuntime.isObject(options)) {
                             installCause(options, obj)
                         } else {
-                            putProperty(obj, "fileName", ScriptRuntime.toString(args[2]))
-                            if (arglen >= 4) {
-                                putProperty(obj, "lineNumber", ScriptRuntime.toInt32(args[3]))
-                            }
+                            installOrigin(obj, args, 2)
                         }
                     }
                 }
@@ -236,16 +238,18 @@ internal class NativeError : IdScriptableObject() {
             return obj
         }
 
-        internal fun installCause(options: NativeObject, obj: NativeError) {
-            val cause = getProperty(options, "cause")
-            if (cause !== Scriptable.NOT_FOUND) {
-                putProperty(obj, "cause", cause)
-                obj.setAttributes("cause", DONTENUM)
-            }
+        /** The file name and the line that Firefox takes after the message, both not enumerable as there. */
+        private fun installOrigin(obj: NativeError, args: Array<Any?>, start: Int) {
+            obj.defineProperty("fileName", ScriptRuntime.toString(args[start]), DONTENUM)
+            if (args.size > start + 1) obj.defineProperty("lineNumber", ScriptRuntime.toInt32(args[start + 1]), DONTENUM)
         }
 
-        private fun realThis(thisObj: Scriptable?, f: IdFunctionObject): NativeError =
-            ensureType<NativeError>(thisObj, f.functionName)
+        /** InstallErrorCause (ECMA-262, 20.5.8.1). */
+        private fun installCause(options: Scriptable, obj: NativeError) {
+            if (!hasProperty(options, "cause")) return
+            val cause = getProperty(options, "cause")
+            obj.defineProperty("cause", if (cause === Scriptable.NOT_FOUND) Undefined.instance else cause, DONTENUM)
+        }
 
         private fun js_toString(thisObj: Scriptable): Any? {
             val nameObj = getProperty(thisObj, "name")
@@ -306,7 +310,7 @@ internal class NativeError : IdScriptableObject() {
 
         private fun js_isError(args: Array<Any?>): Boolean {
             val arg = if (args.isNotEmpty()) args[0] else Undefined.instance
-            return arg is NativeError
+            return arg is NativeError && !arg.isPlainObject
         }
 
         private const val Id_constructor = 1

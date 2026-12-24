@@ -716,12 +716,20 @@ public object ScriptRuntime {
         else StringIdOrIndex(s)
     }
 
+    /**
+     * The key of `obj[elem]`: an object is converted with ToPropertyKey, which may answer a symbol.
+     * Anything else is left for [toStringIdOrIndex].
+     */
+    private fun elementKey(elem: Any?): Any? =
+        if (elem is Scriptable && !Undefined.isUndefined(elem)) toPropertyKey(elem) else elem
+
     /** `obj[elem]`, giving `undefined` where the property is missing. */
     public fun getObjectElem(obj: Scriptable, elem: Any?, cx: Context): Any? {
+        val key = elementKey(elem)
         val result = when {
-            isSymbol(elem) -> ScriptableObject.getProperty(obj, elem as Symbol)
+            isSymbol(key) -> ScriptableObject.getProperty(obj, key as Symbol)
             else -> {
-                val s = toStringIdOrIndex(elem)
+                val s = toStringIdOrIndex(key)
                 if (s.stringId == null) ScriptableObject.getProperty(obj, s.index)
                 else ScriptableObject.getProperty(obj, s.stringId)
             }
@@ -2260,10 +2268,11 @@ public object ScriptRuntime {
     }
 
     public fun getSuperElem(elem: Any?, superScriptable: Scriptable, thisScriptable: Scriptable): Any? {
-        val result = if (isSymbol(elem)) {
-            ScriptableObject.getSuperProperty(superScriptable, thisScriptable, elem as Symbol)
+        val key = elementKey(elem)
+        val result = if (isSymbol(key)) {
+            ScriptableObject.getSuperProperty(superScriptable, thisScriptable, key as Symbol)
         } else {
-            val s = toStringIdOrIndex(elem)
+            val s = toStringIdOrIndex(key)
             if (s.stringId == null) ScriptableObject.getSuperProperty(superScriptable, thisScriptable, s.index)
             else ScriptableObject.getSuperProperty(superScriptable, thisScriptable, s.stringId)
         }
@@ -2350,10 +2359,11 @@ public object ScriptRuntime {
     }
 
     public fun setObjectElem(obj: Scriptable, elem: Any?, value: Any?, cx: Context): Any? {
-        if (isSymbol(elem)) {
-            ScriptableObject.putProperty(obj, elem as Symbol, value)
+        val key = elementKey(elem)
+        if (isSymbol(key)) {
+            ScriptableObject.putProperty(obj, key as Symbol, value)
         } else {
-            val s = toStringIdOrIndex(elem)
+            val s = toStringIdOrIndex(key)
             if (s.stringId == null) ScriptableObject.putProperty(obj, s.index, value)
             else ScriptableObject.putProperty(obj, s.stringId, value)
         }
@@ -2379,10 +2389,11 @@ public object ScriptRuntime {
         setSuper(superObject, elem, value, cx, scope, thisObject)
 
     public fun setSuperElem(superScriptable: Scriptable, thisScriptable: Scriptable, elem: Any?, value: Any?, cx: Context): Any? {
-        if (isSymbol(elem)) {
-            ScriptableObject.putSuperProperty(superScriptable, thisScriptable, elem as Symbol, value)
+        val key = elementKey(elem)
+        if (isSymbol(key)) {
+            ScriptableObject.putSuperProperty(superScriptable, thisScriptable, key as Symbol, value)
         } else {
-            val s = toStringIdOrIndex(elem)
+            val s = toStringIdOrIndex(key)
             if (s.stringId == null) ScriptableObject.putSuperProperty(superScriptable, thisScriptable, s.index, value)
             else ScriptableObject.putSuperProperty(superScriptable, thisScriptable, s.stringId, value)
         }
@@ -2424,13 +2435,14 @@ public object ScriptRuntime {
 
     public fun deleteObjectElem(target: Scriptable, elem: Any?, cx: Context): Boolean {
         if (target is NativeProxy) return target.deleteOrThrow(toPropertyKey(elem))
-        if (isSymbol(elem)) {
+        val key = elementKey(elem)
+        if (isSymbol(key)) {
             val so = ScriptableObject.ensureSymbolScriptable(target)
-            val sym = elem as Symbol
+            val sym = key as Symbol
             so.delete(sym)
             return !so.has(sym, target)
         }
-        val s = toStringIdOrIndex(elem)
+        val s = toStringIdOrIndex(key)
         if (s.stringId == null) {
             target.delete(s.index)
             return !target.has(s.index, target)
@@ -2440,8 +2452,9 @@ public object ScriptRuntime {
     }
 
     public fun hasObjectElem(target: Scriptable, elem: Any?, cx: Context): Boolean {
-        if (isSymbol(elem)) return ScriptableObject.hasProperty(target, elem as Symbol)
-        val s = toStringIdOrIndex(elem)
+        val key = elementKey(elem)
+        if (isSymbol(key)) return ScriptableObject.hasProperty(target, key as Symbol)
+        val s = toStringIdOrIndex(key)
         return if (s.stringId == null) ScriptableObject.hasProperty(target, s.index)
         else ScriptableObject.hasProperty(target, s.stringId)
     }
@@ -2806,12 +2819,15 @@ public object ScriptRuntime {
         val thisObj = toReceiver(cx, obj, scope) ?: throw undefCallError(obj, elem)
         if (elem is PrivateName) {
             value = ClassRuntime.privateGet(cx, thisObj, elem)
-        } else if (isSymbol(elem)) {
-            value = ScriptableObject.getProperty(thisObj, elem as Symbol)
         } else {
-            val s = toStringIdOrIndex(elem)
-            if (s.stringId != null) return getPropAndThisHelper(obj, s.stringId, cx, thisObj, isOptionalChainingCall)
-            value = ScriptableObject.getProperty(thisObj, s.index)
+            val key = elementKey(elem)
+            if (isSymbol(key)) {
+                value = ScriptableObject.getProperty(thisObj, key as Symbol)
+            } else {
+                val s = toStringIdOrIndex(key)
+                if (s.stringId != null) return getPropAndThisHelper(obj, s.stringId, cx, thisObj, isOptionalChainingCall)
+                value = ScriptableObject.getProperty(thisObj, s.index)
+            }
         }
         if (value !is Callable && isOptionalChainingCall && (value === Scriptable.NOT_FOUND || value == null || Undefined.isUndefined(value))) {
             return null
@@ -2860,10 +2876,11 @@ public object ScriptRuntime {
     public fun getElemFunctionAndThis(obj: Any?, elem: Any?, cx: Context, scope: Scriptable): Callable? {
         val thisObj = toReceiver(cx, obj, scope) ?: throw undefCallError(obj, elem)
         val value: Any?
-        if (isSymbol(elem)) {
-            value = ScriptableObject.getProperty(thisObj, elem as Symbol)
+        val key = elementKey(elem)
+        if (isSymbol(key)) {
+            value = ScriptableObject.getProperty(thisObj, key as Symbol)
         } else {
-            val s = toStringIdOrIndex(elem)
+            val s = toStringIdOrIndex(key)
             if (s.stringId != null) {
                 val r = getPropAndThisHelper(obj, s.stringId, cx, thisObj, false)!!
                 val f = r.result

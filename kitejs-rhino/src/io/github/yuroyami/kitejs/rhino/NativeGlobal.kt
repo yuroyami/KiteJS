@@ -42,6 +42,7 @@ public object NativeGlobal {
             val topLevelScope = ScriptableObject.getTopLevelScope(scope)
             val builtinErrorCtor = TopLevel.getBuiltinCtor(cx, topLevelScope, TopLevel.Builtins.Error)!!
             val errorProto = NativeError.makeProto(topLevelScope, builtinErrorCtor)
+            errorProto.isPlainObject = true
             errorProto.defineProperty("name", name, DONTENUM)
             errorProto.defineProperty("message", "", DONTENUM)
             val ctor: BaseFunction
@@ -449,8 +450,6 @@ public object NativeGlobal {
                     }
                     if (ucs4Char < minUcs4Char || (ucs4Char in 0xD800..0xDFFF)) {
                         ucs4Char = INVALID_UTF8
-                    } else if (ucs4Char == 0xFFFE || ucs4Char == 0xFFFF) {
-                        ucs4Char = 0xFFFD
                     }
                     if (ucs4Char >= 0x10000) {
                         ucs4Char -= 0x10000

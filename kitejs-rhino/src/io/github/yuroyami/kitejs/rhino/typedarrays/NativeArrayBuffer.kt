@@ -47,6 +47,20 @@ public class NativeArrayBuffer : ScriptableObject {
 
     /** A zeroed buffer of [len] bytes. */
     public constructor(len: Double) : super() {
+        buffer = zeroed(len)
+    }
+
+    /** The length the constructor was asked for, until [allocate] makes the bytes. */
+    private var requestedLength: Double = 0.0
+
+    /** CreateByteDataBlock: the last step of the constructor, once the object has its prototype. */
+    internal fun allocate() {
+        // toIndex clamps to Int.MAX_VALUE, and no byte array can grow that far.
+        if (maxByteLength == Int.MAX_VALUE) throw ScriptRuntime.rangeError("maxByteLength is too large")
+        buffer = zeroed(requestedLength)
+    }
+
+    private fun zeroed(len: Double): ByteArray {
         if (len >= Int.MAX_VALUE.toDouble()) {
             throw ScriptRuntime.rangeError("length parameter ($len) is too large ")
         }
@@ -56,7 +70,7 @@ public class NativeArrayBuffer : ScriptableObject {
 
         val intLen = ScriptRuntime.toInt32(len)
         if (intLen < 0) throw ScriptRuntime.rangeError("Negative array length $len")
-        buffer = if (intLen == 0) EMPTY_BUF else ByteArray(intLen)
+        return if (intLen == 0) EMPTY_BUF else ByteArray(intLen)
     }
 
     public constructor(len: Int) : this(len.toDouble())
@@ -115,6 +129,7 @@ public class NativeArrayBuffer : ScriptableObject {
                 LambdaConstructor.CONSTRUCTOR_NEW,
                 SerializableConstructable { icx, s, args -> js_constructor(icx, s, args) },
             )
+            constructor.initializer = { _, _, obj, _ -> (obj as NativeArrayBuffer).allocate() }
             constructor.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
             Intrinsics.register(scope, CLASS_NAME, constructor)
 
@@ -162,7 +177,8 @@ public class NativeArrayBuffer : ScriptableObject {
 
         /**
          * The body `ArrayBuffer` and `SharedArrayBuffer` share. ToIndex on the length keeps the
-         * messages upstream gives, and the size limit is checked once the options are read.
+         * messages upstream gives, and the size limit is checked once the options are read. The bytes
+         * come later, from [allocate], because reading the prototype of `new.target` can run script.
          */
         internal fun construct(args: Array<Any?>, shared: Boolean): NativeArrayBuffer {
             val number = if (isArg(args, 0)) ScriptRuntime.toNumber(args[0]) else 0.0
@@ -175,12 +191,11 @@ public class NativeArrayBuffer : ScriptableObject {
                 val maxArg = ScriptableObject.getProperty(options, "maxByteLength")
                 if (maxArg !== Scriptable.NOT_FOUND && !Undefined.isUndefined(maxArg)) {
                     max = ScriptRuntime.toIndex(maxArg)
-                    // toIndex clamps to Int.MAX_VALUE, and no byte array can grow that far.
-                    if (max == Int.MAX_VALUE) throw ScriptRuntime.rangeError("maxByteLength is too large")
                     if (length > max) throw ScriptRuntime.rangeErrorById("msg.arraybuf.max.length", length.toLong(), max)
                 }
             }
-            return NativeArrayBuffer(length).also {
+            return NativeArrayBuffer().also {
+                it.requestedLength = length
                 it.maxByteLength = max
                 it.isShared = shared
             }

@@ -34,6 +34,7 @@ internal object NativeSharedArrayBuffer {
             LambdaConstructor.CONSTRUCTOR_NEW,
             SerializableConstructable { _, _, args -> NativeArrayBuffer.construct(args, shared = true) },
         )
+        constructor.initializer = { _, _, obj, _ -> (obj as NativeArrayBuffer).allocate() }
         constructor.setPrototypePropertyAttributes(ScriptableObject.DONTENUM or ScriptableObject.READONLY or ScriptableObject.PERMANENT)
         Intrinsics.register(scope, CLASS_NAME, constructor)
         ScriptRuntimeES6.addSymbolSpecies(cx, scope, constructor)

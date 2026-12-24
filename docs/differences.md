@@ -171,6 +171,12 @@ reserves it; explicit pre-ES6 modes retain Rhino's older `let (...)` expressions
 
 ## Things that work here and not in a browser
 
+### `fileName` and `lineNumber` on an error (Rhino)
+
+An error that the engine raises has the own properties `fileName` and `lineNumber`, as in Firefox, and
+`new Error(message, fileName, lineNumber)` sets both. They are not enumerable, so they show up neither
+in `JSON.stringify` nor in a copy. When the second argument is an object, its `cause` is read instead.
+
 In ES6 and later, sloppy ordinary functions retain Rhino's legacy `arity` and `arguments`
 properties. Their `caller` property is always null; the engine does not expose the activation
 chain. Other modern function kinds inherit the standard throwing `caller` and `arguments`

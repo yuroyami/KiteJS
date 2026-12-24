@@ -244,6 +244,7 @@ internal abstract class Icode {
         const val CALL_SPREAD_PLAIN = 0
         const val CALL_SPREAD_ON_SUPER = 1
         const val CALL_SPREAD_TAIL = 2
+        const val CALL_SPREAD_REF = 3
 
         fun bytecodeName(bytecode: Int): String {
             if (!validBytecode(bytecode)) {

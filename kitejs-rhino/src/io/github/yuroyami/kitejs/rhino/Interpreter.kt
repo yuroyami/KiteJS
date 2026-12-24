@@ -1901,6 +1901,7 @@ public class Interpreter : Evaluator {
                     val callOp = when (state.indexReg) {
                         Icode.CALL_SPREAD_ON_SUPER -> Icode_CALL_ON_SUPER
                         Icode.CALL_SPREAD_TAIL -> Icode_TAIL_CALL
+                        Icode.CALL_SPREAD_REF -> Token.REF_CALL
                         else -> Token.CALL
                     }
                     return doCall(cx, frame, state, callOp, takeSpreadArguments(cx, frame, state))
@@ -2376,7 +2377,7 @@ public class Interpreter : Evaluator {
             val funHomeObj = if (fun_ is BaseFunction) fun_.homeObject else null
             if (op == Icode_CALL_ON_SUPER) funThisObj = thisValue(frame)
             if (op == Token.REF_CALL) {
-                val outArgs = getArgsArray(stack, sDbl, state.stackTop + 1, state.indexReg)
+                val outArgs = spread ?: getArgsArray(stack, sDbl, state.stackTop + 1, state.indexReg)
                 stack[state.stackTop] = ScriptRuntime.callRef(fun_!!, funThisObj, outArgs, cx)
                 return null
             }

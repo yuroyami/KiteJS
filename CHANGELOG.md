@@ -78,6 +78,12 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Rhino: `Object.prototype.toString` prints `[object Object]` for a Map, a Promise or a proxy without a tag (#281), and `String(proxy)` of a function works (#284).
 - Rhino: the Promise combinators check `resolve` before they open the iterable, and keep the first error (#295).
 - Rhino: names, attributes and `prototype` properties of the built-in functions match the standard (#296, #297, #298), and `[].indexOf` ignores its start index (#299).
+- Rhino: `Error.prototype` is an ordinary object, `Error.prototype.toString` takes any object, `cause` is read from any object, and `fileName` and `lineNumber` are no longer enumerable (#282, #288, #289, #290).
+- Rhino: `bind` reads the target's `length` and `name` once, when it is called (#283).
+- Rhino: `__defineGetter__`, `__defineSetter__` and the lookup methods work with symbols, proxies and frozen objects, `Object.hasOwn` takes a primitive, and `isPrototypeOf` checks its argument first (#285, #286, #287).
+- Rhino: an object used as a property key may convert to a symbol, `Symbol.keyFor` refuses a wrapper, and `decodeURI` keeps U+FFFE and U+FFFF (#291, #292, #293).
+- Rhino: `DataView`, `ArrayBuffer` and `SharedArrayBuffer` look at the buffer after the prototype of `new.target` is read (#300).
+- Rhino: `continue label` works in a loop whose head holds a function with statements, and `f(...args)++` is a `ReferenceError`.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

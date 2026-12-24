@@ -33,6 +33,16 @@ public class NativeDataView : NativeArrayBufferView {
     /** IsViewOutOfBounds: the buffer is detached, or has shrunk below the view. */
     public val isDataViewOutOfBounds: Boolean get() = arrayBuffer.isDetached || outOfRange
 
+    /**
+     * The checks of the constructor once more. Converting the arguments and reading the prototype
+     * of `new.target` can run script, which could have detached or shrunk the buffer.
+     */
+    private fun checkBounds(hasLength: Boolean) {
+        if (arrayBuffer.isDetached) throw ScriptRuntime.typeErrorById("msg.arraybuf.detached")
+        if (offset > arrayBuffer.length) throw ScriptRuntime.rangeErrorById("msg.dataview.offset.range")
+        if (hasLength && offset.toLong() + byteLength > arrayBuffer.length) throw ScriptRuntime.rangeErrorById("msg.dataview.length.range")
+    }
+
     private fun js_getInt(bytes: Int, signed: Boolean, args: Array<Any?>): Any? {
         val pos = ScriptRuntime.toIndex(if (isArg(args, 0)) args[0] else Undefined.instance)
         val littleEndian = isArg(args, 1) && bytes > 1 && ScriptRuntime.toBoolean(args[1])
@@ -145,6 +155,7 @@ public class NativeDataView : NativeArrayBufferView {
                 LambdaConstructor.CONSTRUCTOR_NEW,
                 SerializableConstructable { icx, s, args -> js_constructor(icx, s, args) },
             )
+            constructor.initializer = { _, _, obj, args -> (obj as NativeDataView).checkBounds(isArg(args, 2)) }
             constructor.setPrototypePropertyAttributes(DONTENUM or READONLY or PERMANENT)
 
             constructor.definePrototypeProperty(cx, "buffer", LambdaGetterFunction { realThis(it).arrayBuffer })
@@ -229,7 +240,7 @@ public class NativeDataView : NativeArrayBufferView {
 
             if (ab.isDetached) throw ScriptRuntime.typeErrorById("msg.arraybuf.detached")
 
-            var bufferByteLength = ab.length
+            val bufferByteLength = ab.length
             if (pos > bufferByteLength) throw ScriptRuntime.rangeErrorById("msg.dataview.offset.range")
 
             // No length on a resizable buffer makes a view that tracks the buffer's length (-1).
@@ -239,15 +250,6 @@ public class NativeDataView : NativeArrayBufferView {
                 if (pos.toLong() + len > bufferByteLength) throw ScriptRuntime.rangeErrorById("msg.dataview.length.range")
             } else {
                 len = if (ab.isResizable) -1 else bufferByteLength - pos
-            }
-
-            // Converting the arguments can run script, which could have detached the buffer, so
-            // the checks run a second time.
-            if (ab.isDetached) throw ScriptRuntime.typeErrorById("msg.arraybuf.detached")
-            bufferByteLength = ab.length
-            if (pos > bufferByteLength) throw ScriptRuntime.rangeErrorById("msg.dataview.offset.range")
-            if (isArg(args, 2) && pos.toLong() + len > bufferByteLength) {
-                throw ScriptRuntime.rangeErrorById("msg.dataview.length.range")
             }
 
             return NativeDataView(ab, pos, len)

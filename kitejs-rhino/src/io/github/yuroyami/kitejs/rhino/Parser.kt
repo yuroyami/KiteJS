@@ -5866,8 +5866,13 @@ public class Parser(
         private val savedLoopSet: MutableList<Loop>?
         private val savedLoopAndSwitchSet: MutableList<Jump>?
         private val savedCoverInitializer: Int
+        private val savedCurrentLabel: LabeledStatement?
 
         init {
+            // A function in the head of a labelled loop has its own statements and loops.
+            savedCurrentLabel = this@Parser.currentLabel
+            this@Parser.currentLabel = null
+
             savedCurrentScriptOrFn = this@Parser.currentScriptOrFn
             this@Parser.currentScriptOrFn = fnNode
 
@@ -5900,6 +5905,7 @@ public class Parser(
             this@Parser.currentScriptOrFn = savedCurrentScriptOrFn
             this@Parser.currentScope = savedCurrentScope
             this@Parser.labelSet = savedLabelSet
+            this@Parser.currentLabel = savedCurrentLabel
             this@Parser.loopSet = savedLoopSet
             this@Parser.loopAndSwitchSet = savedLoopAndSwitchSet
             this@Parser.endFlags = savedEndFlags

@@ -56,7 +56,8 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
     }
 
     public fun pushKey(key: Any?) {
-        keysField!![index] = if (key is Symbol) key else ScriptRuntime.toString(key)
+        val id = if (key is Scriptable) ScriptRuntime.toPropertyKey(key) else key
+        keysField!![index] = if (id is Symbol) id else ScriptRuntime.toString(id)
     }
 
     public fun spread(cx: Context, scope: Scriptable, source: Any?, sourcePosition: Int) {

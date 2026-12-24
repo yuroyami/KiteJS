@@ -4,6 +4,8 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.api.KBigInt
+
 /** What `Function.prototype.bind` returns. ECMAScript 5 section 15.3.4.5. */
 @RhinoInternals
 public class BoundFunction(
@@ -14,12 +16,12 @@ public class BoundFunction(
     internal val boundArgs: Array<Any?>,
 ) : BaseFunction() {
 
-    final override val length: Int
+    final override var length: Int = 0
+        private set
+
+    private var boundName: String? = null
 
     init {
-        length =
-            if (targetFunction is BaseFunction) maxOf(0, targetFunction.length - boundArgs.size)
-            else 0
         ScriptRuntime.setFunctionProtoAndParent(this, cx, scope, false)
         if (cx.languageVersion >= Context.VERSION_ES6) {
             if (targetFunction is Scriptable) prototype = targetFunction.prototype
@@ -29,6 +31,26 @@ public class BoundFunction(
             defineOwnProperty(cx, "caller", throwing, false)
             defineOwnProperty(cx, "arguments", throwing, false)
         }
+        copyLengthAndName(cx)
+    }
+
+    /**
+     * Function.prototype.bind steps 4 to 10 (ECMA-262, 20.2.3.2): the target's own `length` and its
+     * `name` are read once, now. Upstream asked the target's code for both.
+     */
+    private fun copyLengthAndName(cx: Context) {
+        val target = targetFunction as? Scriptable
+        var remaining = 0.0
+        if (target != null && AbstractEcmaObjectOperations.hasOwnPropertyKey(cx, target, "length")) {
+            val declared = ScriptableObject.getProperty(target, "length")
+            if (declared is Number && declared !is KBigInt) {
+                remaining = maxOf(0.0, ScriptRuntime.toIntegerOrInfinity(declared.toDouble()) - boundArgs.size)
+            }
+        }
+        length = remaining.toInt()
+        if (remaining != length.toDouble()) setFunctionLength(remaining)
+        val name = if (target == null) null else ScriptableObject.getProperty(target, "name")
+        boundName = "bound " + (if (name is CharSequence) name.toString() else "")
     }
 
     override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
@@ -54,7 +76,7 @@ public class BoundFunction(
     }
 
     override val functionName: String
-        get() = if (targetFunction is BaseFunction) "bound " + targetFunction.functionName else ""
+        get() = boundName ?: ""
 
     /** True when bind wrapped a primitive this, which every call passes on as a primitive receiver. */
     internal var boundPrimitive: Boolean = false

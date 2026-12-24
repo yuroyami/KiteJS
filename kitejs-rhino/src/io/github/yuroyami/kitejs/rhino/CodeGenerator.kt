@@ -576,7 +576,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                     visitSuperCall(node)
                     return
                 }
-                if (type != Token.REF_CALL && node.getIntProp(Node.NUMBER_OF_SPREAD, 0) > 0) {
+                if (node.getIntProp(Node.NUMBER_OF_SPREAD, 0) > 0) {
                     visitCallWithSpread(node, child!!, type, isOptionalChainingCall, contextFlags)
                     return
                 }
@@ -1282,7 +1282,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
             stackChange(-1)
         } else {
             val callType = node.getIntProp(Node.SPECIALCALL_PROP, Node.NON_SPECIALCALL)
-            if (callType != Node.NON_SPECIALCALL) {
+            if (type != Token.REF_CALL && callType != Node.NON_SPECIALCALL) {
                 // The array of the arguments takes the place of the arguments.
                 addIndexOp(if (isOptionalChainingCall) Icode_CALLSPECIAL_OPTIONAL else Icode_CALLSPECIAL, 1)
                 addUint8(callType)
@@ -1290,6 +1290,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 addLineOperand(lineNumber)
             } else {
                 val kind = when {
+                    type == Token.REF_CALL -> Icode.CALL_SPREAD_REF
                     node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1 -> Icode.CALL_SPREAD_ON_SUPER
                     isTailCall(contextFlags) -> Icode.CALL_SPREAD_TAIL
                     else -> Icode.CALL_SPREAD_PLAIN

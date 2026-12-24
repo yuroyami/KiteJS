@@ -17,11 +17,6 @@ public object AbstractEcmaObjectOperations {
     /** Whether a key is coerced the way a property name is, or the way a Map key is. */
     public enum class KEY_COERCION { PROPERTY, COLLECTION }
 
-    internal fun hasOwnProperty(cx: Context, o: Any?, property: Any?): Boolean {
-        val obj = ScriptableObject.ensureScriptable(o)
-        return hasOwnPropertyKey(cx, obj, ScriptRuntime.toPropertyKey(property))
-    }
-
     /**
      * HasOwnProperty(O, P) for a key that is already a property key. A proxy answers through
      * [[GetOwnProperty]]; upstream asked its has trap, which also reports inherited properties,
@@ -418,7 +413,7 @@ public object AbstractEcmaObjectOperations {
                 val args = arrayOf(o, i)
                 var key = callback.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, args)
                 if (keyCoercion == KEY_COERCION.PROPERTY) {
-                    if (!ScriptRuntime.isSymbol(key)) key = ScriptRuntime.toString(key)
+                    key = ScriptRuntime.toPropertyKey(key)
                 } else {
                     if (key is Number && key.toDouble() == ScriptRuntime.negativeZero) key = ScriptRuntime.zeroObj
                 }

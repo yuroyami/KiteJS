@@ -70,6 +70,11 @@ public open class BaseFunction : ScriptableObject, Function {
         (Context.getCurrentContext()?.languageVersion ?: Context.VERSION_ES6) < Context.VERSION_ES6 &&
             !Context.isCurrentContextStrict
 
+    /** Sets the `length` property past every readonly check. */
+    internal fun setFunctionLength(length: Any) {
+        lengthValue = length
+    }
+
     /** Sets the name past every readonly check. */
     internal fun setFunctionName(name: String) {
         nameValue = name

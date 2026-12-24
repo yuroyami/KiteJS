@@ -206,11 +206,13 @@ public open class NativeObject : ScriptableObject {
         }
 
         private fun js_isPrototypeOf(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
+            // What is no object has no prototype to look for, whatever `this` is.
+            if (args.isEmpty() || !ScriptRuntime.isObject(args[0])) return false
             if (cx.languageVersion >= Context.VERSION_1_8 && (thisObj == null || Undefined.isUndefined(thisObj))) {
                 throw ScriptRuntime.typeErrorById("msg." + (if (thisObj == null) "null" else "undef") + ".to.object")
             }
             var result = false
-            if (args.isNotEmpty() && args[0] is Scriptable) {
+            if (args[0] is Scriptable) {
                 var v: Scriptable? = args[0] as Scriptable
                 do {
                     v = v!!.prototype
@@ -256,23 +258,28 @@ public open class NativeObject : ScriptableObject {
         private fun js_defineSetter(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
             js_defineGetterOrSetter(cx, scope, true, thisObj, args)
 
+        /** ToObject for the `this` of the four legacy accessor methods. */
+        private fun accessorHolder(thisObj: Scriptable?): Scriptable {
+            if (thisObj == null || Undefined.isUndefined(thisObj)) {
+                throw ScriptRuntime.typeErrorById(if (thisObj == null) "msg.null.to.object" else "msg.undef.to.object")
+            }
+            return thisObj
+        }
+
+        /**
+         * `__defineGetter__` and `__defineSetter__` (ECMA-262, B.2.2.2 and B.2.2.3), through
+         * DefinePropertyOrThrow. Upstream 1.9.1 wrote to the slots of the object itself.
+         */
         private fun js_defineGetterOrSetter(cx: Context, scope: Scriptable, isSetter: Boolean, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            if (args.size < 2 || args[1] !is Callable) {
-                val badArg = if (args.size >= 2) args[1] else Undefined.instance
-                throw ScriptRuntime.notFunctionError(badArg)
+            val obj = accessorHolder(thisObj)
+            val accessor = args.getOrElse(1) { Undefined.instance }
+            if (accessor !is Callable) throw ScriptRuntime.notFunctionError(accessor)
+            val absent = Scriptable.NOT_FOUND
+            val desc = DescriptorInfo(true, absent, true, if (isSetter) absent else accessor, if (isSetter) accessor else absent, absent)
+            val key = ScriptRuntime.toPropertyKey(args[0])
+            if (!ensureScriptableObject(obj).defineOwnProperty(cx, key, desc)) {
+                throw ScriptRuntime.typeErrorById("msg.define.refused", ScriptRuntime.toString(if (key is Symbol) key.toString() else key))
             }
-            if (thisObj !is ScriptableObject) {
-                throw Context.reportRuntimeErrorById(
-                    "msg.extend.scriptable",
-                    if (thisObj == null) "null" else thisObj::class.simpleName,
-                    JavaNumbers.toString(args[0]),
-                )
-            }
-            val s = ScriptRuntime.toStringIdOrIndex(args[0])
-            val index = if (s.stringId != null) 0 else s.index
-            val getterOrSetter = args[1] as Callable
-            thisObj.setGetterOrSetter(s.stringId, index, getterOrSetter, isSetter)
-            if (thisObj is NativeArray) thisObj.setDenseOnly(false)
             return Undefined.instance
         }
 
@@ -282,19 +289,19 @@ public open class NativeObject : ScriptableObject {
         private fun js_lookupSetter(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
             js_lookupGetterOrSetter(cx, scope, true, thisObj, args)
 
+        /** `__lookupGetter__` and `__lookupSetter__` (ECMA-262, B.2.2.4 and B.2.2.5): the nearest property with the key decides. */
         private fun js_lookupGetterOrSetter(cx: Context, scope: Scriptable, isSetter: Boolean, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            if (args.isEmpty() || thisObj !is ScriptableObject) return Undefined.instance
-            var so: ScriptableObject = thisObj
-            val s = ScriptRuntime.toStringIdOrIndex(args[0])
-            val index = if (s.stringId != null) 0 else s.index
-            var gs: Any?
-            while (true) {
-                gs = so.getGetterOrSetter(s.stringId, index, scope, isSetter)
-                if (gs != null) break
-                val v = so.prototype ?: break
-                if (v is ScriptableObject) so = v else break
+            var obj: Scriptable? = accessorHolder(thisObj)
+            val key = ScriptRuntime.toPropertyKey(args.getOrElse(0) { Undefined.instance })
+            while (obj != null) {
+                val desc = obj.getOwnPropertyDescriptor(cx, key)
+                if (desc != null) {
+                    val accessor = if (isSetter) desc.setter else desc.getter
+                    return if (accessor === Scriptable.NOT_FOUND || accessor == null) Undefined.instance else accessor
+                }
+                obj = obj.prototype
             }
-            return gs ?: Undefined.instance
+            return Undefined.instance
         }
 
         private fun js_getPrototypeOf(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
@@ -381,7 +388,8 @@ public open class NativeObject : ScriptableObject {
         private fun js_hasOwn(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val arg = if (args.isEmpty()) Undefined.instance else args[0]
             val propertyName = if (args.size < 2) Undefined.instance else args[1]
-            return AbstractEcmaObjectOperations.hasOwnProperty(cx, arg, propertyName)
+            val obj = getCompatibleObject(cx, scope, arg)
+            return AbstractEcmaObjectOperations.hasOwnPropertyKey(cx, obj, ScriptRuntime.toPropertyKey(propertyName))
         }
 
         private fun js_getOwnPropertyNames(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {

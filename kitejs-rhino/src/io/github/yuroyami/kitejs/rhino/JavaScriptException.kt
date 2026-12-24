@@ -19,12 +19,12 @@ public class JavaScriptException(
         if (value is NativeError) {
             // Upstream also chains a wrapped Java exception as the cause; that is LiveConnect
             // territory and is not ported.
-            if (Context.getContext().hasFeature(Context.FEATURE_LOCATION_INFORMATION_IN_ERROR)) {
+            if (value.isExtensible && Context.getContext().hasFeature(Context.FEATURE_LOCATION_INFORMATION_IN_ERROR)) {
                 if (!value.has("fileName", value)) {
-                    value.put("fileName", value, sourceName)
+                    value.defineProperty("fileName", sourceName, ScriptableObject.DONTENUM)
                 }
                 if (!value.has("lineNumber", value)) {
-                    value.put("lineNumber", value, lineNumber)
+                    value.defineProperty("lineNumber", lineNumber, ScriptableObject.DONTENUM)
                 }
                 value.setStackProvider(this)
             }
