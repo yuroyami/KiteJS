@@ -340,7 +340,8 @@ public class Interpreter : Evaluator {
             var boundArgs = boundArgsIn
             var argShift = argShiftIn
             val desc = fnOrScript.descriptor!!
-            if (useActivation) {
+            // The array of a rest parameter reads its values from one place, so bound arguments join the others.
+            if (useActivation || (desc.hasRestArg && boundArgs != null)) {
                 if (argsDbl != null || boundArgs != null) {
                     val blen = boundArgs?.size ?: 0
                     args = getArgsArray(args, argsDbl, boundArgs, blen, argShift, argCount)
@@ -1868,13 +1869,12 @@ public class Interpreter : Evaluator {
                 Icode_CALL_SPREAD -> {
                     // The arguments were built into an array, because a spread made their number
                     // a runtime matter. The stack holds the callee and its `this` under it.
-                    if (state.instructionCounting) addInvocationCount(cx, frame)
-                    var args = stack[state.stackTop]
-                    if (args === DBL_MRK) args = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    --state.stackTop
-                    val lookup = stack[state.stackTop] as ScriptRuntime.LookupResult
-                    stack[state.stackTop] = lookup.call(cx, frame.scope!!, ScriptRuntime.getApplyArguments(cx, args))
-                    return null
+                    val callOp = when (state.indexReg) {
+                        Icode.CALL_SPREAD_ON_SUPER -> Icode_CALL_ON_SUPER
+                        Icode.CALL_SPREAD_TAIL -> Icode_TAIL_CALL
+                        else -> Token.CALL
+                    }
+                    return doCall(cx, frame, state, callOp, takeSpreadArguments(cx, frame, state))
                 }
                 Icode_INITCONST -> {
                     // A const a loop declares takes the value of this pass, even if an earlier
@@ -1924,15 +1924,7 @@ public class Interpreter : Evaluator {
                     return null
                 }
                 Icode_NEW_SPREAD -> {
-                    if (state.instructionCounting) addInvocationCount(cx, frame)
-                    var args = stack[state.stackTop]
-                    if (args === DBL_MRK) args = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    --state.stackTop
-                    var ctor = stack[state.stackTop]
-                    if (ctor === DBL_MRK) ctor = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[state.stackTop] =
-                        ScriptRuntime.newObject(ctor, cx, frame.scope!!, ScriptRuntime.getApplyArguments(cx, args))
-                    return null
+                    return doNew(cx, frame, state, Token.NEW, takeSpreadArguments(cx, frame, state))
                 }
                 Icode_SPREAD -> {
                     var source = stack[state.stackTop]
@@ -2282,7 +2274,8 @@ public class Interpreter : Evaluator {
             val isOptionalChainingCall = op == Icode_CALLSPECIAL_OPTIONAL
             if (state.instructionCounting) addInvocationCount(cx, frame)
             val callType = iCode[frame.pc].toInt() and 0xFF
-            val isNew = iCode[frame.pc + 1].toInt() != 0
+            val isNew = iCode[frame.pc + 1].toInt() == Icode.CALLSPECIAL_NEW
+            val isSpread = iCode[frame.pc + 1].toInt() == Icode.CALLSPECIAL_SPREAD
             val sourceLine = getIndex(iCode, frame.pc + 2)
             if (isNew) {
                 state.stackTop -= state.indexReg
@@ -2293,7 +2286,11 @@ public class Interpreter : Evaluator {
             } else {
                 state.stackTop -= state.indexReg
                 val result = stack[state.stackTop] as ScriptRuntime.LookupResult?
-                val outArgs = getArgsArray(stack, sDbl, state.stackTop + 1, state.indexReg)
+                val outArgs = if (isSpread) {
+                    ScriptRuntime.getApplyArguments(cx, stack[state.stackTop + 1])
+                } else {
+                    getArgsArray(stack, sDbl, state.stackTop + 1, state.indexReg)
+                }
                 val function = result?.callable
                 stack[state.stackTop] = ScriptRuntime.callSpecial(
                     cx, function, result?.thisObj, outArgs, frame.scope!!, callerThis(frame), callType,
@@ -2303,13 +2300,23 @@ public class Interpreter : Evaluator {
             frame.pc += 4
         }
 
-        private fun doCall(cx: Context, frame: CallFrame, state: InterpreterState, op: Int): NewState? {
+        /** Pops the array that a list of arguments with a spread was built into. */
+        private fun takeSpreadArguments(cx: Context, frame: CallFrame, state: InterpreterState): Array<Any?> =
+            ScriptRuntime.getApplyArguments(cx, frame.stack[state.stackTop--])
+
+        /** A call. The arguments are on the stack, or in [spread] when a spread made their number a matter of the run. */
+        private fun doCall(cx: Context, frame: CallFrame, state: InterpreterState, op: Int, spread: Array<Any?>? = null): NewState? {
             val stack = frame.stack
             val sDbl = frame.sDbl
-            var boundArgs: Array<Any?>? = null
+            var boundArgs: Array<Any?>? = spread
             var blen = 0
             if (state.instructionCounting) addInvocationCount(cx, frame)
-            state.stackTop -= state.indexReg
+            if (spread == null) {
+                state.stackTop -= state.indexReg
+            } else {
+                blen = spread.size
+                state.indexReg = spread.size
+            }
             val result = stack[state.stackTop] as ScriptRuntime.LookupResult
             var fun_: Callable? = result.callable
             var funThisObj: Scriptable? = result.thisObj
@@ -2425,9 +2432,9 @@ public class Interpreter : Evaluator {
             return null
         }
 
-        private fun doNew(cx: Context, frame: CallFrame, state: InterpreterState, op: Int): NewState? {
+        private fun doNew(cx: Context, frame: CallFrame, state: InterpreterState, op: Int, spread: Array<Any?>? = null): NewState? {
             if (state.instructionCounting) addInvocationCount(cx, frame)
-            state.stackTop -= state.indexReg
+            if (spread == null) state.stackTop -= state.indexReg else state.indexReg = spread.size
             var lhs = frame.stack[state.stackTop]
             if (lhs is JSFunction && lhs.constructorCode is InterpreterData<*> && !(lhs.descriptor.isClassConstructor && lhs.descriptor.isDefaultConstructor)) {
                 val f = lhs
@@ -2448,7 +2455,7 @@ public class Interpreter : Evaluator {
                     }
                 }
                 val calleeFrame = initFrame(
-                    cx, frame.scope!!, newInstance, newInstance, frame.stack, frame.sDbl, null,
+                    cx, frame.scope!!, newInstance, newInstance, frame.stack, frame.sDbl, spread,
                     state.stackTop + 1, state.indexReg, f, idata, frame, f,
                 )
                 frame.stack[state.stackTop] = newInstance
@@ -2460,7 +2467,7 @@ public class Interpreter : Evaluator {
                 if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(frame.sDbl[state.stackTop])
                 throw ScriptRuntime.notFunctionError(lhs)
             }
-            val outArgs = getArgsArray(frame.stack, frame.sDbl, state.stackTop + 1, state.indexReg)
+            val outArgs = spread ?: getArgsArray(frame.stack, frame.sDbl, state.stackTop + 1, state.indexReg)
             frame.stack[state.stackTop] = lhs.construct(cx, frame.scope!!, outArgs)
             return null
         }

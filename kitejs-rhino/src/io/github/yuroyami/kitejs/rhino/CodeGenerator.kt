@@ -570,7 +570,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                     return
                 }
                 if (type != Token.REF_CALL && node.getIntProp(Node.NUMBER_OF_SPREAD, 0) > 0) {
-                    visitCallWithSpread(node, child!!, type, isOptionalChainingCall)
+                    visitCallWithSpread(node, child!!, type, isOptionalChainingCall, contextFlags)
                     return
                 }
                 if (type == Token.NEW) {
@@ -590,14 +590,14 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 if (type != Token.REF_CALL && callType != Node.NON_SPECIALCALL) {
                     addIndexOp(if (isOptionalChainingCall) Icode_CALLSPECIAL_OPTIONAL else Icode_CALLSPECIAL, argCount)
                     addUint8(callType)
-                    addUint8(if (type == Token.NEW) 1 else 0)
+                    addUint8(if (type == Token.NEW) Icode.CALLSPECIAL_NEW else 0)
                     addUint16(lineNumber and 0xFFFF)
                 } else if (node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1) {
                     addIndexOp(Icode_CALL_ON_SUPER, argCount)
                 } else {
                     // A derived class constructor's frame has to outlive its last call, which is
                     // where what it returns is checked against its `this` binding.
-                    if (type == Token.CALL && (contextFlags and ECF_TAIL) != 0 && !compilerEnv.generateDebugInfo && !itsInTryFlag && !builder.isDerivedConstructor) {
+                    if (type == Token.CALL && isTailCall(contextFlags)) {
                         opType = Icode_TAIL_CALL
                     }
                     addIndexOp(opType, argCount)
@@ -1222,13 +1222,16 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
         if (skipIndexes == null) addToken(Token.ARRAYLIT) else addIndexOp(Icode_SPARE_ARRAYLIT, skipIndexesId)
     }
 
+    private fun isTailCall(contextFlags: Int): Boolean =
+        (contextFlags and ECF_TAIL) != 0 && !compilerEnv.generateDebugInfo && !itsInTryFlag && !builder.isDerivedConstructor
+
     /**
      * A call or a `new` with a spread argument, for example `f(a, ...rest)`. The number of
      * arguments is only known while the script runs, so the arguments are built into an array
      * first, with the same operations an array literal uses, and one operation makes the call
      * with that array (ECMAScript 2015, 12.3.6 Argument Lists).
      */
-    private fun visitCallWithSpread(node: Node, target: Node, type: Int, isOptionalChainingCall: Boolean) {
+    private fun visitCallWithSpread(node: Node, target: Node, type: Int, isOptionalChainingCall: Boolean, contextFlags: Int) {
         val savedStackDepth = stackDepth
         if (type == Token.NEW) {
             visitExpression(target, 0)
@@ -1240,7 +1243,21 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
             addIcode(Icode_NEW_SPREAD)
             stackChange(-1)
         } else {
-            addIcode(Icode_CALL_SPREAD)
+            val callType = node.getIntProp(Node.SPECIALCALL_PROP, Node.NON_SPECIALCALL)
+            if (callType != Node.NON_SPECIALCALL) {
+                // The array of the arguments takes the place of the arguments.
+                addIndexOp(if (isOptionalChainingCall) Icode_CALLSPECIAL_OPTIONAL else Icode_CALLSPECIAL, 1)
+                addUint8(callType)
+                addUint8(Icode.CALLSPECIAL_SPREAD)
+                addUint16(lineNumber and 0xFFFF)
+            } else {
+                val kind = when {
+                    node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1 -> Icode.CALL_SPREAD_ON_SUPER
+                    isTailCall(contextFlags) -> Icode.CALL_SPREAD_TAIL
+                    else -> Icode.CALL_SPREAD_PLAIN
+                }
+                addIndexOp(Icode_CALL_SPREAD, kind)
+            }
             stackChange(-2)
         }
         if (savedStackDepth + 1 != stackDepth) throw Kit.codeBug()

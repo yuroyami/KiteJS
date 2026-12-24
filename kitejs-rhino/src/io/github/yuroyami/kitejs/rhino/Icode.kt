@@ -220,6 +220,15 @@ internal abstract class Icode {
         const val CLASS_ELEMENT_HAS_FUNCTION = 16
         const val CLASS_ELEMENT_NAMED = 32
 
+        // The second operand of Icode_CALLSPECIAL, which is 0 for a plain call.
+        const val CALLSPECIAL_NEW = 1
+        const val CALLSPECIAL_SPREAD = 2
+
+        // The index operand of Icode_CALL_SPREAD.
+        const val CALL_SPREAD_PLAIN = 0
+        const val CALL_SPREAD_ON_SUPER = 1
+        const val CALL_SPREAD_TAIL = 2
+
         fun bytecodeName(bytecode: Int): String {
             if (!validBytecode(bytecode)) {
                 throw IllegalArgumentException(bytecode.toString())

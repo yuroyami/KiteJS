@@ -47,6 +47,8 @@ The notes of each release are also on the [releases page](https://github.com/yur
 - Rhino: every Unicode table is generated from the files of Unicode 17.0.0, so `\p{...}` has every property, script and script extension, and identifiers take the new letters (#340, #371). CI runs all generators and fails on a difference (#372).
 - Rhino: a strict write to a read-only property that a built-in object defines itself is a `TypeError`.
 - The test262 parity suite runs the cases for `\p{...}` and the `s` flag, and keeps the list of failing cases in `kitejs-rhino/test262/parity/failing.tsv` (#341).
+- Rhino: `super.method(...args)` calls the method with the caller's `this` (#343). A call or a `new` with a spread argument takes a frame of the interpreter, so recursion through it goes as deep as any other (#344), and `eval(...args)` is a direct eval.
+- Rhino: a rest parameter gets the arguments of `apply` and of a bound function in every kind of function.
 
 ## 0.8.0 - 2026-11-10
 
