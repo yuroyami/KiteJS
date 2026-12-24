@@ -1410,7 +1410,7 @@ public class Interpreter : Evaluator {
                     if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
                     val superObject = stack[state.stackTop - 1]
                     if (superObject === DBL_MRK) throw Kit.codeBug()
-                    stack[--state.stackTop] = ScriptRuntime.setSuperProp(superObject, state.stringReg!!, rhs, cx, frame.scope!!, thisValue(frame))
+                    stack[--state.stackTop] = ScriptRuntime.setSuperProp(superObject, state.stringReg!!, rhs, cx, frame.scope!!, superThis(frame))
                     return null
                 }
                 Icode_PROP_INC_DEC -> {
@@ -1458,8 +1458,8 @@ public class Interpreter : Evaluator {
                     if (superObject === DBL_MRK) throw Kit.codeBug()
                     val id = stack[state.stackTop + 1]
                     stack[state.stackTop] =
-                        if (id !== DBL_MRK) ScriptRuntime.setSuperElem(superObject, id, rhs, cx, frame.scope!!, thisValue(frame))
-                        else ScriptRuntime.setSuperIndex(superObject, sDbl[state.stackTop + 1], rhs, cx, frame.scope!!, thisValue(frame))
+                        if (id !== DBL_MRK) ScriptRuntime.setSuperElem(superObject, id, rhs, cx, frame.scope!!, superThis(frame))
+                        else ScriptRuntime.setSuperIndex(superObject, sDbl[state.stackTop + 1], rhs, cx, frame.scope!!, superThis(frame))
                     return null
                 }
                 Icode_ELEM_INC_DEC -> {
@@ -2063,7 +2063,7 @@ public class Interpreter : Evaluator {
                     return null
                 }
                 Icode.Icode_SUPER_PROP_INC_DEC -> {
-                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, thisValue(frame), frame.idata.itsICode[frame.pc].toInt())
+                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, superThis(frame), frame.idata.itsICode[frame.pc].toInt())
                     ++frame.pc
                     return null
                 }
@@ -2071,7 +2071,7 @@ public class Interpreter : Evaluator {
                     var id = stack[state.stackTop]
                     if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
                     --state.stackTop
-                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], ScriptRuntime.toPropertyKey(id), cx, frame.scope!!, thisValue(frame), frame.idata.itsICode[frame.pc].toInt())
+                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], ScriptRuntime.toPropertyKey(id), cx, frame.scope!!, superThis(frame), frame.idata.itsICode[frame.pc].toInt())
                     ++frame.pc
                     return null
                 }
@@ -2694,6 +2694,9 @@ public class Interpreter : Evaluator {
             val binding = frame.thisBinding
             return if (binding != null) binding.get() else frame.thisObj
         }
+
+        /** The receiver of a write to a super property: a primitive `this` is no object to write to. */
+        private fun superThis(frame: CallFrame): Any? = frame.thisPrimitive ?: thisValue(frame)
 
         /** The `this` direct eval code is handed; its own frame asks the binding, if there is one. */
         private fun callerThis(frame: CallFrame): Scriptable? {

@@ -53,13 +53,22 @@ class MessageParityTest {
         "msg.atomics.pause.arg",
         "msg.const.decl.not.in.block", "msg.delete.name.strict", "msg.no.octal.escape.strict",
         "msg.arg.not.string", "msg.re.too.complex", "msg.re.too.deep",
+        "msg.delete.super",
     )
+
+    /** Upstream drops an apostrophe here, because the formatter takes a single one as a quote (#398). */
+    private val corrected = setOf("msg.cant.convert.to.bigint.isnt.integer", "msg.species.invalid.ctor")
+
+    @Test
+    fun theCorrectedMessagesAreStillWrongUpstream() {
+        for (key in corrected) assertTrue(UpstreamScriptRuntime.getMessageById(key, "1") != ScriptRuntime.getMessageById(key, "1"), key)
+    }
 
     private fun portedKeys(): List<String> {
         val field = Messages::class.java.getDeclaredField("en")
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
-        return (field.get(Messages) as Map<String, String>).keys.filterNot { it in addedByThePort }.sorted()
+        return (field.get(Messages) as Map<String, String>).keys.filterNot { it in addedByThePort || it in corrected }.sorted()
     }
 
     @Test

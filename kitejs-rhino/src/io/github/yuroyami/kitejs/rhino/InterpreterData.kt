@@ -49,7 +49,7 @@ internal class InterpreterData<T : ScriptOrFn<T>>(
         // An asm.js module is linked when it is called, and a call that cannot supply what the
         // module needs falls through to the icode below, which is the same JavaScript.
         val asm = asmModule
-        if (asm != null && newTarget == null) {
+        if (asm != null && (newTarget == null || Undefined.isUndefined(newTarget))) {
             cx.withRealm(executableObject.declarationScope ?: scope) {
                 io.github.yuroyami.kitejs.rhino.asm.AsmLink.link(cx, scope, asm, args, executableObject.descriptor?.isStrict == true)
             }?.let { return it }

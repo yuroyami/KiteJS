@@ -61,6 +61,12 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Rhino: an assignment through a primitive calls the setter or proxy of its prototype with the primitive, in strict code as well (#263).
 - Rhino: a function stored in an object literal never changes its name (#264).
 - Rhino: spread, `Array.from`, `new Set`, `new Map` and their relatives close an iterator only when they stop early (#265).
+- Rhino: an asm.js module runs compiled whichever way it is called, from Kotlin included (#388).
+- Rhino: `super.x = v` runs `[[Set]]` on the parent, so a proxy or typed array there takes the write (#389).
+- Rhino: the `arguments` object keeps a write to an object that inherits from it apart, takes only `0`, `1` and so on for an index, and does not list a deleted argument (#390, #391, #392).
+- Rhino: creating a function allocates about a quarter less (#394).
+- Rhino: a method of the Date, RegExp and Error prototypes can be deleted, redefined and replaced by an accessor like any property (#395, #396, #397).
+- Rhino: two error messages are sentences again (#398), and `Function.prototype.toString` rejects what is no function without calling it (#400).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

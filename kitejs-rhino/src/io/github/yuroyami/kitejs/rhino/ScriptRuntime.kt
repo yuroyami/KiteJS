@@ -2344,11 +2344,23 @@ public object ScriptRuntime {
         return value
     }
 
-    public fun setSuperElem(superObject: Any?, elem: Any?, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
+    /**
+     * PutValue on a super reference (ECMA-262, 6.2.5.6): [[Set]] of the home object's prototype
+     * with [thisObject] as the receiver, so a proxy or a typed array on the way takes the write.
+     * Upstream looked the property up and then wrote to the receiver.
+     */
+    private fun setSuper(superObject: Any?, elem: Any?, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
         val superScriptable = asScriptableOrThrowUndefWriteError(cx, scope, superObject, elem, value)
-        val thisScriptable = asScriptableOrThrowUndefWriteError(cx, scope, thisObject, elem, value)
-        return setSuperElem(superScriptable, thisScriptable, elem, value, cx)
+        if (thisObject == null || Undefined.isUndefined(thisObject)) throw undefWriteError(thisObject, elem, value)
+        val key = toPropertyKey(elem)
+        if (!AbstractEcmaObjectOperations.set(cx, superScriptable, key, value, thisObject) && cx.isStrictMode) {
+            throw typeErrorById("msg.modify.readonly", key.toString())
+        }
+        return value
     }
+
+    public fun setSuperElem(superObject: Any?, elem: Any?, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? =
+        setSuper(superObject, elem, value, cx, scope, thisObject)
 
     public fun setSuperElem(superScriptable: Scriptable, thisScriptable: Scriptable, elem: Any?, value: Any?, cx: Context): Any? {
         if (isSymbol(elem)) {
@@ -2373,14 +2385,8 @@ public object ScriptRuntime {
         return value
     }
 
-    public fun setSuperProp(superObject: Any?, property: String, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
-        verifyIsScriptableOrComplainWriteErrorInEs5Strict(superObject, property, value, cx)
-        verifyIsScriptableOrComplainWriteErrorInEs5Strict(thisObject, property, value, cx)
-        val superScriptable = asScriptableOrThrowUndefWriteError(cx, scope, superObject, property, value)
-        val thisScriptable = asScriptableOrThrowUndefWriteError(cx, scope, thisObject, property, value)
-        ScriptableObject.putSuperProperty(superScriptable, thisScriptable, property, value)
-        return value
-    }
+    public fun setSuperProp(superObject: Any?, property: String, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? =
+        setSuper(superObject, property, value, cx, scope, thisObject)
 
     public fun setObjectIndex(obj: Any?, dblIndex: Double, value: Any?, cx: Context): Any? = setObjectIndex(obj, dblIndex, value, cx, getTopCallScope(cx))
 
@@ -2397,17 +2403,8 @@ public object ScriptRuntime {
         return value
     }
 
-    public fun setSuperIndex(superObject: Any?, dblIndex: Double, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
-        val superScriptable = asScriptableOrThrowUndefWriteError(cx, scope, superObject, dblIndex, value)
-        val thisScriptable = asScriptableOrThrowUndefWriteError(cx, scope, thisObject, dblIndex, value)
-        val index = dblIndex.toInt()
-        if (index.toDouble() == dblIndex && index >= 0) {
-            ScriptableObject.putSuperProperty(superScriptable, thisScriptable, index, value)
-            return value
-        }
-        ScriptableObject.putSuperProperty(superScriptable, thisScriptable, toString(dblIndex), value)
-        return value
-    }
+    public fun setSuperIndex(superObject: Any?, dblIndex: Double, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? =
+        setSuper(superObject, dblIndex, value, cx, scope, thisObject)
 
     public fun deleteObjectElem(target: Scriptable, elem: Any?, cx: Context): Boolean {
         if (target is NativeProxy) return target.deleteOrThrow(toPropertyKey(elem))
@@ -3587,6 +3584,5 @@ public object ScriptRuntime {
         return siteObj
     }
 
-    // Upstream passes the key as the message text here, so the text is the key. Copied as written.
-    public fun throwDeleteOnSuperPropertyNotAllowed(): Nothing = throw referenceError("msg.delete.super")
+    public fun throwDeleteOnSuperPropertyNotAllowed(): Nothing = throw referenceError(getMessageById("msg.delete.super"))
 }

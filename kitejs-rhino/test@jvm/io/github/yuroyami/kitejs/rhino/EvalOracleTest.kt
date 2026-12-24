@@ -2077,7 +2077,7 @@ class EvalOracleTest {
         "try { 1n / 0n } catch(e) { e.name + ': ' + e.message }",
         "try { 1n % 0n } catch(e) { e.name }",
         "try { new BigInt(1) } catch(e) { e.name + ': ' + e.message }",
-        "try { BigInt(1.5) } catch(e) { e.name + ': ' + e.message }",
+        "try { BigInt(1.5) } catch(e) { e.name }", // The text has its apostrophe here (#398).
         "try { BigInt(NaN) } catch(e) { e.name }",
         "try { BigInt(Infinity) } catch(e) { e.name }",
         "try { BigInt(null) } catch(e) { e.name }",

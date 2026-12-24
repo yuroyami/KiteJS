@@ -44,8 +44,8 @@ public open class BaseFunction : ScriptableObject, Function {
     }
 
     protected open fun createProperties() {
-        defineBuiltInProperty(this, "length", DONTENUM or READONLY, ::lengthGetter, ::lengthSetter)
-        defineBuiltInProperty(this, "name", DONTENUM or READONLY, ::nameGetter, ::nameSetter)
+        defineBuiltInProperty(this, "length", DONTENUM or READONLY, LENGTH_GETTER, LENGTH_SETTER)
+        defineBuiltInProperty(this, "name", DONTENUM or READONLY, NAME_GETTER, NAME_SETTER)
         if (includeNonStandardProps()) createLegacyProperties()
     }
 
@@ -55,14 +55,14 @@ public open class BaseFunction : ScriptableObject, Function {
             this,
             "arity",
             PERMANENT or DONTENUM or READONLY,
-            ::arityGetter,
+            ARITY_GETTER,
         )
         defineBuiltInProperty(
             this,
             "arguments",
             PERMANENT or DONTENUM,
-            ::argumentsGetter,
-            ::argumentsSetter,
+            ARGUMENTS_GETTER,
+            ARGUMENTS_SETTER,
         )
     }
 
@@ -86,10 +86,10 @@ public open class BaseFunction : ScriptableObject, Function {
                 0,
                 prototypePropertyAttributesField,
                 this,
-                ::prototypeGetter,
-                ::prototypeSetter,
-                ::prototypeAttrSetter,
-                ::prototypeDescSetter,
+                PROTOTYPE_GETTER,
+                PROTOTYPE_SETTER,
+                PROTOTYPE_ATTR_SETTER,
+                PROTOTYPE_DESC_SETTER,
             )
         }
     }
@@ -398,6 +398,19 @@ public open class BaseFunction : ScriptableObject, Function {
             )
         }
 
+        // One of each for every function: a reference made where it is used is a new object each time.
+        private val LENGTH_GETTER = ::lengthGetter
+        private val LENGTH_SETTER = ::lengthSetter
+        private val NAME_GETTER = ::nameGetter
+        private val NAME_SETTER = ::nameSetter
+        private val ARITY_GETTER = ::arityGetter
+        private val ARGUMENTS_GETTER = ::argumentsGetter
+        private val ARGUMENTS_SETTER = ::argumentsSetter
+        private val PROTOTYPE_GETTER = ::prototypeGetter
+        private val PROTOTYPE_SETTER = ::prototypeSetter
+        private val PROTOTYPE_ATTR_SETTER = ::prototypeAttrSetter
+        private val PROTOTYPE_DESC_SETTER = ::prototypeDescSetter
+
         internal fun isApply(f: KnownBuiltInFunction): Boolean = f.tag === APPLY_TAG
 
         /** Whether [f] is some realm's `Function.prototype[Symbol.hasInstance]`. */
@@ -580,6 +593,8 @@ public open class BaseFunction : ScriptableObject, Function {
         }
 
         private fun js_toString(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
+            // A proxy of a function is callable, but has no source of its own.
+            if (thisObj is NativeProxy.NativeProxyFunction) return "function () {\n    [native code]\n}"
             val realf = realFunction(thisObj, "toString")
             return realf.decompile(ScriptRuntime.toInt32(args, 0), emptySet())
         }
@@ -620,8 +635,7 @@ public open class BaseFunction : ScriptableObject, Function {
 
         private fun realFunction(thisObj: Scriptable?, functionName: String): BaseFunction {
             if (thisObj == null) throw ScriptRuntime.notFunctionError(null)
-            val x = thisObj.getDefaultValue(ScriptRuntime.FunctionClass)
-            return ensureType<BaseFunction>(x, functionName)
+            return ensureType<BaseFunction>(thisObj, functionName)
         }
 
         /**

@@ -91,6 +91,20 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
 
         fun findId(key: Symbol): Int = obj.findPrototypeId(key)
 
+        /**
+         * The id of [name] while its slot here is in use. Once it was deleted, or an accessor took
+         * its place, the property is an ordinary one in the slot map, or gone.
+         */
+        fun liveId(name: String): Int = findId(name).let { if (it != 0 && has(it)) it else 0 }
+
+        fun liveId(key: Symbol): Int = findId(key).let { if (it != 0 && has(it)) it else 0 }
+
+        /** Gives [id] a new value whatever its attributes, for a definition that was checked. */
+        fun redefine(id: Int, value: Any?) {
+            ensureId(id)
+            valueArray!![(id - 1) * SLOT_SPAN] = value ?: UniqueTag.NULL_VALUE
+        }
+
         fun has(id: Int): Boolean {
             val array = valueArray ?: return true
             val value = array[(id - 1) * SLOT_SPAN] ?: return true
@@ -234,8 +248,8 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             return Scriptable.NOT_FOUND !== getInstanceIdValue(info and 0xFFFF)
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(name)
-            if (id != 0) return pv.has(id)
+            val id = pv.liveId(name)
+            if (id != 0) return true
         }
         return super.has(name, start)
     }
@@ -248,8 +262,8 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             return Scriptable.NOT_FOUND !== getInstanceIdValue(info and 0xFFFF)
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(key)
-            if (id != 0) return pv.has(id)
+            val id = pv.liveId(key)
+            if (id != 0) return true
         }
         return super.has(key, start)
     }
@@ -263,7 +277,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             if (value !== Scriptable.NOT_FOUND) return value
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(name)
+            val id = pv.liveId(name)
             if (id != 0) {
                 value = pv.get(id)
                 if (value !== Scriptable.NOT_FOUND) return value
@@ -281,7 +295,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             if (value !== Scriptable.NOT_FOUND) return value
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(key)
+            val id = pv.liveId(key)
             if (id != 0) {
                 value = pv.get(id)
                 if (value !== Scriptable.NOT_FOUND) return value
@@ -303,7 +317,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             return true
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(name)
+            val id = pv.liveId(name)
             if (id != 0) {
                 if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", name)
                 if (pv.isReadOnly(id)) {
@@ -331,7 +345,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             return true
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(key)
+            val id = pv.liveId(key)
             if (id != 0) {
                 if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", key)
                 if (pv.isReadOnly(id)) {
@@ -362,7 +376,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             }
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(name)
+            val id = pv.liveId(name)
             if (id != 0) {
                 if (!isSealed) pv.delete(id)
                 return
@@ -387,7 +401,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             }
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(key)
+            val id = pv.liveId(key)
             if (id != 0) {
                 if (!isSealed) pv.delete(id)
                 return
@@ -400,7 +414,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
         val info = findInstanceIdInfo(name)
         if (info != 0) return info ushr 16
         prototypeValues?.let { pv ->
-            val id = pv.findId(name)
+            val id = pv.liveId(name)
             if (id != 0) return pv.getAttributes(id)
         }
         return super.getAttributes(name)
@@ -410,7 +424,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
         val info = findInstanceIdInfo(sym)
         if (info != 0) return info ushr 16
         prototypeValues?.let { pv ->
-            val id = pv.findId(sym)
+            val id = pv.liveId(sym)
             if (id != 0) return pv.getAttributes(id)
         }
         return super.getAttributes(sym)
@@ -425,7 +439,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             return
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(name)
+            val id = pv.liveId(name)
             if (id != 0) {
                 pv.setAttributes(id, attributes)
                 return
@@ -593,8 +607,10 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             if (info != 0) {
                 val instanceId = info and 0xFFFF
                 if (desc.isAccessorDescriptor) {
-                    // Upstream passes the id where an index is expected. Copied as written.
-                    delete(instanceId)
+                    // Upstream passes the id where an index is expected, and checks nothing.
+                    checkPropertyDefinition(desc)
+                    checkPropertyChangeForSlot(name, getBuiltInSlot(name), desc)
+                    setInstanceIdValue(instanceId, Scriptable.NOT_FOUND)
                 } else {
                     checkPropertyDefinition(desc)
                     val slot = queryOrFakeSlot(cx, id)
@@ -611,20 +627,22 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
                 }
             }
             prototypeValues?.let { pv ->
-                val pid = pv.findId(name)
+                val pid = pv.liveId(name)
                 if (pid != 0) {
                     if (desc.isAccessorDescriptor) {
+                        // The property moves to the slot map as it is, and becomes an accessor there.
+                        checkPropertyDefinition(desc)
+                        val slot = getBuiltInSlot(name)!!
+                        checkPropertyChangeForSlot(name, slot, desc)
                         pv.delete(pid)
+                        super.defineOwnProperty(cx, id, DescriptorInfo(slot.value, slot.attributes, true), false)
                     } else {
                         checkPropertyDefinition(desc)
                         val slot = queryOrFakeSlot(cx, id)
                         checkPropertyChangeForSlot(name, slot, desc)
                         val attr = pv.getAttributes(pid)
                         val value = desc.value
-                        if (value !== Scriptable.NOT_FOUND && (attr and READONLY) == 0) {
-                            val currentValue = pv.get(pid)
-                            if (!sameValue(value, currentValue)) pv.set(pid, this, value)
-                        }
+                        if (value !== Scriptable.NOT_FOUND && !sameValue(value, pv.get(pid))) pv.redefine(pid, value)
                         pv.setAttributes(
                             pid,
                             applyDescriptorToAttributeBitset(attr, desc.enumerable, desc.writable, desc.configurable),
@@ -641,20 +659,22 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             // property, and an extensible one got a second copy over the id.
             val key = if (id is NativeSymbol) id.key else id as Symbol
             prototypeValues?.let { pv ->
-                val pid = pv.findId(key)
+                val pid = pv.liveId(key)
                 if (pid != 0) {
                     if (desc.isAccessorDescriptor) {
+                        // The property moves to the slot map as it is, and becomes an accessor there.
+                        checkPropertyDefinition(desc)
+                        val slot = getBuiltInSlot(key)!!
+                        checkPropertyChangeForSlot(key, slot, desc)
                         pv.delete(pid)
+                        super.defineOwnProperty(cx, id, DescriptorInfo(slot.value, slot.attributes, true), false)
                     } else {
                         checkPropertyDefinition(desc)
                         val slot = queryOrFakeSlot(cx, id)
                         checkPropertyChangeForSlot(key, slot, desc)
                         val attr = pv.getAttributes(pid)
                         val value = desc.value
-                        if (value !== Scriptable.NOT_FOUND && (attr and READONLY) == 0) {
-                            val currentValue = pv.get(pid)
-                            if (!sameValue(value, currentValue)) pv.set(pid, this, value)
-                        }
+                        if (value !== Scriptable.NOT_FOUND && !sameValue(value, pv.get(pid))) pv.redefine(pid, value)
                         pv.setAttributes(
                             pid,
                             applyDescriptorToAttributeBitset(attr, desc.enumerable, desc.writable, desc.configurable),
@@ -705,7 +725,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             return slot
         }
         prototypeValues?.let { pv ->
-            val id = pv.findId(name)
+            val id = pv.liveId(name)
             if (id != 0) {
                 val slot = Slot(name, 0, pv.getAttributes(id))
                 slot.value = pv.get(id)
@@ -722,7 +742,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
 
     private fun getBuiltInSlot(key: Symbol): Slot? {
         prototypeValues?.let { pv ->
-            val id = pv.findId(key)
+            val id = pv.liveId(key)
             if (id != 0) {
                 val slot = Slot(key, 0, pv.getAttributes(id))
                 slot.value = pv.get(id)

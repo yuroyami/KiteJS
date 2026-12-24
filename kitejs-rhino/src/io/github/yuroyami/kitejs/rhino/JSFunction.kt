@@ -23,7 +23,7 @@ public open class JSFunction(
         // A class constructor gets its read-only `prototype` from the class definition, and an
         // async function has none.
         // A method has one only when it is a generator (ECMA-262, 15.5.4).
-        if ((!descriptor.isShorthand || descriptor.isES6Generator) && !descriptor.isClassConstructor && !descriptor.isAsyncFunction) setupDefaultPrototype(scope)
+        if (descriptor.hasPrototype && (!descriptor.isShorthand || descriptor.isES6Generator) && !descriptor.isClassConstructor && !descriptor.isAsyncFunction) setupDefaultPrototype(scope)
         // Only sloppy ordinary functions retain the permitted legacy properties in ES6.
         if (!descriptor.isStrict && (descriptor.languageVersion < Context.VERSION_ES6 ||
                 !descriptor.hasLexicalThis && homeObject == null && !descriptor.isES6Generator &&

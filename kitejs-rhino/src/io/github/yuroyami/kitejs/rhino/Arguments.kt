@@ -117,7 +117,8 @@ internal open class Arguments(private val activation: NativeCall, cx: Context) :
     }
 
     override fun put(index: Int, start: Scriptable, value: Any?) {
-        if (arg(index) === Scriptable.NOT_FOUND) super.put(index, start, value) else replaceArg(index, value)
+        // An object that inherits from this one gets a property of its own (ECMA-262, 10.4.4.4).
+        if (start !== this || arg(index) === Scriptable.NOT_FOUND) super.put(index, start, value) else replaceArg(index, value)
     }
 
     override fun delete(index: Int) {
@@ -133,6 +134,12 @@ internal open class Arguments(private val activation: NativeCall, cx: Context) :
             for (id in ids) {
                 if (id is Int && id in args.indices && !present[id]) {
                     present[id] = true
+                    extraCount--
+                }
+            }
+            for (i in args.indices) {
+                if (!present[i] && args[i] === Scriptable.NOT_FOUND) {
+                    present[i] = true
                     extraCount--
                 }
             }
@@ -154,18 +161,19 @@ internal open class Arguments(private val activation: NativeCall, cx: Context) :
                     if (!present[i]) ids[offset++] = i
                 }
                 if (offset != extraCount) throw Kit.codeBug()
+                // A redefined argument comes from the slot map, and indexes go first, in order.
+                if (ids.asList().subList(offset, ids.size).any { it is Int }) {
+                    ids = (ids.filterIsInstance<Int>().sorted() + ids.filter { it !is Int }).toTypedArray()
+                }
             }
         }
         return ids
     }
 
     override fun getOwnPropertyDescriptor(cx: Context, id: Any?): DescriptorInfo? {
-        if (ScriptRuntime.isSymbol(id) || id is Scriptable) return super.getOwnPropertyDescriptor(cx, id)
-        val d = ScriptRuntime.toNumber(id)
-        val index = d.toInt()
-        if (d != index.toDouble()) return super.getOwnPropertyDescriptor(cx, id)
+        val index = argIndex(id)
+        if (index < 0) return super.getOwnPropertyDescriptor(cx, id)
         var value = arg(index)
-        if (value === Scriptable.NOT_FOUND) return super.getOwnPropertyDescriptor(cx, id)
         if (sharedWithActivation(index)) value = getFromActivation(index)
         if (super.has(index, this)) {
             // The slot was given attributes through defineProperty, so keep them.
@@ -202,9 +210,9 @@ internal open class Arguments(private val activation: NativeCall, cx: Context) :
     /** The index [id] names when it is a live argument, or -1. */
     private fun argIndex(id: Any?): Int {
         if (ScriptRuntime.isSymbol(id) || id is Scriptable) return -1
-        val d = ScriptRuntime.toNumber(id)
-        val index = d.toInt()
-        if (d != index.toDouble() || index < 0) return -1
+        val key = ScriptRuntime.toStringIdOrIndex(id)
+        if (key.stringId != null) return -1
+        val index = key.index
         return if (arg(index) === Scriptable.NOT_FOUND) -1 else index
     }
 

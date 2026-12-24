@@ -849,7 +849,6 @@ class Test262ParityTest {
             add("language/expressions/assignment/11.13.1-2-s.js")
             for (n in 34..44) add("language/expressions/compound-assignment/11.13.2-$n-s.js")
             for (op in listOf("and", "nullish", "or")) {
-                add("language/expressions/logical-assignment/lgcl-$op-assignment-operator-no-set.js")
                 add("language/expressions/logical-assignment/lgcl-$op-assignment-operator-no-set-put.js")
             }
         }) {
