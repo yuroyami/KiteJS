@@ -14,6 +14,9 @@ public class HashSlotMap : SlotMap {
 
     private val map: LinkedHashMap<Any, Slot>
 
+    override var mayHaveIndex: Boolean = false
+        private set
+
     public constructor() {
         map = LinkedHashMap()
     }
@@ -41,7 +44,7 @@ public class HashSlotMap : SlotMap {
 
     override fun modify(owner: SlotMapOwner?, key: Any?, index: Int, attributes: Int): Slot {
         val name = makeKey(key, index)
-        return map.getOrPut(name) { Slot(key, index, attributes) }
+        return map.getOrPut(name) { Slot(key, index, attributes).also(::noteKey) }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -56,12 +59,22 @@ public class HashSlotMap : SlotMap {
         val existing = map[name]
         val result = compute.compute(key, index, existing, mutableMap, owner)
         // A re-put keeps the entry where it already was, which is what enumeration order needs.
-        if (result == null) map.remove(name) else map[name] = result
+        if (result == null) {
+            map.remove(name)
+        } else {
+            map[name] = result
+            noteKey(result)
+        }
         return result
     }
 
     override fun add(owner: SlotMapOwner?, newSlot: Slot) {
         map[makeKey(newSlot)] = newSlot
+        noteKey(newSlot)
+    }
+
+    private fun noteKey(slot: Slot) {
+        if (!mayHaveIndex && slot.mayBeIndex) mayHaveIndex = true
     }
 
     override fun iterator(): Iterator<Slot> = map.values.iterator()

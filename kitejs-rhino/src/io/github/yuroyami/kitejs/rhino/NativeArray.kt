@@ -312,7 +312,7 @@ public class NativeArray : ScriptableObject {
         while (p != null) {
             when (p) {
                 is NativeArray -> if (p.length != 0L) return false
-                is NativeObject -> if (p.allIds.any { toArrayIndex(it) >= 0 }) return false
+                is NativeObject -> if (p.map.mayHaveIndex && p.allIds.any { toArrayIndex(it) >= 0 }) return false
                 else -> return false
             }
             p = p.prototype
@@ -331,7 +331,11 @@ public class NativeArray : ScriptableObject {
             val dense = this.dense!!
             if (longVal < length) {
                 // downcast okay because denseOnly
-                dense.fill(Scriptable.NOT_FOUND, longVal.toInt(), dense.size)
+                val kept = longVal.toInt()
+                // The slots past the length are empty already. A store four times too big gives memory back.
+                if (dense.size > MIN_SHRINK_SIZE && kept < dense.size / 4) {
+                    this.dense = Array(kept * 2) { if (it < kept) dense[it] else Scriptable.NOT_FOUND }
+                } else dense.fill(Scriptable.NOT_FOUND, kept, length.toInt())
                 length = longVal
                 modCount++
                 return true
@@ -1856,6 +1860,9 @@ public class NativeArray : ScriptableObject {
 
         internal var maximumInitialCapacity = 10000
         private const val DEFAULT_INITIAL_CAPACITY = 10
+
+        /** A store this small is kept when the array gets shorter. */
+        private const val MIN_SHRINK_SIZE = 64
         private const val GROW_FACTOR = 1.5
         private val MAX_PRE_GROW_SIZE = (Int.MAX_VALUE / GROW_FACTOR).toInt()
     }

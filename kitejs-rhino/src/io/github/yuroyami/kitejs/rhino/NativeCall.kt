@@ -181,35 +181,5 @@ public class NativeCall : IdScriptableObject {
     override val className: String
         get() = "Call"
 
-    override fun findPrototypeId(name: String): Int = if (name == "constructor") Id_constructor else 0
-
-    override fun initPrototypeId(id: Int) {
-        if (id != Id_constructor) throw IllegalArgumentException("$id")
-        initPrototypeMethod(CALL_TAG, id, "constructor", 1)
-    }
-
-    override fun execIdCall(f: IdFunctionObject, cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-        if (!f.hasTag(CALL_TAG)) return super.execIdCall(f, cx, scope, thisObj, args)
-        val id = f.methodId()
-        if (id == Id_constructor) {
-            if (!f.isConstructingCall) throw Context.reportRuntimeErrorById("msg.only.from.new", "Call")
-            ScriptRuntime.checkDeprecated(cx, "Call")
-            val result = NativeCall()
-            result.prototype = getObjectPrototype(scope)
-            return result
-        }
-        throw IllegalArgumentException("$id")
-    }
-
     public val homeObject: Scriptable? get() = function!!.homeObject
-
-    public companion object {
-        private val CALL_TAG: Any = "Call"
-        private const val Id_constructor = 1
-        private const val MAX_PROTOTYPE_ID = 1
-
-        internal fun init(scope: Scriptable, sealed: Boolean) {
-            NativeCall().exportAsJSClass(MAX_PROTOTYPE_ID, scope, sealed)
-        }
-    }
 }

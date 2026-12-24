@@ -247,6 +247,7 @@ internal object Messages {
         "msg.change.configurable.false.to.true" to "Cannot change the configurable attribute of \"{0}\" from false to true.",
         "msg.change.enumerable.with.configurable.false" to "Cannot change the enumerable attribute of \"{0}\" because configurable is false.",
         "msg.change.getter.with.configurable.false" to "Cannot change the get attribute of \"{0}\" because configurable is false.",
+        "msg.change.property.accessor.to.data.with.configurable.false" to "Cannot change \"{0}\" from an accessor property to a data property because configurable is false.",
         "msg.change.property.data.to.accessor.with.configurable.false" to "Cannot change \"{0}\" from a data property to an accessor property because configurable is false.",
         "msg.change.setter.with.configurable.false" to "Cannot change the set attribute of \"{0}\" because configurable is false.",
         "msg.change.value.with.writable.false" to "Cannot change the value of attribute \"{0}\" because writable is false.",

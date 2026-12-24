@@ -21,7 +21,6 @@ public object NativeGlobal {
         defineGlobalFunction(scope, sealed, "escape", 1, ::js_escape)
         defineGlobalFunction(scope, sealed, "isFinite", 1, ::js_isFinite)
         defineGlobalFunction(scope, sealed, "isNaN", 1, ::js_isNaN)
-        defineGlobalFunction(scope, sealed, "isXMLName", 1, ::js_isXMLName)
         defineGlobalFunction(scope, sealed, "parseFloat", 1, ::js_parseFloat)
         defineGlobalFunction(scope, sealed, "parseInt", 2, ::js_parseInt)
         defineGlobalFunction(scope, sealed, "unescape", 1, ::js_unescape)
@@ -102,11 +101,6 @@ public object NativeGlobal {
     private fun js_uneval(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val value = if (args.isNotEmpty()) args[0] else Undefined.instance
         return ScriptRuntime.uneval(cx, scope, value)
-    }
-
-    private fun js_isXMLName(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-        // E4X is not ported, so there is never an XML library in scope.
-        throw Context.reportRuntimeErrorById("msg.XML.not.available")
     }
 
     private fun js_isNaN(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {

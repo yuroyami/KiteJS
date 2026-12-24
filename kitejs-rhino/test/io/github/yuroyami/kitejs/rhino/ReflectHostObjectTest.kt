@@ -96,12 +96,6 @@ class ReflectHostObjectTest {
     }
 
     @Test
-    fun legacyWithIsAcceptedAsAnObject() {
-        check("[Reflect.getPrototypeOf(With.prototype)===Object.prototype,typeof Reflect.get(With.prototype,'toString'),Reflect.has(With.prototype,'toString'),Reflect.ownKeys(With.prototype).indexOf('toString')>=0].join()",
-            "true,function,true,true")
-    }
-
-    @Test
     fun legacyDefaultsRefuseCapabilitiesTheHostCannotStore() {
         check("[Reflect.defineProperty(host,'x',{value:8}),host.x,Reflect.defineProperty(host,'x',{}),Reflect.defineProperty(host,'x',{writable:false}),Reflect.defineProperty(host,'x',{enumerable:false}),Reflect.defineProperty(host,'x',{configurable:false}),Reflect.defineProperty(host,'g',{get:function(){return 1}}),Reflect.defineProperty(host,'y',{value:3}),Reflect.has(host,'y')].join()",
             "true,8,true,false,false,false,false,false,false")

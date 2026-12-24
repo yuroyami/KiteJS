@@ -832,7 +832,6 @@ public object ScriptRuntime {
      */
     private fun builtInTag(obj: Scriptable): String = when (obj) {
         is NativeProxy -> if (NativeArray.isArray(obj)) "Array" else if (obj is Callable) "Function" else "Object"
-        is NativeScript -> obj.className
         is BaseFunction -> "Function"
         is NativeMap, is NativeSet, is NativeWeakMap, is NativeWeakSet, is NativeWeakRef, is NativeFinalizationRegistry,
         is NativePromise, is NativeSymbol, is NativeBigInt, is NativeMath, is NativeJSON, is NativeReflect, is NativeAtomics,
@@ -1455,14 +1454,6 @@ public object ScriptRuntime {
     internal fun isGeneratedScript(sourceUrl: String): Boolean =
         sourceUrl.contains("(eval)") || sourceUrl.contains("(Function)")
 
-    internal fun checkDeprecated(cx: Context, name: String) {
-        val version = cx.languageVersion
-        if (version >= Context.VERSION_1_4 || version == Context.VERSION_DEFAULT) {
-            val msg = getMessageById("msg.deprec.ctor", name)
-            if (version == Context.VERSION_DEFAULT) Context.reportWarning(msg) else throw Context.reportRuntimeError(msg)
-        }
-    }
-
     /** Builds the global scope. */
     public fun initStandardObjects(cx: Context, scope: ScriptableObject?, sealed: Boolean): ScriptableObject =
         initSafeStandardObjects(cx, scope, sealed)
@@ -1501,9 +1492,7 @@ public object ScriptRuntime {
         LazilyLoadedCtor(scope, "Math", sealed, Initializable { icx, s, sld -> NativeMath.init(icx, s, sld) })
         LazilyLoadedCtor(scope, "JSON", sealed, Initializable { icx, s, sld -> NativeJSON.init(icx, s, sld) })
 
-        NativeWith.init(scope, sealed)
-        NativeCall.init(scope, sealed)
-        NativeScript.init(cx, scope, sealed)
+        // Upstream also defines `With`, `Call` and `Script` here, for old embeddings.
 
         // Also installs the generator prototype, one or the other by language version.
         NativeIterator.init(cx, scope, sealed)
@@ -2910,7 +2899,7 @@ public object ScriptRuntime {
         throw constructError("ReferenceError", getMessageById("msg.no.ref.from.function", toString(function)))
     }
 
-    /** A call to `eval` or `With`, which get special treatment when they are the real ones. */
+    /** A call by the name `eval` or `With`. The real `eval` runs in the scope of the caller. */
     public fun callSpecial(cx: Context, fun_: Callable?, thisObj: Scriptable?, args: Array<Any?>, scope: Scriptable, callerThis: Scriptable?, callType: Int, filename: String?, lineNumber: Int, isOptionalChainingCall: Boolean): Any? {
         if (fun_ == null && isOptionalChainingCall) return Undefined.instance
         when (callType) {
@@ -2920,9 +2909,8 @@ public object ScriptRuntime {
                     return evalSpecial(cx, scope, callerThis, args, filename, lineNumber)
                 }
             }
-            Node.SPECIALCALL_WITH -> {
-                if (NativeWith.isWithFunction(fun_)) throw Context.reportRuntimeErrorById("msg.only.from.new", "With")
-            }
+            // Rhino's `With` constructor is not ported, so the name is an ordinary one.
+            Node.SPECIALCALL_WITH -> {}
             else -> throw Kit.codeBug()
         }
         return fun_!!.call(cx, scope, thisObj, args)
@@ -2931,7 +2919,7 @@ public object ScriptRuntime {
     public fun newSpecial(cx: Context, fun_: Any?, args: Array<Any?>, scope: Scriptable, callType: Int): Any? {
         when (callType) {
             Node.SPECIALCALL_EVAL -> if (NativeGlobal.isEvalFunction(fun_)) throw typeErrorById("msg.not.ctor", "eval")
-            Node.SPECIALCALL_WITH -> if (NativeWith.isWithFunction(fun_)) return NativeWith.newWithSpecial(cx, scope, args)
+            Node.SPECIALCALL_WITH -> {}
             else -> throw Kit.codeBug()
         }
         return newObject(fun_, cx, scope, args)

@@ -84,6 +84,10 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Rhino: an object used as a property key may convert to a symbol, `Symbol.keyFor` refuses a wrapper, and `decodeURI` keeps U+FFFE and U+FFFF (#291, #292, #293).
 - Rhino: `DataView`, `ArrayBuffer` and `SharedArrayBuffer` look at the buffer after the prototype of `new.target` is read (#300).
 - Rhino: `continue label` works in a loop whose head holds a function with statements, and `f(...args)++` is a `ReferenceError`.
+- Rhino: `Object.defineProperty` refuses to turn a permanent getter into a value, a getter that becomes a value is read-only, and the groups of `Object.groupBy` can be reassigned (#316, #317, #318).
+- Rhino: `slice`, `set` and `copyWithin` of a typed array copy bytes, so a NaN keeps its payload (#301).
+- Rhino: the globals `Call`, `With`, `Script`, `CallSite`, `JavaException` and `isXMLName` are gone (#307).
+- Rhino: a shorter `length`, `push` and its relatives, `WeakMap`, `WeakSet`, `FinalizationRegistry`, `new Uint8Array(array)`, array spread and `Object.keys` of a typed array take time in line with the work (#308, #309, #310, #311, #312, #313).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

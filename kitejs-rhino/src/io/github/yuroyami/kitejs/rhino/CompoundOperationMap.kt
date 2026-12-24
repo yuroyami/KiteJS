@@ -63,6 +63,12 @@ public open class CompoundOperationMap(protected val owner: SlotMapOwner) : Slot
         return map.dirtySize()
     }
 
+    override val mayHaveIndex: Boolean
+        get() {
+            updateMap(false)
+            return map.mayHaveIndex
+        }
+
     override fun isEmpty(): Boolean {
         updateMap(false)
         return map.isEmpty()

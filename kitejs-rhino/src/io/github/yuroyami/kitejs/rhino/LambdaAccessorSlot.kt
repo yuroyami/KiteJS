@@ -38,6 +38,9 @@ public class LambdaAccessorSlot : Slot {
         it.orderedNext = null
     }
 
+    override val isAccessor: Boolean
+        get() = true
+
     override val isValueSlot: Boolean
         get() = false
 

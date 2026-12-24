@@ -63,9 +63,6 @@ public open class TopLevel : ScriptableObject() {
 
         /** Not in the spec. */
         InternalError,
-
-        /** Not in the spec. */
-        JavaException,
     }
 
     /** This scope's own [Intrinsics], kept in a field rather than as an associated value. */

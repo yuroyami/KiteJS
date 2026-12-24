@@ -17,6 +17,7 @@ import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.rhino.ExternalArrayData
 import io.github.yuroyami.kitejs.rhino.Function
 import io.github.yuroyami.kitejs.rhino.Intrinsics
+import io.github.yuroyami.kitejs.rhino.IteratorLikeIterable
 import io.github.yuroyami.kitejs.rhino.LambdaConstructor
 import io.github.yuroyami.kitejs.rhino.Messages
 import io.github.yuroyami.kitejs.rhino.NativeArrayIterator
@@ -100,6 +101,9 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             start.put(index, start, value)
         }
     }
+
+    /** A valid index is always writable, enumerable and configurable. */
+    override fun getAttributes(index: Int): Int = if (checkIndex(index)) super.getAttributes(index) else EMPTY
 
     override fun put(name: String, start: Scriptable, value: Any?) {
         val num = ScriptRuntime.canonicalNumericIndexString(name) ?: return super.put(name, start, value)
@@ -236,6 +240,12 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
 
     // ---- Copying between views -----------------------------------------------------------------
 
+    /** Copies [count] elements of [source], a view of the same type, byte for byte. */
+    private fun moveBytes(source: NativeTypedArrayView, from: Int, to: Int, count: Int) {
+        val start = source.offset + from * bytesPerElement
+        source.arrayBuffer.buffer!!.copyInto(arrayBuffer.buffer!!, offset + to * bytesPerElement, start, start + count * bytesPerElement)
+    }
+
     private fun setRange(source: NativeTypedArrayView, dbloff: Double) {
         if (isTypedArrayOutOfBounds) throw ScriptRuntime.typeErrorById("msg.typed.array.out.of.bounds")
         val targetLength = length
@@ -252,7 +262,10 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
         }
 
         val targetOffset = dbloff.toInt()
-        if (source.arrayBuffer === arrayBuffer) {
+        if (source::class == this::class) {
+            // The bytes, so that a NaN keeps its payload. The ranges may overlap.
+            moveBytes(source, 0, targetOffset, srcLength)
+        } else if (source.arrayBuffer === arrayBuffer) {
             // Overlapping views share bytes, so the source is read out in full first.
             val tmp = arrayOfNulls<Any?>(srcLength)
             for (i in 0 until srcLength) tmp[i] = source.js_get(i)
@@ -576,17 +589,12 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             if (method === Scriptable.NOT_FOUND || method == null || Undefined.isUndefined(method)) return null
             if (method !is Callable) throw ScriptRuntime.notFunctionError(method, SymbolKey.ITERATOR)
             val iterator = iteratorObject(method.call(cx, scope, source, ScriptRuntime.emptyArgs))
-            val next = ScriptableObject.getProperty(iterator, "next") as? Callable
-                ?: throw ScriptRuntime.typeErrorById("msg.function.expected")
             val values = ArrayList<Any?>()
-            while (true) {
-                val result = iteratorObject(next.call(cx, scope, iterator, ScriptRuntime.emptyArgs))
-                val done = ScriptableObject.getProperty(result, "done")
-                if (done !== Scriptable.NOT_FOUND && ScriptRuntime.toBoolean(done)) return values
-                val value = ScriptableObject.getProperty(result, "value")
+            for (value in IteratorLikeIterable(cx, scope, iterator)) {
                 if (values.size >= Int.MAX_VALUE - 1) throw ScriptRuntime.rangeErrorById("msg.arraylength.bad")
-                values.add(if (value === Scriptable.NOT_FOUND) Undefined.instance else value)
+                values.add(value)
             }
+            return values
         }
 
         private fun iteratorObject(value: Any?): Scriptable {
@@ -773,6 +781,11 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             if (count > 0) {
                 if (self.isTypedArrayOutOfBounds) throw ScriptRuntime.typeErrorById("msg.typed.array.out.of.bounds")
                 end = minOf(end, self.length.toLong())
+                if (a::class == self::class && a.arrayBuffer !== self.arrayBuffer) {
+                    // A slice of the same type keeps every bit, a NaN's payload included.
+                    if (end > begin) a.moveBytes(self, begin.toInt(), 0, minOf(end - begin, a.length.toLong()).toInt())
+                    return a
+                }
                 var n = 0
                 for (i in begin.toInt() until end.toInt()) {
                     a.js_set(n, self.js_get(i))
@@ -849,10 +862,10 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val len = self.validateAndGetLength()
 
             val relativeTarget = ScriptRuntime.toInteger(if (args.isNotEmpty()) args[0] else Undefined.instance).toLong()
-            var to = if (relativeTarget < 0) maxOf(len + relativeTarget, 0) else minOf(relativeTarget, len)
+            val to = if (relativeTarget < 0) maxOf(len + relativeTarget, 0) else minOf(relativeTarget, len)
 
             val relativeStart = ScriptRuntime.toInteger(if (args.size >= 2) args[1] else Undefined.instance).toLong()
-            var from = if (relativeStart < 0) maxOf(len + relativeStart, 0) else minOf(relativeStart, len)
+            val from = if (relativeStart < 0) maxOf(len + relativeStart, 0) else minOf(relativeStart, len)
 
             var relativeEnd = len
             if (NativeArrayBuffer.isArg(args, 2)) relativeEnd = ScriptRuntime.toInteger(args[2]).toLong()
@@ -863,19 +876,8 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
                 if (self.isTypedArrayOutOfBounds) throw ScriptRuntime.typeErrorById("msg.typed.array.out.of.bounds")
                 // A conversion may have shrunk a resizable buffer: only elements still inside move.
                 val limit = self.length.toLong()
-                var direction = 1
-                // Overlapping ranges have to be walked backwards or the copy eats its own source.
-                if (from < to && to < from + count) {
-                    direction = -1
-                    from += count - 1
-                    to += count - 1
-                }
-                while (count > 0) {
-                    if (from < limit && to < limit) self.js_set(to.toInt(), self.js_get(from.toInt()))
-                    from += direction
-                    to += direction
-                    count--
-                }
+                count = minOf(count, limit - from, limit - to)
+                if (count > 0) self.moveBytes(self, from.toInt(), to.toInt(), count.toInt())
             }
             return self
         }

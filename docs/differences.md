@@ -221,6 +221,13 @@ and `find`, and `Iterator.from` wraps any iterator. So `map.keys().filter(f).toA
 The global `Iterator` is the ES2025 abstract constructor. Rhino's legacy `Iterator` and
 `StopIteration` remain only when a host selects a language version before ES6.
 
+## Globals and leftovers of Rhino
+
+`InternalError` and `uneval` are the only globals that ECMAScript does not define. Upstream's
+`Call`, `With`, `Script`, `CallSite`, `JavaException` and `isXMLName` are absent. Upstream also puts
+a static copy of many methods on their constructor, such as `Array.push` and `String.trim`, and
+`toSource` on the prototypes. Those stay.
+
 ## Source serialization
 
 Rhino's `uneval` and `Object.prototype.toSource` extensions can reconstruct enumerable object

@@ -576,12 +576,7 @@ public open class NativeObject : ScriptableObject {
             val obj = cx.newObject(scope) as NativeObject
             obj.prototype = null
             for ((key, values) in groups) {
-                val elements = cx.newArray(scope, values.toTypedArray())
-                val desc = cx.newObject(scope) as ScriptableObject
-                desc.put("enumerable", desc, true)
-                desc.put("configurable", desc, true)
-                desc.put("value", desc, elements)
-                obj.defineOwnProperty(cx, key, desc)
+                AbstractEcmaObjectOperations.createDataProperty(cx, obj, key!!, cx.newArray(scope, values.toTypedArray()))
             }
             return obj
         }

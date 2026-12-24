@@ -759,6 +759,9 @@ public abstract class ScriptableObject :
             !isData && !isAccessor -> {}
 
             isData -> {
+                if (current.isAccessor) {
+                    throw ScriptRuntime.typeErrorById("msg.change.property.accessor.to.data.with.configurable.false", id)
+                }
                 if ((current.attributes and READONLY) != 0) {
                     if (isTrue(info.writable)) {
                         throw ScriptRuntime.typeErrorById(
@@ -1116,7 +1119,8 @@ public abstract class ScriptableObject :
                 } else {
                     slot = existing
                     attributes = applyDescriptorToAttributeBitset(
-                        existing.attributes,
+                        // An accessor that becomes a value is read-only unless the descriptor says otherwise.
+                        if (existing.isAccessor && info.isDataDescriptor) existing.attributes or READONLY else existing.attributes,
                         info.enumerable,
                         info.writable,
                         info.configurable,

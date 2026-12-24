@@ -114,7 +114,7 @@ internal class NativeError : IdScriptableObject() {
         val cx = Context.getCurrentContext()!!
         val elts = arrayOfNulls<Any?>(stack.size)
         for (i in stack.indices) {
-            val site = cx.newObject(this, "CallSite") as NativeCallSite
+            val site = NativeCallSite.make(this)
             site.setElement(stack[i])
             elts[i] = site
         }

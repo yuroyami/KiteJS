@@ -39,6 +39,23 @@ public abstract class ES6Iterator : ScriptableObject {
         return makeIteratorResult(cx, scope, done, value)
     }
 
+    /**
+     * What [next] answers without the result object, or [Scriptable.NOT_FOUND] at the end. Kotlin
+     * code walks a built-in iterator this way when the `next` it read is the one of [init], as no
+     * script can tell.
+     */
+    internal fun step(cx: Context, scope: Scriptable): Any? {
+        if (isDone(cx, scope) || exhausted) {
+            exhausted = true
+            return Scriptable.NOT_FOUND
+        }
+        val value = nextValue(cx, scope)
+        return if (value === Scriptable.NOT_FOUND) Undefined.instance else value
+    }
+
+    /** The `next` function of a built-in iterator prototype. */
+    private class NextFunction(scope: Scriptable, target: SerializableCallable) : LambdaFunction(scope, NEXT_METHOD, 0, target)
+
     protected open val tag: String? get() = tagValue
 
     public companion object {
@@ -59,7 +76,7 @@ public abstract class ES6Iterator : ScriptableObject {
         internal fun init(scope: ScriptableObject, sealed: Boolean, prototype: ScriptableObject, tag: String) {
             prototype.parentScope = scope
             prototype.prototype = iteratorPrototype(scope, sealed)
-            val next = LambdaFunction(scope, NEXT_METHOD, 0, SerializableCallable { cx, s, thisObj, args -> js_next(cx, s, thisObj, args) })
+            val next = NextFunction(scope, SerializableCallable { cx, s, thisObj, args -> js_next(cx, s, thisObj, args) })
             defineProperty(prototype, NEXT_METHOD, next, DONTENUM)
             prototype.defineProperty(SymbolKey.TO_STRING_TAG, prototype.className, DONTENUM or READONLY)
             if (sealed) prototype.sealObject()
@@ -84,6 +101,12 @@ public abstract class ES6Iterator : ScriptableObject {
             if (sealed) proto.sealObject()
             return scope.associateValue(ITERATOR_PROTOTYPE_TAG, proto) as ScriptableObject
         }
+
+        /** [iterator] when [next] is the built-in function of its realm, so [step] can stand in for it. */
+        internal fun direct(iterator: Any?, next: Any?, scope: Scriptable): ES6Iterator? =
+            (iterator as? ES6Iterator)?.takeIf {
+                next is NextFunction && getTopLevelScope(next.declarationScope!!) === getTopLevelScope(scope)
+            }
 
         private fun realThis(thisObj: Scriptable?): ES6Iterator =
             LambdaConstructor.convertThisObject<ES6Iterator>(thisObj)

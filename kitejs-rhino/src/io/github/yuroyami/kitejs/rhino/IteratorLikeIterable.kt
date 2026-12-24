@@ -22,10 +22,14 @@ public class IteratorLikeIterable(
     private val iterator: Scriptable?
     private var closed = false
 
+    /** The built-in iterator behind [target], when its own `next` drives it. */
+    private val direct: ES6Iterator?
+
     init {
         val nextCall = ScriptRuntime.getPropAndThis(target, ES6Iterator.NEXT_METHOD, cx, scope)!!
         next = nextCall.callable
         iterator = nextCall.thisObj
+        direct = ES6Iterator.direct(target, next, scope)
     }
 
     override fun close() {
@@ -54,6 +58,12 @@ public class IteratorLikeIterable(
             if (isDone) return false
             // Whatever goes wrong from here on is the iterator's own end.
             closed = true
+            if (direct != null) {
+                nextVal = direct.step(cx, scope)
+                isDone = nextVal === Scriptable.NOT_FOUND
+                closed = isDone
+                return !isDone
+            }
             val result = requireObject(next.call(cx, scope, iterator, ScriptRuntime.emptyArgs))
             var doneval = ScriptableObject.getProperty(result, ES6Iterator.DONE_PROPERTY)
             if (doneval === Scriptable.NOT_FOUND) doneval = Undefined.instance

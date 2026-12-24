@@ -51,6 +51,17 @@ public open class Slot {
      * True only for this base class. Upstream notes that too much code breaks if this is done any
      * other way.
      */
+    /** True when the key may be an array index: a number, or a name that starts with a digit. */
+    internal val mayBeIndex: Boolean
+        get() {
+            val key = name ?: return true
+            return key is String && key.isNotEmpty() && key[0] in '0'..'9'
+        }
+
+    /** True for a getter and setter pair, which a descriptor shows as `get` and `set`. */
+    internal open val isAccessor: Boolean
+        get() = false
+
     internal open val isValueSlot: Boolean
         get() = true
 

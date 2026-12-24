@@ -17,7 +17,15 @@ internal class NativeFinalizationRegistry private constructor(
 
     private class Cell(val target: WeakRef<Any>, val heldValue: Any?, val token: WeakRef<Any>?)
 
-    private val cells = ArrayList<Cell>()
+    private val cells = LinkedHashSet<Cell>()
+
+    /** The cells registered with a token, kept with the token, so [unregister] finds them at once. */
+    private val cellsByToken = WeakEntries(this)
+
+    private fun cellsOf(token: Any): LinkedHashSet<Cell>? {
+        @Suppress("UNCHECKED_CAST")
+        return cellsByToken.get(token) as LinkedHashSet<Cell>?
+    }
 
     /** True while the [Context] that the first `register` ran on watches this registry. */
     internal var watched = false
@@ -41,7 +49,9 @@ internal class NativeFinalizationRegistry private constructor(
             Undefined.isUndefined(token) -> null
             else -> throw ScriptRuntime.typeErrorById("msg.finalization.token", ScriptRuntime.toString(token))
         }
-        cells.add(Cell(WeakRef(target!!), heldValue, tokenRef))
+        val cell = Cell(WeakRef(target!!), heldValue, tokenRef)
+        cells.add(cell)
+        if (tokenRef != null) (cellsOf(token!!) ?: LinkedHashSet<Cell>().also { cellsByToken.put(token, it) }).add(cell)
         if (!watched) {
             watched = true
             cx.watchFinalizationRegistry(this)
@@ -52,18 +62,22 @@ internal class NativeFinalizationRegistry private constructor(
     private fun unregister(args: Array<Any?>): Any? {
         val token = args.getOrElse(0) { Undefined.instance }
         if (!NativeWeakRef.canBeHeldWeakly(token)) throw ScriptRuntime.typeErrorById("msg.finalization.token", ScriptRuntime.toString(token))
-        val before = cells.size
-        cells.removeAll { cell -> cell.token?.get()?.let { ScriptRuntime.same(it, token) } == true }
-        return cells.size != before
+        val found = cellsOf(token!!) ?: return false
+        cellsByToken.remove(token)
+        for (cell in found) cells.remove(cell)
+        return true
     }
 
     /** The cleanup job: CleanupFinalizationRegistry, where each empty cell leaves before its callback runs. */
     internal fun cleanupJob(): Context.Runnable {
         val reaction = NativeAsyncGenerator.HostReaction(realm, false) { cx, _ ->
-            while (true) {
-                val i = cells.indexOfFirst { it.target.get() == null }
-                if (i < 0) break
-                val cell = cells.removeAt(i)
+            for (cell in cells.filter { it.target.get() == null }) {
+                // An earlier callback may have unregistered it.
+                if (!cells.remove(cell)) continue
+                cell.token?.get()?.let { token ->
+                    val registered = cellsOf(token)
+                    if (registered != null && registered.remove(cell) && registered.isEmpty()) cellsByToken.remove(token)
+                }
                 callback.call(cx, realm, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(cell.heldValue))
             }
         }

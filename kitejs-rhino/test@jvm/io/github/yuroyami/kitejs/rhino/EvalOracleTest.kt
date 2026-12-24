@@ -336,7 +336,7 @@ class EvalOracleTest {
         "new Error().message", "new Error(undefined).message", "Error('call').message",
         "new TypeError('t') instanceof Error", "new TypeError('t').name", "'' + new RangeError('r')",
         "'' + new SyntaxError('s')", "'' + new ReferenceError('e')", "'' + new EvalError('v')", "'' + new URIError('u')",
-        "'' + new InternalError('i')", "'' + new JavaException('j')",
+        "'' + new InternalError('i')",
         "try { null.x } catch (e) { e.name }", "try { null.x } catch (e) { e instanceof TypeError }",
         "try { undeclared } catch (e) { e.constructor === ReferenceError }",
         "try { (1)() } catch (e) { e instanceof TypeError }",
@@ -475,6 +475,7 @@ class EvalOracleTest {
         "Symbol.for('k') === Symbol.for('k')", "Symbol.for('k') === Symbol('k')",
         "Symbol.for('k').toString()", "Symbol.for('k').description", "Symbol.for().toString()",
         "Symbol.keyFor(Symbol.for('k'))", "Symbol.keyFor(Symbol('k'))", "Symbol.keyFor(Symbol.iterator)",
+        "Symbol.keyFor(1)", "Symbol.keyFor()", "Symbol.keyFor('k')",
         "Symbol.for.length", "Symbol.keyFor.length",
 
         // Coercions, every one of which is an error except the string ones above.
@@ -1639,15 +1640,6 @@ class EvalOracleTest {
         }
     }
 
-    @Test
-    fun scriptObject() = check(listOf(
-        "typeof Script", "new Script('1 + 2')()", "'' + new Script('1 + 2')", "new Script('var q = 8')(); q",
-        "typeof new Script('1')", "Object.prototype.toString.call(new Script(''))", "new Script('').compile('3')()",
-        "typeof Script.prototype.exec", "Script.length", "Script.name", "new Script('7').toString()",
-        "Object.getPrototypeOf(Script.prototype) === Function.prototype", "typeof Script.prototype.compile",
-        "new Script('1')() + new Script('2')()", "Script('9')()", "new Script('').length", "'' + Script.prototype",
-    ))
-
     /**
      * The corpus: whole programs under `testResources@jvm/eval`, each ending in the expression
      * that is its result. Both engines run every file; documented corrections have exact controls.
@@ -1829,10 +1821,11 @@ class EvalOracleTest {
         "(1).toString(1)", "(1).toFixed(-1)", "(1).toFixed(101)", "(1).toExponential(101)", "(1).toPrecision(0)",
         "(1).toPrecision(101)", "Boolean.prototype.valueOf.call(1)",
         "Boolean.prototype.toString.call({})", "decodeURI('%')", "decodeURIComponent('%C3')", "encodeURIComponent('\\uD800')",
-        "encodeURI('\\uDC00')", "decodeURI('%ZZ')", "new Script()()", "Script.prototype.exec()",
+        "encodeURI('\\uDC00')", "decodeURI('%ZZ')", 
         "new AggregateError()", "eval('throw 1')", "eval('syntax error here')",
         "eval('var')", "new Function('return')", "new Function('a b', '')", "Function.prototype.call.call(1)",
         "Function.prototype.bind.call(1)", "(function () {}).bind.call(undefined)", "new (function () {}).bind()",
+        "var o = {}; o.__defineGetter__('x', 1)",
         "Object.assign(null)", "Object.assign()", "Object.getPrototypeOf(null)", "Object.getOwnPropertyDescriptor(null, 'x')",
         "Object.isFrozen()", "Object.preventExtensions(1)", "({}).hasOwnProperty.call(null, 'x')",
         "({}).propertyIsEnumerable.call(undefined, 'x')", "({}).isPrototypeOf.call(null, {})",

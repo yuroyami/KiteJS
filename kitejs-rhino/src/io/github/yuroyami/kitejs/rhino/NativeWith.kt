@@ -8,7 +8,7 @@ import kotlin.reflect.KClass
 
 /** The scope a `with` statement pushes: every lookup goes to the object it wraps. */
 @RhinoInternals
-public open class NativeWith : Scriptable, SymbolScriptable, IdFunctionCall {
+public open class NativeWith : Scriptable, SymbolScriptable {
 
     protected var prototypeField: Scriptable? = null
     protected var parentField: Scriptable? = null
@@ -110,42 +110,9 @@ public open class NativeWith : Scriptable, SymbolScriptable, IdFunctionCall {
     /** E4X only. Nothing reaches it in this port. */
     protected open fun updateDotQuery(value: Boolean): Any? = throw IllegalStateException()
 
-    override fun execIdCall(f: IdFunctionObject, cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-        if (f.hasTag(FTAG) && f.methodId() == Id_constructor) {
-            throw Context.reportRuntimeErrorById("msg.cant.call.indirect", "With")
-        }
-        throw f.unknown()
-    }
-
     public companion object {
-        private val FTAG: Any = "With"
-        private const val Id_constructor = 1
-
-        internal fun init(scope: Scriptable, sealed: Boolean) {
-            val obj = NativeWith()
-            obj.parentScope = scope
-            obj.prototype = ScriptableObject.getObjectPrototype(scope)
-            val ctor = IdFunctionObject(obj, FTAG, Id_constructor, "With", 0, scope)
-            ctor.markAsConstructor(obj)
-            if (sealed) ctor.sealObject()
-            ctor.exportAsScopeProperty()
-        }
-
         /** Makes the scope object for `with (obj)`. */
         internal fun create(parent: Scriptable?, prototype: Scriptable?, isObjectEnvironment: Boolean = true): NativeWith =
             NativeWith(parent, prototype).also { it.isObjectEnvironment = isObjectEnvironment }
-
-        internal fun isWithFunction(functionObj: Any?): Boolean =
-            functionObj is IdFunctionObject && functionObj.hasTag(FTAG) && functionObj.methodId() == Id_constructor
-
-        internal fun newWithSpecial(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-            ScriptRuntime.checkDeprecated(cx, "With")
-            val top = ScriptableObject.getTopLevelScope(scope)
-            val thisObj = NativeWith()
-            thisObj.prototype =
-                if (args.isEmpty()) ScriptableObject.getObjectPrototype(top) else ScriptRuntime.toObject(cx, top, args[0])
-            thisObj.parentScope = top
-            return thisObj
-        }
     }
 }

@@ -31,6 +31,9 @@ public interface SlotMap : Iterable<Slot> {
     /** Whether there are no slots at all. */
     public fun isEmpty(): Boolean
 
+    /** False when no key so far has been an index, or a name that starts with a digit as an index does. */
+    public val mayHaveIndex: Boolean get() = true
+
     /**
      * The slot for [key], or for [index] when [key] is null, creating one if it is not there yet.
      *

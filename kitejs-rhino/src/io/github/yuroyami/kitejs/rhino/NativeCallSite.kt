@@ -21,7 +21,6 @@ public class NativeCallSite private constructor() : IdScriptableObject() {
         val s: String
         val arity = 0
         when (id) {
-            Id_constructor -> s = "constructor"
             Id_getThis -> s = "getThis"
             Id_getTypeName -> s = "getTypeName"
             Id_getFunction -> s = "getFunction"
@@ -46,7 +45,6 @@ public class NativeCallSite private constructor() : IdScriptableObject() {
             return super.execIdCall(f, cx, scope, thisObj, args)
         }
         return when (f.methodId()) {
-            Id_constructor -> make(scope, f)
             Id_getFunctionName -> getFunctionName(thisObj)
             Id_getFileName -> getFileName(thisObj)
             Id_getLineNumber -> getLineNumber(thisObj)
@@ -61,7 +59,6 @@ public class NativeCallSite private constructor() : IdScriptableObject() {
     override fun toString(): String = element?.toString() ?: ""
 
     override fun findPrototypeId(name: String): Int = when (name) {
-        "constructor" -> Id_constructor
         "getThis" -> Id_getThis
         "getTypeName" -> Id_getTypeName
         "getFunction" -> Id_getFunction
@@ -83,15 +80,20 @@ public class NativeCallSite private constructor() : IdScriptableObject() {
         private const val CALLSITE_TAG = "CallSite"
 
         internal fun init(scope: Scriptable, sealed: Boolean) {
-            val cs = NativeCallSite()
-            cs.exportAsJSClass(MAX_PROTOTYPE_ID, scope, sealed)
+            // Parked on the scope: a script has no use for a constructor that only makes empty sites.
+            val prototype = NativeCallSite()
+            prototype.parentScope = scope
+            prototype.prototype = getObjectPrototype(scope)
+            prototype.activatePrototypeMap(MAX_PROTOTYPE_ID)
+            if (sealed) prototype.sealObject()
+            (scope as ScriptableObject).associateValue(CALLSITE_TAG, prototype)
         }
 
-        internal fun make(scope: Scriptable, ctorObj: Scriptable): NativeCallSite {
+        internal fun make(scope: Scriptable): NativeCallSite {
+            val top = getTopLevelScope(scope)
             val cs = NativeCallSite()
-            val proto = ctorObj.get("prototype", ctorObj) as Scriptable
-            cs.parentScope = scope
-            cs.prototype = proto
+            cs.parentScope = top
+            cs.prototype = getTopScopeValue(top, CALLSITE_TAG) as Scriptable
             return cs
         }
 
@@ -126,21 +128,20 @@ public class NativeCallSite private constructor() : IdScriptableObject() {
             return element.lineNumber
         }
 
-        private const val Id_constructor = 1
-        private const val Id_getThis = 2
-        private const val Id_getTypeName = 3
-        private const val Id_getFunction = 4
-        private const val Id_getFunctionName = 5
-        private const val Id_getMethodName = 6
-        private const val Id_getFileName = 7
-        private const val Id_getLineNumber = 8
-        private const val Id_getColumnNumber = 9
-        private const val Id_getEvalOrigin = 10
-        private const val Id_isToplevel = 11
-        private const val Id_isEval = 12
-        private const val Id_isNative = 13
-        private const val Id_isConstructor = 14
-        private const val Id_toString = 15
-        private const val MAX_PROTOTYPE_ID = 15
+        private const val Id_getThis = 1
+        private const val Id_getTypeName = 2
+        private const val Id_getFunction = 3
+        private const val Id_getFunctionName = 4
+        private const val Id_getMethodName = 5
+        private const val Id_getFileName = 6
+        private const val Id_getLineNumber = 7
+        private const val Id_getColumnNumber = 8
+        private const val Id_getEvalOrigin = 9
+        private const val Id_isToplevel = 10
+        private const val Id_isEval = 11
+        private const val Id_isNative = 12
+        private const val Id_isConstructor = 13
+        private const val Id_toString = 14
+        private const val MAX_PROTOTYPE_ID = 14
     }
 }

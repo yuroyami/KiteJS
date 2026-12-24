@@ -20,6 +20,9 @@ public open class EmbeddedSlotMap : SlotMap {
     private var count: Int = 0
     private var hasIndex: Boolean = false
 
+    final override var mayHaveIndex: Boolean = false
+        private set
+
     public constructor()
 
     public constructor(capacity: Int) {
@@ -187,6 +190,7 @@ public open class EmbeddedSlotMap : SlotMap {
         if (firstAdded == null) firstAdded = newSlot
         lastAdded = newSlot
         if (newSlot.name == null) hasIndex = true
+        if (newSlot.mayBeIndex) mayHaveIndex = true
         addKnownAbsentSlot(table, newSlot)
     }
 

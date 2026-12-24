@@ -46,7 +46,7 @@ The same distinction applies to extensibility. A legacy host that cannot prevent
 `Object.seal` and `Object.freeze` throw if the host refuses the operation. A descriptor-aware
 host can support them by enforcing its extensibility and descriptor state consistently.
 
-`Delegator` forwards metadata and mutations to its delegee. The legacy `With` wrapper reports
+`Delegator` forwards metadata and mutations to its delegee. The scope of a `with` statement reports
 the wrapped object's property descriptors and keys. Proxies accept host targets and handlers,
 forward missing traps through the same object-operation contract, and validate trap answers
 against the host's actual descriptors and extensibility.

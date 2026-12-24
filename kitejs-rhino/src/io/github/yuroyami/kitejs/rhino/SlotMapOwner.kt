@@ -59,6 +59,8 @@ public abstract class SlotMapOwner {
 
         override fun isEmpty(): Boolean = true
 
+        override val mayHaveIndex: Boolean get() = false
+
         override fun modify(owner: SlotMapOwner?, key: Any?, index: Int, attributes: Int): Slot {
             val newSlot = Slot(key, index, attributes)
             owner!!.map = SingleEntrySlotMap(newSlot)
@@ -110,6 +112,8 @@ public abstract class SlotMapOwner {
         override fun size(): Int = 1
 
         override fun isEmpty(): Boolean = false
+
+        override val mayHaveIndex: Boolean get() = slot.mayBeIndex
 
         override fun modify(owner: SlotMapOwner?, key: Any?, index: Int, attributes: Int): Slot {
             if (matches(key, index)) return slot
