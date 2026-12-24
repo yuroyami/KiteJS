@@ -140,7 +140,30 @@ class FdLibmOracleTest {
         return out
     }
 
-    @Test fun pow() = check2("pow", FdLibm::pow, StrictMath::pow, pairs(7))
+    /** Special cases and the order of magnitude, against fdlibm: the digits are [ArmPow]'s own. */
+    @Test
+    fun pow() {
+        val failures = pairs(7).filter { (x, y) ->
+            val expected = StrictMath.pow(x, y)
+            val actual = ArmPow.pow(x, y)
+            when {
+                expected.isNaN() || actual.isNaN() -> expected.isNaN() != actual.isNaN()
+                expected.isInfinite() || actual.isInfinite() || expected == 0.0 -> expected.toRawBits() != actual.toRawBits()
+                // fdlibm takes a shorter way for |y| > 2**31, and is many units off there.
+                Math.abs(y) > 2147483648.0 -> Math.abs(expected - actual) > 1e-12 * Math.abs(expected)
+                else -> Math.abs(expected - actual) > Math.ulp(expected)
+            }
+        }
+        assertEquals(emptyList(), failures.take(10).map { (x, y) -> "pow($x, $y) = ${ArmPow.pow(x, y)}, fdlibm gives ${StrictMath.pow(x, y)}" })
+    }
+
+    /** `10 ** n` over the whole range of a double, and small integer powers, against exact arithmetic (#363). */
+    @Test
+    fun integerPowersAreTheClosestDouble() {
+        val tens = (-323..308).count { ArmPow.pow(10.0, it.toDouble()) != "1e$it".toDouble() }
+        val wrong = (3..199).sumOf { x -> (2..11).count { y -> ArmPow.pow(x.toDouble(), y.toDouble()) != x.toBigDecimal().pow(y).toDouble() } }
+        assertEquals("3 of 632, 0 of 1970", "$tens of 632, $wrong of 1970")
+    }
 
     @Test
     fun atan2() = check2("atan2", FdLibm::atan2, { y, x ->

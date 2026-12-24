@@ -1759,7 +1759,7 @@ public object ScriptRuntime {
             val1.pow(val2.intValueExact())
         }
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
-        else -> FdLibm.pow(numericToDouble(val1), numericToDouble(val2))
+        else -> ArmPow.pow(numericToDouble(val1), numericToDouble(val2))
     }
 
     public fun bitwiseAND(val1: Double, val2: Double): Double = (toInt32(val1) and toInt32(val2)).toDouble()

@@ -2614,10 +2614,12 @@ class EvalOracleTest {
     fun aGeneratorFunctionInheritsFromTheGeneratorFunctionPrototype() {
         val script = "var g = function* () { yield 1; };" +
             " [Object.prototype.toString.call(Object.getPrototypeOf(g)), typeof g.call, g instanceof Function].join()"
-        assertEquals("\"[object Null],undefined,false\"", upstream(script))
-        assertEquals("\"[object GeneratorFunction],function,true\"", ported(script))
+        assertEquals("\"[object GeneratorFunction],function,true\"", upstream(script))
+        assertEquals(upstream(script), ported(script))
         val globals = "Object.keys(this).filter(function (k) { return k.indexOf('Generator') >= 0 }).join()"
-        assertEquals(upstream(globals), ported(globals))
+        // Upstream 1.9.3 leaves its helper constructor on the global object where a script sees it.
+        assertEquals("\"__GeneratorFunction\"", upstream(globals))
+        assertEquals("\"\"", ported(globals))
     }
 
     /**

@@ -4,7 +4,7 @@
 
 - Every file that is ported from Mozilla Rhino starts with the three-line MPL 2.0 header that upstream uses.
 - A ported file keeps upstream's file name, class names and method names, so a reader can compare the two side by side. Change the structure only where common Kotlin has no equivalent of a JVM API.
-- `org.mozilla:rhino:1.9.1` is a test dependency only. It is the oracle of the differential tests and never ships.
+- `org.mozilla:rhino:1.9.3` is a test dependency only. It is the oracle of the differential tests and never ships.
 - Every difference in the test262 parity run gets a fix, or an entry in the expected-difference list of `Test262ParityTest` with its reason in words. That entry is the only accepted way to leave a difference in place.
 - A difference that a script author can see also gets a section in `docs/differences.md`.
 - Write the failing test first.
@@ -56,7 +56,7 @@ python3 tools/test262.py parity
 
 For a bounded local run, add `--filter language/statements/for-in`. The artifact records the filter. A filtered artifact never establishes full-corpus coverage.
 
-The parity run compares Rhino 1.9.1 with the port and records the known differences separately. Agreement includes cases that both engines fail.
+The parity run compares Rhino 1.9.3 with the port and records the known differences separately. Agreement includes cases that both engines fail.
 
 `kitejs-rhino/build/test262/corpus/manifest.json` records the engine commit, a fingerprint of the local sources, the pinned corpus commit, the oracle version, the selection, the strict and sloppy denominators and the file checksums. The artifact holds the selected source files, the harness, the expected outcomes and the reason for each exclusion. A failed or interrupted parity run cannot produce a complete artifact.
 

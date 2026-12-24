@@ -6,6 +6,7 @@ package io.github.yuroyami.kitejs.rhino.asm
 
 import io.github.yuroyami.kitejs.rhino.Callable
 import io.github.yuroyami.kitejs.rhino.Context
+import io.github.yuroyami.kitejs.rhino.ArmPow
 import io.github.yuroyami.kitejs.rhino.FdLibm
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
 import io.github.yuroyami.kitejs.rhino.Scriptable
@@ -544,7 +545,7 @@ internal fun clz32(value: Int): Int {
 }
 
 /** `Math.pow`, the same fdlibm routine the interpreted `Math.pow` uses. */
-internal fun jsPow(base: Double, exponent: Double): Double = FdLibm.pow(base, exponent)
+internal fun jsPow(base: Double, exponent: Double): Double = ArmPow.pow(base, exponent)
 
 /** `Math.min`, which answers NaN when either side is NaN and tells -0 from 0. */
 internal fun jsMin(a: Double, b: Double): Double {

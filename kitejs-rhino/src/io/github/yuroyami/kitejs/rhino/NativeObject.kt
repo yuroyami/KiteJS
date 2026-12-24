@@ -362,13 +362,7 @@ public open class NativeObject : ScriptableObject {
             arg = getCompatibleObject(cx, scope, arg)
             val obj = cx.newObject(scope)
             ScriptRuntime.loadFromIterable(cx, scope, arg) { key, value ->
-                if (ScriptRuntime.isInt(key)) {
-                    obj.put(key as Int, obj, value)
-                } else if (key is Symbol && obj is SymbolScriptable) {
-                    obj.put(key, obj, value)
-                } else {
-                    obj.put(ScriptRuntime.toString(key), obj, value)
-                }
+                AbstractEcmaObjectOperations.rawPut(obj, ScriptRuntime.toPropertyKey(key), obj, value)
             }
             return obj
         }

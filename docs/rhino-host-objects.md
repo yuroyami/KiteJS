@@ -4,8 +4,9 @@ Every Rhino object implements `Scriptable`. `Reflect` and the corresponding `Obj
 accept those objects regardless of whether their storage comes from `ScriptableObject`.
 
 The types on this page carry the opt-in marker `@RhinoHostApi`: a release may change them, and the
-changelog then says so. Everything else in the `io.github.yuroyami.kitejs.rhino` packages carries
-`@RhinoInternals`, which promises nothing. Put `@OptIn(RhinoHostApi::class)` on the code that uses
+changelog then says so. The rest of the engine carries `@RhinoInternals`, which promises nothing. Only
+`Rhino`, `RhinoConfig`, `LanguageVersion` and `AsmReport`, which open and configure an engine, carry
+neither. Put `@OptIn(RhinoHostApi::class)` on the code that uses
 them, or `@OptIn(RhinoInternals::class)` where a host object has to reach further.
 
 Use `ScriptableObject` when the engine should manage properties, attributes and accessors.

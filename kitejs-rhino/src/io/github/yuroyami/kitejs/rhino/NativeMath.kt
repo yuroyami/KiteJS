@@ -226,22 +226,29 @@ internal class NativeMath private constructor() : ScriptableObject() {
         private fun pow2(n: Int): Double = Double.fromBits(((n + 1023).toLong() and 0x7FFL) shl 52)
 
         private fun hypot(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            var y = 0.0
+            // Every argument is converted first, and an infinity wins over NaN.
+            val magnitudes = DoubleArray(args.size)
+            var max = 0.0
             var hasNaN = false
-            var hasInfinity = false
-            for (o in args) {
-                val d = ScriptRuntime.toNumber(o)
-                if (d.isNaN()) {
-                    hasNaN = true
-                } else if (d.isInfinite()) {
-                    hasInfinity = true
-                } else {
-                    y += d * d
-                }
+            for (i in args.indices) {
+                val d = kotlin.math.abs(ScriptRuntime.toNumber(args[i]))
+                magnitudes[i] = d
+                if (d.isNaN()) hasNaN = true else if (d > max) max = d
             }
-            if (hasInfinity) return Double.POSITIVE_INFINITY
-            if (hasNaN) return Double.NaN
-            return sqrt(y)
+            if (max == Double.POSITIVE_INFINITY) return Double.POSITIVE_INFINITY
+            if (hasNaN) return ScriptRuntime.NaNobj
+            if (max == 0.0) return ScriptRuntime.zeroObj
+            // Scaled by the largest, so no square overflows or vanishes, and summed as Kahan does.
+            var sum = 0.0
+            var compensation = 0.0
+            for (d in magnitudes) {
+                val n = d / max
+                val summand = n * n - compensation
+                val preliminary = sum + summand
+                compensation = (preliminary - sum) - summand
+                sum = preliminary
+            }
+            return ScriptRuntime.wrapNumber(sqrt(sum) * max)
         }
 
         private fun imul(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
@@ -317,7 +324,7 @@ internal class NativeMath private constructor() : ScriptableObject() {
                     }
                 }
             } else {
-                result = FdLibm.pow(x, y)
+                result = ArmPow.pow(x, y)
                 if (result.isNaN()) {
                     if (y == Double.POSITIVE_INFINITY) {
                         if (x < -1.0 || 1.0 < x) {
@@ -351,7 +358,8 @@ internal class NativeMath private constructor() : ScriptableObject() {
 
         private fun round(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             var x = ScriptRuntime.toNumber(args, 0)
-            if (!x.isNaN() && !x.isInfinite()) {
+            // A double of 2**52 or more is an integer already, and 2**63 does not fit a Long.
+            if (kotlin.math.abs(x) < 4503599627370496.0) {
                 val l = javaRound(x)
                 if (l != 0L) {
                     x = l.toDouble()

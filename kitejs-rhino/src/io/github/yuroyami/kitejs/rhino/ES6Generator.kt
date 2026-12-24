@@ -192,6 +192,7 @@ public class ES6Generator : ScriptableObject {
         val result = ES6Iterator.makeIteratorResult(cx, scope, false)
         if (state == State.COMPLETED) {
             if (op == NativeGenerator.GENERATOR_THROW) throw JavaScriptException(value, lineSource, lineNumber)
+            putProperty(result, ES6Iterator.VALUE_PROPERTY, value)
             putProperty(result, ES6Iterator.DONE_PROPERTY, true)
             return result
         }

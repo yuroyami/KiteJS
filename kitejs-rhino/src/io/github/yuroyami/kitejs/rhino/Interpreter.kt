@@ -1279,7 +1279,7 @@ public class Interpreter : Evaluator {
                             Token.MUL -> lNum * rNum
                             Token.DIV -> lNum / rNum
                             Token.MOD -> lNum.rem(rNum)
-                            else -> FdLibm.pow(lNum, rNum)
+                            else -> ArmPow.pow(lNum, rNum)
                         }
                         stack[state.stackTop] = DBL_MRK
                         sDbl[state.stackTop] = result

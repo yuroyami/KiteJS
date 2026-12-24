@@ -47,7 +47,9 @@ private fun withoutOrphans(dump: String): String {
     fun nameOf(block: String) = className.find(block.lineSequence().firstOrNull { !it.startsWith("@") }.orEmpty())?.groupValues?.get(1)
     val blocks = dump.split("\n}\n\n")
     val names = blocks.mapNotNull(::nameOf).toSet()
-    return blocks.filter { block -> nameOf(block).let { it == null || '$' !in it || it.substringBefore('$') in names } }
+    fun hasItsOuterClasses(name: String) =
+        name.indices.all { name[it] != '$' || name.substring(0, it) in names }
+    return blocks.filter { block -> nameOf(block)?.let(::hasItsOuterClasses) ?: true }
         .joinToString("\n}\n\n")
 }
 

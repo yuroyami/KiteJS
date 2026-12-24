@@ -13,9 +13,8 @@ import kotlin.test.assertEquals
  *
  * Each vector is a function, its argument or arguments, and the answer, all as the hexadecimal
  * bits of a double. The answers are what Node 22 (V8) computed, except for `pow`, whose answers
- * are fdlibm's, as Java's `StrictMath.pow` gives them: V8 computes powers its own way and
- * disagrees in the last bit for about one argument in a hundred, and on the integer powers
- * checked exactly it is V8 that is a unit off.
+ * are those of ARM's optimized routines, the C code that `ArmPow` ports, compiled without a fused
+ * multiply-add. V8 computes powers its own way and disagrees in the last bit now and then.
  *
  * Most vectors were chosen where the engine used to answer differently on the JVM, because it
  * handed these functions to the platform: `Math.exp` and the trigonometric functions there are
@@ -322,24 +321,65 @@ class MathDigitsTest {
         "atanh 4060542b14ca0000 7ff4000000000000",
         "pow d329b2bb4aaaa084 4037000000000000 fff0000000000000",
         "pow 405e6706d9680000 4035000000000000 4905d534ba31ac63",
-        "pow 403c88e460340000 c024000000000000 3ce92b0c2ea3ded8",
-        "pow 3ffda1f236800000 402362191f200000 407889a8797eeada",
+        "pow 403c88e460340000 c024000000000000 3ce92b0c2ea3ded7",
+        "pow 3ffda1f236800000 402362191f200000 407889a8797eeadb",
         "pow c02fee2980480000 403d000000000000 c72e0a2a90042983",
-        "pow 4065a248ba540000 c04399f13f180000 2db6eedd87270b86",
-        "pow 2c27b25297de73e4 bff6887805c00000 5bc8e939d410e0a6",
+        "pow 4065a248ba540000 c04399f13f180000 2db6eedd87270b85",
+        "pow 2c27b25297de73e4 bff6887805c00000 5bc8e939d410e0a5",
         "pow 4039c38ed7e40000 4040800000000000 4999a34e62e7a1b7",
-        "pow 408984ffd0a00000 40104d5996300000 42657a867e6e7380",
+        "pow 408984ffd0a00000 40104d5996300000 42657a867e6e737f",
         "pow 402a7504e2e80000 4021615fa6c80000 41f4c38a54c1c4b1",
-        "pow 40ef6fc75458febc c023d978c4580000 3605fbb41087b8c0",
-        "pow 40e686c938432b3c c01ade46b2e00000 396e756bcd9fc0f6",
-        "pow 219164f1ace70cb6 3f4613e94a800000 3fe980f15e79001a",
-        "pow 4088b8c5435f8000 4055dac543980000 7488e5a8796a3164",
-        "pow 40ffbb91ce431c5b 403b000000000000 5c9983b973307c74",
-        "pow c033e6ec35840000 3db6fb257c000000 fff8000000000000",
+        "pow 40ef6fc75458febc c023d978c4580000 3605fbb41087b8c1",
+        "pow 40e686c938432b3c c01ade46b2e00000 396e756bcd9fc0f7",
+        "pow 219164f1ace70cb6 3f4613e94a800000 3fe980f15e790019",
+        "pow 4088b8c5435f8000 4055dac543980000 7488e5a8796a3165",
+        "pow 40ffbb91ce431c5b 403b000000000000 5c9983b973307c75",
+        "pow c033e6ec35840000 3db6fb257c000000 7ff8000000000000",
         "pow 3ff72e2b4b000000 4020ac33ab500000 4035fc743dd7ede3",
-        "pow a6f434df1a000000 a4a3ad51f0355f75 fff8000000000000",
+        "pow a6f434df1a000000 a4a3ad51f0355f75 7ff8000000000000",
         "pow 410222251a45ea79 c012bc7f0a700000 3ae70533f5aa0ee1",
-        "pow bffe4b7575c00000 c0188c449d600000 fff8000000000000",
+        "pow bffe4b7575c00000 c0188c449d600000 7ff8000000000000",
+        "pow 4024000000000000 c014000000000000 3ee4f8b588e368f1",
+        "pow 4024000000000000 c026000000000000 3da5fd7fe1796495",
+        "pow 4024000000000000 403d000000000000 45f431e0fae6d721",
+        "pow 4024000000000000 c074300000000000 0000000000000002",
+        "pow 4024000000000000 4073400000000000 7fe1ccf385ebc8a0",
+        "pow 4008000000000000 4044000000000000 43e517168a4523fd",
+        "pow 4000000000000000 c090c80000000000 0000000000000001",
+        "pow 3fe0000000000000 4090c80000000000 0000000000000001",
+        "pow c008000000000000 4008000000000000 c03b000000000000",
+        "pow c008000000000000 c08ff80000000000 8000000000000000",
+        "pow 0000000000000001 3fe0000000000000 1e60000000000000",
+        "pow 000fd1d7d505cd02 bff0000000000000 7fd02eaed6d6594b",
+        "pow 3ff000001ad7f29b 41cdcd6500000000 48f349445c228792",
+        "pow 3fefffffca501acb 4202a05f20000000 0000000000000000",
+        "pow 405e6706d9680000 4035000000000000 4905d534ba31ac63",
+        "pow 3ff8000000000000 c09c200000000000 0000000000218862",
+        "pow 3ff199999999999a c0be140000000000 0000000000009562",
+        "pow bff199999999999a c0be150000000000 80000000000087cd",
+        "pow 401c000000000000 16687e92154ef7ac 3ff0000000000000",
+        "pow 4000000000000000 4090000000000000 7ff0000000000000",
+        "pow c000000000000000 4090040000000000 fff0000000000000",
+        "pow 4027c1f208089d45 c053d77989fe0d8e 2e38da7e6e176ff3",
+        "pow 4033dd01a45fdf7e c051405adcefd6f1 2d55cad61de722bf",
+        "pow 400b5a52d149f3d7 c033ae8a4143d408 3dc10dbd59870837",
+        "pow 4046f3f66333d66c 404e0b9487e01454 54aaa630390111f9",
+        "pow 4043240bec522ef9 c04bcea381feea13 2da76235e78d103e",
+        "pow 403ae15d76f5a399 c04654eca0c0d072 32ae330274fa5726",
+        "pow 40216e924f83e5bb c053b0da965d3faa 308f5827ed17e642",
+        "pow 402598dfaf836f5b 40555fb026290602 5246651791b5ca78",
+        "pow 4044bb4733e45368 404eaa4cd1c0d030 5487d5bd20c79ef6",
+        "pow 4044056ba195c36f c04ea80c557094e2 2b88503f7ae9896d",
+        "pow 402f1f7e9d63657f 403965269daedbc8 4637a0ab777f3163",
+        "pow 40424f8ed18599d4 4051bb7fbd4da596 56f5e5f6c3c082ad",
+        "pow 404601dc3362eb2c c054aa01a1385656 23ba1022e3723246",
+        "pow 403e54fe8aaac3a6 40412b8eaa5961c4 4a808e776acaee4a",
+        "pow 403958db1d13cd1f c0501c49283448d2 2d25fddff5dcce5e",
+        "pow 4037bb66af38b33d c054885e5918acf0 287b2b8ffb9b3cd3",
+        "pow 40475e33ea90329c 4052463287638814 5945897a2fcefb36",
+        "pow 403b6d5ba44ad9ce c043f9b58568ec7b 34018ce64bb1c69c",
+        "pow 4046b9efb22de2df 402cf25c493ecf00 44e9e4dc48fbc9d4",
+        "pow 40461056304db5ff 405166f6de48551e 57b3e916d058d0d6",
         "atan2 f50734ee60c55943 b646ca158f8fef77 bff921fb54442d18",
         "atan2 5f1409b221600000 bd29933a2e800000 3ff921fb54442d18",
         "atan2 4043261a4f9e0000 408ccdcbad880000 3fa542ea2683f827",
@@ -388,6 +428,20 @@ class MathDigitsTest {
             wrong.join('\n');
         """.trimIndent().replace("VECTORS", vectors.joinToString(",", "[", "]") { "'$it'" })
         assertEquals("", KiteJs(Rhino).use { it.evaluate(script).asString() })
+    }
+
+    /** Large integers stay as they are, and hypot neither overflows nor vanishes on the way (#361, #362). */
+    @Test
+    fun round_and_hypot_reach_the_whole_range() {
+        val script = """[Math.round(1e20), Math.round(-1e300), Math.round(9007199254740993), Math.round(4503599627370495.5),
+            Math.round(0.49999999999999994), Math.round(2.5), Math.round(-2.5), 1 / Math.round(-0.2), 1 / Math.round(-0), Math.round(-Infinity),
+            Math.hypot(1e200, 1e200), Math.hypot(1e-200, 1e-200), Math.hypot(3, 4), Math.hypot(), 1 / Math.hypot(-0), Math.hypot(NaN, -Infinity),
+            Math.hypot(NaN, 1), Math.hypot(-5)].join()"""
+        assertEquals(
+            "100000000000000000000,-1e+300,9007199254740992,4503599627370496,0,3,-2,-Infinity,-Infinity,-Infinity," +
+                "1.414213562373095e+200,1.414213562373095e-200,5,0,Infinity,Infinity,NaN,5",
+            KiteJs(Rhino).use { it.evaluate(script).asString() },
+        )
     }
 
     @Test

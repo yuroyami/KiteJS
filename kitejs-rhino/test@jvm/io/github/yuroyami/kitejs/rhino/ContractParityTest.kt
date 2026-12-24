@@ -28,6 +28,10 @@ class ContractParityTest {
         "Script.getDescriptor()JSDescriptor" to "the descriptor layer is not ported yet",
         // The debug package is never ported beyond what the interpreter itself needs.
         "Evaluator.getDebuggableScript(Object)DebuggableScript" to "the debugger surface is dropped",
+        // Java serialization, which common Kotlin does not have.
+        "Ref.readObject(ObjectInputStream)void" to "no Java serialization",
+        "Ref.writeObject(ObjectOutputStream)void" to "no Java serialization",
+        "Ref.readObjectNoData()void" to "no Java serialization",
     )
 
     /** The object-operation protocol also supports hosts outside ScriptableObject. */

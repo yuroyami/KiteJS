@@ -74,9 +74,10 @@ Sort user-visible text in Kotlin, where you have the platform's collator.
 ### `Math.pow` can differ from Chrome in the last digit
 
 `Math` gives the same digits on every target, and they are the digits V8 gives, with one
-exception: `Math.pow`, and the `**` operator, follow fdlibm, as Java's `StrictMath.pow` does. V8
-computes powers its own way, and the two disagree in the last digit for about one argument in a
-hundred. Where that argument is an integer power, the answer here is the correctly rounded one.
+exception: `Math.pow`, and the `**` operator, follow ARM's optimized routines, which are within 0.54
+units in the last place of the exact answer. V8 computes powers its own way, and the two disagree in
+the last digit for some arguments. The answer here is the closest double for all but three of the 632
+powers of ten, and for small integer powers.
 
 ```js
 121.60979304462671 ** 21   // 6.086106353125176e43 here, 6.086106353125175e43 in Chrome

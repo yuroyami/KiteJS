@@ -3,7 +3,8 @@ Copyright 2026 yuroyami
 
 This product is a Kotlin Multiplatform port of Mozilla Rhino
 (https://github.com/mozilla/rhino), pinned at release 1.9.1
-(tag Rhino1_9_1_Release, commit f2d1ffef9dafbd625ca1ea79b8893ecbaee07e61).
+(tag Rhino1_9_1_Release, commit f2d1ffef9dafbd625ca1ea79b8893ecbaee07e61), with
+the later fixes of release 1.9.3.
 
 Rhino is Copyright Mozilla and individual contributors, licensed under the
 Mozilla Public License, Version 2.0. As a derivative work, KiteJS keeps the
@@ -30,6 +31,11 @@ license:
   with the fixes FreeBSD's msun library and V8's ieee754.cc made to it. Its
   license grants permission to use, copy, modify and distribute the software
   provided the notice is preserved; the file carries it in its header.
+
+  io/github/yuroyami/kitejs/rhino/ArmPow.kt
+  A port of the pow of ARM's optimized routines, as musl 1.2.5 carries it.
+  Copyright (c) 2018, Arm Limited, MIT license. The file carries the full text
+  in its header.
 
   io/github/yuroyami/kitejs/rhino/WeakRef.kt and its four platform actuals
   (jvmMain, androidMain, nativeMain, jsMain), plus WeakRefTest

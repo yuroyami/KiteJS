@@ -9,7 +9,16 @@ The notes of each release are also on the [releases page](https://github.com/yur
   without opt-in) marks the engine itself, which any release may change. `@RhinoHostApi` (a warning)
   marks what a host object is written against: `Scriptable`, `ScriptableObject`, `SymbolScriptable`,
   `Callable`, `Constructable`, `Delegator`, `Symbol` and `Context`. Opt in with
-  `@OptIn(RhinoInternals::class)`. The API that opens and configures an engine needs neither (#218).
+  `@OptIn(RhinoInternals::class)` or `@OptIn(RhinoHostApi::class)`. The API that opens and configures
+  an engine needs neither. The leftover object `rhino.config.RhinoConfig`, whose name clashed with the
+  configuration's, is no longer public (#218).
+- Rhino: `Math.pow` and `**` give the closest double for nearly every argument, `10 ** -5` included. They
+  follow ARM's optimized routines, as musl does, in place of fdlibm (#363).
+- Rhino: `Math.round` keeps numbers above 2**63 (#361), and `Math.hypot` neither overflows nor vanishes
+  for large and small arguments, and gives V8's digits (#362).
+- Rhino: `return(value)` on a generator that has not started or has ended answers the value (#229).
+- Rhino: `Object.fromEntries` stores a key such as `"7"` where `obj[7]` finds it (#315).
+- The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
   1.12.0-rc01, up from 1.11.0.
