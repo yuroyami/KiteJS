@@ -30,7 +30,11 @@ import io.github.yuroyami.kitejs.rhino.ast.WithStatement
  */
 internal class CompletionValues private constructor() {
 
-    private val resets = HashSet<AstNode>()
+    /** The statements that make the value undefined before they run. */
+    val resets = HashSet<AstNode>()
+
+    /** The `finally` blocks that a jump can leave, which have to keep the value from before them. */
+    val leftByJump = HashSet<AstNode>()
 
     /** [needed] says whether the value of the last statement that has one can be the script's. */
     private fun statements(list: List<AstNode>, needed: Boolean) {
@@ -72,67 +76,49 @@ internal class CompletionValues private constructor() {
                     resets.add(body)
                     statement(body, true)
                 }
-                node.finallyBlock?.let { finallyStatements(listOf(it)) }
+                node.finallyBlock?.let { finallyStatements(it) }
             }
             is Block, is Scope -> statements(children(node), true)
         }
     }
 
-    /** The loops, switches and labels of a `finally` block that a jump inside it can name. */
-    private val inFinally = HashSet<Any?>()
-
-    /** Whether [node] is a `break` or `continue` that leaves the `finally` block around it. */
-    private fun leavesFinally(node: AstNode): Boolean = when (node) {
-        is BreakStatement -> node.breakTarget !in inFinally
-        is ContinueStatement -> node.targetLoop !in inFinally
-        else -> false
+    /**
+     * The value of a `finally` block counts only when a `break` or `continue` leaves it. A block
+     * with such a jump starts with the value undefined, and the value from before it comes back at
+     * its end. In any other block no statement stores one.
+     */
+    private fun finallyStatements(block: AstNode) {
+        if (canLeave(block)) {
+            leftByJump.add(block)
+            resets.add(block)
+            statement(block, true)
+        } else {
+            block.visit { node ->
+                if (node is ExpressionStatement) node.type = Token.EXPR_VOID
+                node !is FunctionNode
+            }
+        }
     }
 
-    /**
-     * The value of a `finally` block counts only when a `break` or `continue` leaves it, so
-     * nothing else in there may store one. The list of a [switch] can be entered at every case.
-     */
-    private fun finallyStatements(statements: List<AstNode>, switch: SwitchStatement? = null) {
-        val jump = statements.indexOfLast { leavesFinally(it) }
-        if (jump >= 0) {
-            val before = statements.subList(0, jump)
-            statements(before, true)
-            if (before.none { hasValue(it) }) resets.add(statements[jump])
-            // A case entered right at its jump leaves with no value of its own.
-            var fallsInto = false
-            for (case in switch?.cases ?: emptyList()) {
-                val own = case.statements ?: emptyList()
-                if (!fallsInto) own.firstOrNull()?.takeIf { it in before || it === statements[jump] }?.let { resets.add(it) }
-                fallsInto = own.isNotEmpty() && own.none { leavesFinally(it) }
-            }
-        }
-        val list = statements.subList(jump + 1, statements.size)
-        for (node in list) {
+    /** Whether a `break` or `continue` in [block] goes to a loop, a switch or a label around it. */
+    private fun canLeave(block: AstNode): Boolean {
+        val inside = HashSet<Any?>()
+        block.visit { node ->
             when (node) {
-                is ExpressionStatement -> node.type = Token.EXPR_VOID
-                is LabeledStatement -> {
-                    inFinally.addAll(node.labels)
-                    node.statement?.let { finallyStatements(listOf(it)) }
-                }
-                is IfStatement -> finallyStatements(listOfNotNull(node.thenPart, node.elsePart))
-                is Loop -> {
-                    inFinally.add(node)
-                    node.body?.let { finallyStatements(listOf(it)) }
-                }
-                is SwitchStatement -> {
-                    inFinally.add(node)
-                    finallyStatements(node.cases.flatMap { it.statements ?: emptyList() }, node)
-                }
-                is WithStatement -> node.statement?.let { finallyStatements(listOf(it)) }
-                is TryStatement -> {
-                    finallyStatements(listOfNotNull(node.tryBlock))
-                    for (clause in node.catchClauses) finallyStatements(listOfNotNull(clause.body))
-                    finallyStatements(listOfNotNull(node.finallyBlock))
-                }
-                is FunctionNode -> {}
-                is Block, is Scope -> finallyStatements(children(node))
+                is LabeledStatement -> inside.addAll(node.labels)
+                is Loop, is SwitchStatement -> inside.add(node)
             }
+            node !is FunctionNode
         }
+        var leaves = false
+        block.visit { node ->
+            when (node) {
+                is BreakStatement -> if (node.breakTarget !in inside) leaves = true
+                is ContinueStatement -> if (node.targetLoop !in inside) leaves = true
+            }
+            !leaves && node !is FunctionNode
+        }
+        return leaves
     }
 
     /** Whether [node] always gives a value when it ends normally, undefined included. */
@@ -165,11 +151,11 @@ internal class CompletionValues private constructor() {
     private fun children(node: Node): List<AstNode> = node.mapNotNull { it as? AstNode }
 
     companion object {
-        fun of(script: ScriptNode): Set<AstNode> {
-            if (script is FunctionNode) return emptySet()
+        fun of(script: ScriptNode): CompletionValues? {
+            if (script is FunctionNode) return null
             val values = CompletionValues()
             values.statements(values.children(script), true)
-            return values.resets
+            return values
         }
     }
 }

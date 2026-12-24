@@ -1341,7 +1341,7 @@ public class Parser(
         paramNames: MutableSet<String>,
     ) {
         fnNode.setParens(call.lp, call.rp)
-        if (call.getIntProp(Node.TRAILING_COMMA, 0) == 1) fnNode.hasTrailingComma = true
+        if (call.getIntProp(Node.ARGUMENTS_COMMA_PROP, 0) == 1) fnNode.hasTrailingComma = true
         val args = call.arguments
         for ((i, arg) in args.withIndex()) {
             if (arg is Spread) {
@@ -3891,7 +3891,7 @@ public class Parser(
         f.setArguments(args)
         f.rp = ts.tokenBeg - pos
         if (argumentsTrailingComma && pn.getIntProp(Node.ASYNC_ARROW_PROP, -1) >= 0) {
-            f.putIntProp(Node.TRAILING_COMMA, 1)
+            f.putIntProp(Node.ARGUMENTS_COMMA_PROP, 1)
         }
         f.length = ts.tokenEnd - pos
         if (isOptionalCall) {
@@ -4361,8 +4361,7 @@ public class Parser(
 
         val length = ts.tokenEnd - begin
 
-        // On a call it is the comma after the arguments.
-        val hasTrailingComma = e !is FunctionCall && e.getIntProp(Node.TRAILING_COMMA, 0) == 1
+        val hasTrailingComma = e.getIntProp(Node.TRAILING_COMMA, 0) == 1
         if ((hasTrailingComma || coverInitializer >= 0 || e.type == Token.EMPTY) &&
             peekToken() != Token.ARROW
         ) {

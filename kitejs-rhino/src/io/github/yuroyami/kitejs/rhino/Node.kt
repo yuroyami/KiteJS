@@ -876,7 +876,11 @@ public open class Node : Iterable<Node> {
          * puts the binding in its dead zone when its scope is entered (#137).
          */
         internal const val LEXICAL_BINDING_PROP: Int = 46
-        public const val LAST_PROP: Int = LEXICAL_BINDING_PROP
+        /** On a call that may be the parameters of an async arrow function: a comma ends the arguments. */
+        internal const val ARGUMENTS_COMMA_PROP: Int = 47
+        /** On a FINALLY: a jump leaves it, so the value of the script is put back only at its end. */
+        internal const val KEEPS_RESULT_PROP: Int = 48
+        public const val LAST_PROP: Int = KEEPS_RESULT_PROP
         internal const val LEXICAL_INIT: Int = 1
         internal const val LEXICAL_RESET: Int = 2
         /** On the declaration in a for-in or for-of head, whose names the loop body binds. */
@@ -990,6 +994,8 @@ public open class Node : Iterable<Node> {
             DESTRUCTURE_PROP -> "destructure"
             AWAIT_SETTLED_PROP -> "await_settled"
             LEXICAL_BINDING_PROP -> "lexical_binding"
+            ARGUMENTS_COMMA_PROP -> "arguments_comma"
+            KEEPS_RESULT_PROP -> "keeps_result"
             else -> throw Kit.codeBug()
         }
 

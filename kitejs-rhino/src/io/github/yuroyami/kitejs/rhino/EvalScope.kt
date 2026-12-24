@@ -93,7 +93,7 @@ internal class EvalScope(outer: Scriptable, private val strictEval: Boolean) : N
             while (scope != null) {
                 val conflicts = when (scope) {
                     is EvalScope -> name in scope.lexicalNames
-                    is NativeWith -> !scope.isObjectEnvironment && scope.prototype!!.has(name, scope.prototype!!)
+                    is NativeWith -> !scope.isObjectEnvironment && scope.prototype !is ScriptRuntime.CatchScope && scope.prototype!!.has(name, scope.prototype!!)
                     is NativeCall -> if (scope.isFormalParameterEnvironment) {
                         scope.function!!.descriptor.let { it.hasParameterExpressions && name in it.parameterBindingNames }
                     } else !scope.isParameterEnvironment && scope.function?.descriptor?.hasLexicalDeclaration(name) == true

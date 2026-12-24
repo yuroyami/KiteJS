@@ -115,13 +115,13 @@ public class IRFactory(
         }
     }
 
-    /** The statements of the script that make its value undefined before they run. */
-    private var completionResets: Set<AstNode> = emptySet()
+    /** Where the script being transformed forgets its value. Null in a function. */
+    private var completionValues: CompletionValues? = null
 
     private fun resetCompletion(): Node = Node(Token.EXPR_RESULT, Node(Token.UNDEFINED))
 
     private fun transform(node: AstNode): Node {
-        val reset = completionResets.isNotEmpty() && node in completionResets
+        val reset = completionValues != null && node in completionValues!!.resets
         val result = transformNode(node)
         if (reset) return Node(Token.BLOCK, resetCompletion(), result)
         // A chain boundary encloses every continued access/call, including nonoptional links.
@@ -1152,7 +1152,7 @@ public class IRFactory(
         if (parser.currentScope != null) Kit.codeBug()
         parser.currentScope = node
         outerScopeIsStrict = node.isInStrictMode
-        if (parser.compilerEnv.completionResets && parser.compilerEnv.languageVersion >= Context.VERSION_ES6) completionResets = CompletionValues.of(node)
+        if (parser.compilerEnv.completionResets && parser.compilerEnv.languageVersion >= Context.VERSION_ES6) completionValues = CompletionValues.of(node)
         val body = Node(Token.BLOCK)
         for (kid in node) {
             body.addChildToBack(transform(kid as AstNode))
@@ -1311,6 +1311,7 @@ public class IRFactory(
             finallyBlock,
             node.lineno,
             node.column,
+            keepsResult = completionValues != null && node.finallyBlock in completionValues!!.leftByJump,
         )
     }
 
@@ -1643,6 +1644,7 @@ public class IRFactory(
         finallyBlock: Node?,
         lineno: Int,
         column: Int,
+        keepsResult: Boolean = false,
     ): Node {
         val hasFinally = finallyBlock != null &&
             (finallyBlock.type != Token.BLOCK || finallyBlock.hasChildren())
@@ -1771,6 +1773,7 @@ public class IRFactory(
 
             pn.addChildToBack(finallyTargetNode)
             val fBlock = Node(Token.FINALLY, finallyBlock)
+            if (keepsResult) fBlock.putIntProp(Node.KEEPS_RESULT_PROP, 1)
             fBlock.putProp(Node.LOCAL_BLOCK_PROP, handlerBlock)
             pn.addChildToBack(fBlock)
 

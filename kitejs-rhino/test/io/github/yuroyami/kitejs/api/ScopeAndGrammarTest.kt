@@ -243,4 +243,60 @@ class ScopeAndGrammarTest {
 
     @Test
     fun nestedBlocksAreAskedOnceForTheirValue() = assertAnswers("var a = 0; " + "{".repeat(60) + "a = 1;" + "}".repeat(60) + " a" to "1")
+
+    @Test
+    fun valuesOfAFinallyBlock() = assertAnswers(
+        "eval(\"do{try{3}finally{break;break}}while(0)\")" to "undefined",
+        "eval(\"do{try{3}finally{break;1;break}}while(0)\")" to "undefined",
+        "eval(\"do{try{3}finally{5;{break}}}while(0)\")" to "5",
+        "eval(\"do{try{3}finally{5;L:{break}}}while(0)\")" to "5",
+        "eval(\"L:{try{3}finally{5;L2:break L;}}\")" to "5",
+        "eval(\"L:do{try{3}finally{for(;;){5;{continue L}}}}while(0)\")" to "5",
+        "eval(\"do{try{3}finally{switch(0){case 0:5;{continue}}}}while(0)\")" to "5",
+        "eval(\"do{try{3}finally{5;if(0)break;}}while(0)\")" to "3",
+        "eval(\"do{try{3}finally{5;if(1)break;}}while(0)\")" to "undefined",
+        "eval(\"do{try{3}finally{L:{5;if(1)break L;break}}}while(0)\")" to "3",
+        "eval(\"do{try{3}finally{L:{5;if(0)break L;break}}}while(0)\")" to "undefined",
+        "eval(\"do{try{3}finally{switch(1){case 0:break;case 1:7;break;case 2:continue}}}while(0)\")" to "3",
+        "eval(\"do{try{3}finally{switch(2){case 0:break;case 1:7;break;case 2:continue}}}while(0)\")" to "undefined",
+        "eval(\"try{3}finally{4;{5}}\")" to "3",
+        "eval(\"do{try{3}finally{try{4}finally{if(0)break}}}while(0)\")" to "3",
+        "eval(\"do{try{3}finally{try{4}finally{break}}}while(0)\")" to "undefined",
+        "eval(\"do{try{3}finally{try{4;break}finally{6}}}while(0)\")" to "4",
+        "eval(\"do{try{throw 1}catch(e){8}finally{if(0)break;9}}while(0)\")" to "8",
+        "eval(\"for(var i=0;i<3;i++){try{i}finally{if(i==1)continue}}\")" to "2",
+        "eval(\"2.5;do{try{3.5}finally{4.5;if(0)break}}while(0)\")" to "3.5",
+        "eval(\"L:{try{1}finally{try{2}finally{3;if(0)break L}}}\")" to "1",
+    )
+
+    @Test
+    fun evalInACatchClause() = assertAnswers(
+        "var e=\"o\"; try{throw 1}catch(e){eval(\"var e=2\"); var r=e} [r,e].join()" to "2,o",
+        "(function(){try{throw 1}catch(e){eval(\"var e=2\"); var r=e} return [r,e].join()})()" to "2,",
+        "try{throw 1}catch(e){eval(\"function e(){}\"); typeof e}" to "number",
+        "try{throw 1}catch(e){eval(\"for(var e in {k:1});\"); e}" to "k",
+        "try{throw 1}catch(e){with({}){eval(\"var e=3\")} e}" to "3",
+        "try{throw 1}catch(e){let y; eval(\"var e=3\"); e}" to "3",
+        "try{throw 1}catch([e]){eval(\"var e=3\")}" to "throws TypeError",
+        "try{throw [1]}catch([e]){eval(\"var e=3\")}" to "throws SyntaxError",
+        "try{throw 1}catch(e){let y; eval(\"var y\")}" to "throws SyntaxError",
+        "try{throw function(){return this===globalThis}}catch(e){e()}" to "true",
+    )
+
+    @Test
+    fun commaAfterAParenthesizedCall() = assertAnswers(
+        "var f=x=>x; (f(1),)" to "throws SyntaxError",
+        "function f(){} (new f(),)" to "throws SyntaxError",
+        "var a={b(){}}; (a.b(),)" to "throws SyntaxError",
+        "var f=x=>x; ((f(1),))" to "throws SyntaxError",
+        "var f=x=>x; [(f(1),)]" to "throws SyntaxError",
+        "var f=x=>x; var x=(f(1),);" to "throws SyntaxError",
+        "var f=x=>x; (f(1,))" to "1",
+        "var f=x=>x; ((f(1,)))" to "1",
+        "var a = async (b,) => b; a.length" to "1",
+        "(async (b,c,) => b).length" to "2",
+        "((b,) => b).length" to "1",
+        "var f=x=>x; (f(1,),)" to "throws SyntaxError",
+        "var f=x=>x; (f(1,)) + 1" to "2",
+    )
 }

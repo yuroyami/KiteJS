@@ -3448,6 +3448,9 @@ public object ScriptRuntime {
         return obj
     }
 
+    /** What a catch clause binds. A `var` of a direct eval may repeat a plain parameter (B.3.4), so it is no conflict. */
+    internal class CatchScope : NativeObject()
+
     public fun newCatchScope(t: Throwable, lastCatchScope: Scriptable?, exceptionName: String?, cx: Context, scope: Scriptable): Scriptable {
         val obj: Any?
         val cacheObj: Boolean
@@ -3488,7 +3491,7 @@ public object ScriptRuntime {
                 obj = errorObject
             }
         }
-        val catchScopeObject = NativeObject()
+        val catchScopeObject = CatchScope()
         if (exceptionName != null) catchScopeObject.defineProperty(exceptionName, obj, ScriptableObject.PERMANENT)
         if (cacheObj) catchScopeObject.associateValue(t, obj!!)
         return catchScopeObject

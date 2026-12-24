@@ -13,6 +13,8 @@ import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_ENTER_FUNCTION_BODY
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_INIT_BLOCK_FUNCTION
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_ANNEX_B_COPY
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_LOCAL_STORE
+import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_RESULT_RESTORE
+import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_RESULT_SAVE
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_CREATE_ITERATION_SCOPE
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_DESTRUCTURE
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_ENUM_CLOSE
@@ -360,7 +362,13 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
         val finallyRegister = getLocalBlockRef(node)
         addIndexOp(Icode_STARTSUB, finallyRegister)
         stackChange(-1)
+        val resultLocal = if (node.getIntProp(Node.KEEPS_RESULT_PROP, 0) != 0) allocLocal() else -1
+        if (resultLocal >= 0) addIndexOp(Icode_RESULT_SAVE, resultLocal)
         visitStatements(node, initialStackDepth)
+        if (resultLocal >= 0) {
+            addIndexOp(Icode_RESULT_RESTORE, resultLocal)
+            releaseLocal(resultLocal)
+        }
         addIndexOp(Icode_RETSUB, finallyRegister)
     }
 

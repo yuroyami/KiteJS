@@ -202,7 +202,11 @@ internal abstract class Icode {
         /** In the 16 bits an instruction has for its line: the line is that of the last Icode_LINE. */
         const val WIDE_LINE = 0xFFFF
 
-        const val MIN_ICODE = Icode_LINE4
+        // The value of the script, put in a local register and taken back from it.
+        const val Icode_RESULT_SAVE = Icode_LINE4 - 1
+        const val Icode_RESULT_RESTORE = Icode_RESULT_SAVE - 1
+
+        const val MIN_ICODE = Icode_RESULT_RESTORE
 
         // The steps of Icode_DESTRUCTURE.
         const val DESTRUCTURE_OPEN = 0
@@ -384,6 +388,8 @@ internal abstract class Icode {
             Icode_SUPER_PROP_INC_DEC -> "SUPER_PROP_INC_DEC"
             Icode_SUPER_ELEM_INC_DEC -> "SUPER_ELEM_INC_DEC"
             Icode_LINE4 -> "LINE4"
+            Icode_RESULT_SAVE -> "RESULT_SAVE"
+            Icode_RESULT_RESTORE -> "RESULT_RESTORE"
             Icode_ENUM_CLOSE -> "ENUM_CLOSE"
                 // An icode with no name.
                 else -> throw IllegalStateException(bytecode.toString())

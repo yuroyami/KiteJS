@@ -13,6 +13,8 @@ import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_ENTER_FUNCTION_BODY
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_INIT_BLOCK_FUNCTION
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_ANNEX_B_COPY
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_LOCAL_STORE
+import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_RESULT_RESTORE
+import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_RESULT_SAVE
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_CREATE_ITERATION_SCOPE
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_DESTRUCTURE
 import io.github.yuroyami.kitejs.rhino.Icode.Companion.Icode_ENUM_CLOSE
@@ -1982,6 +1984,18 @@ public class Interpreter : Evaluator {
                     val lexical = frame.scope as NativeWith
                     if (lexical.isObjectEnvironment) throw Kit.codeBug()
                     ScriptableObject.defineProperty(lexical.prototype!!, function.functionName, function, ScriptableObject.PERMANENT)
+                    return null
+                }
+                Icode_RESULT_SAVE -> {
+                    val local = state.indexReg + frame.idata.itsMaxVars
+                    stack[local] = frame.result
+                    sDbl[local] = frame.resultDbl
+                    return null
+                }
+                Icode_RESULT_RESTORE -> {
+                    val local = state.indexReg + frame.idata.itsMaxVars
+                    frame.result = stack[local]
+                    frame.resultDbl = sDbl[local]
                     return null
                 }
                 Icode_LOCAL_STORE -> {
