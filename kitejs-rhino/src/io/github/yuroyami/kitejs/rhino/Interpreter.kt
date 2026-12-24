@@ -595,9 +595,9 @@ public class Interpreter : Evaluator {
             val operand = stack[first]
             return when (step) {
                 Icode.DESTRUCTURE_OPEN -> OpenIterator.open(cx, scope, operand, pc).also { frame.openIterators!!.add(it) }
-                Icode.DESTRUCTURE_STEP -> {
+                Icode.DESTRUCTURE_STEP, Icode.DESTRUCTURE_SKIP -> {
                     val record = operand as OpenIterator
-                    val value = record.step(cx, scope)
+                    val value = record.step(cx, scope, skip = step == Icode.DESTRUCTURE_SKIP)
                     if (value !== Scriptable.NOT_FOUND) return value
                     forget(frame, record)
                     Undefined.instance
@@ -1270,10 +1270,7 @@ public class Interpreter : Evaluator {
                     return null
                 }
                 Token.URSH -> {
-                    val lDbl = stackDouble(frame, state.stackTop - 1)
-                    val rIntValue = stackInt32(frame, state.stackTop) and 0x1F
-                    stack[--state.stackTop] = DBL_MRK
-                    sDbl[state.stackTop] = (ScriptRuntime.toUint32(lDbl) ushr rIntValue).toDouble()
+                    doUnsignedShift(frame, state)
                     return null
                 }
                 Token.POS -> {
@@ -1394,7 +1391,7 @@ public class Interpreter : Evaluator {
                 Token.GETPROP_SUPER, Token.GETPROPNOWARN_SUPER -> {
                     val superObject = stack[state.stackTop]
                     if (superObject === DBL_MRK) throw Kit.codeBug()
-                    stack[state.stackTop] = ScriptRuntime.getSuperProp(superObject, state.stringReg!!, cx, frame.scope!!, thisValue(frame), op == Token.GETPROPNOWARN_SUPER)
+                    stack[state.stackTop] = ScriptRuntime.getSuperProp(superObject, state.stringReg!!, cx, frame.scope!!, superThis(frame), op == Token.GETPROPNOWARN_SUPER)
                     return null
                 }
                 Token.SETPROP -> {
@@ -1434,8 +1431,8 @@ public class Interpreter : Evaluator {
                     if (superObject === DBL_MRK) throw Kit.codeBug()
                     val id = stack[state.stackTop + 1]
                     stack[state.stackTop] =
-                        if (id !== DBL_MRK) ScriptRuntime.getSuperElem(superObject, id, cx, frame.scope!!, thisValue(frame))
-                        else ScriptRuntime.getSuperIndex(superObject, sDbl[state.stackTop + 1], cx, frame.scope!!, thisValue(frame))
+                        if (id !== DBL_MRK) ScriptRuntime.getSuperElem(superObject, id, cx, frame.scope!!, superThis(frame))
+                        else ScriptRuntime.getSuperIndex(superObject, sDbl[state.stackTop + 1], cx, frame.scope!!, superThis(frame))
                     return null
                 }
                 Token.SETELEM -> {
@@ -2375,7 +2372,11 @@ public class Interpreter : Evaluator {
             var fun_: Callable? = result.callable
             var funThisObj: Scriptable? = result.thisObj
             val funHomeObj = if (fun_ is BaseFunction) fun_.homeObject else null
-            if (op == Icode_CALL_ON_SUPER) funThisObj = thisValue(frame)
+            if (op == Icode_CALL_ON_SUPER) {
+                funThisObj = thisValue(frame)
+                // The method sees the primitive this one was called on.
+                if (frame.thisPrimitive != null) ScriptRuntime.markReceiver(funThisObj)
+            }
             if (op == Token.REF_CALL) {
                 val outArgs = spread ?: getArgsArray(stack, sDbl, state.stackTop + 1, state.indexReg)
                 stack[state.stackTop] = ScriptRuntime.callRef(fun_!!, funThisObj, outArgs, cx)
@@ -2753,6 +2754,22 @@ public class Interpreter : Evaluator {
         private fun stackDouble(frame: CallFrame, i: Int): Double {
             val x = frame.stack[i]
             return if (x !== DBL_MRK) ScriptRuntime.toNumber(x) else frame.sDbl[i]
+        }
+
+        private fun doUnsignedShift(frame: CallFrame, state: InterpreterState) {
+            val right = state.stackTop
+            val stack = frame.stack
+            val left = stack[right - 1]
+            if (left !== DBL_MRK && left !is Number) {
+                // Both operands are converted before a BigInt among them is refused.
+                val lNumeric = stackNumeric(frame, right - 1)
+                stack[right] = stackNumeric(frame, right)
+                stack[right - 1] = lNumeric
+            }
+            val lDbl = stackDouble(frame, right - 1)
+            val rIntValue = stackInt32(frame, right) and 0x1F
+            stack[--state.stackTop] = DBL_MRK
+            frame.sDbl[state.stackTop] = (ScriptRuntime.toUint32(lDbl) ushr rIntValue).toDouble()
         }
 
         private fun stackNumeric(frame: CallFrame, i: Int): Any {

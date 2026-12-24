@@ -20,6 +20,9 @@ public open class IdFunctionObject : BaseFunction {
         private set
     private var name: String? = null
 
+    /** The one built-in constructor of this kind that converts arguments is Error. */
+    override fun readsPrototypeFirst(args: Array<Any?>): Boolean = idcall is NativeError
+
     public constructor(idcall: IdFunctionCall, tag: Any?, id: Int, arity: Int) : super() {
         require(arity >= 0)
         this.idcall = idcall

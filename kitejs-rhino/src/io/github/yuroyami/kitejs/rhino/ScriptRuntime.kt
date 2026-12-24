@@ -1463,7 +1463,7 @@ public object ScriptRuntime {
         // made a plain object.
         val scope = scopeIn ?: TopLevel()
         TopLevel.clearIntrinsics(scope)
-        scope.put("global", scope, scope)
+        ScriptableObject.defineProperty(scope, "global", scope, ScriptableObject.DONTENUM)
         scope.associateValue(LIBRARY_SCOPE_KEY, scope)
         // ClassCache and ConcurrentFactory are LiveConnect and threading support, neither ported.
 
@@ -2250,9 +2250,13 @@ public object ScriptRuntime {
         return getObjectElem(asScriptableOrThrowUndefReadError(cx, scope, obj, elem), elem, cx)
     }
 
+    /** The receiver of a read through `super`: only a getter sees it, and strict code has any value as `this`. */
+    private fun superReceiver(cx: Context, scope: Scriptable, thisObject: Any?): Scriptable =
+        toReceiver(cx, thisObject, scope) ?: Undefined.SCRIPTABLE_UNDEFINED
+
     public fun getSuperElem(superObject: Any?, elem: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
         val superScriptable = asScriptableOrThrowUndefReadError(cx, scope, superObject, elem)
-        val thisScriptable = asScriptableOrThrowUndefReadError(cx, scope, thisObject, elem)
+        val thisScriptable = superReceiver(cx, scope, thisObject)
         return getSuperElem(elem, superScriptable, thisScriptable)
     }
 
@@ -2295,7 +2299,7 @@ public object ScriptRuntime {
 
     public fun getSuperProp(superObject: Any?, property: String, cx: Context, scope: Scriptable, thisObject: Any?, noWarn: Boolean): Any? {
         val superScriptable = asScriptableOrThrowUndefReadError(cx, scope, superObject, property)
-        val thisScriptable = asScriptableOrThrowUndefReadError(cx, scope, thisObject, property)
+        val thisScriptable = superReceiver(cx, scope, thisObject)
         return getSuperProp(superScriptable, thisScriptable, property, cx, noWarn)
     }
 
@@ -2327,7 +2331,7 @@ public object ScriptRuntime {
 
     public fun getSuperIndex(superObject: Any?, dblIndex: Double, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
         val superScriptable = asScriptableOrThrowUndefReadError(cx, scope, superObject, dblIndex)
-        val thisScriptable = asScriptableOrThrowUndefReadError(cx, scope, thisObject, dblIndex)
+        val thisScriptable = superReceiver(cx, scope, thisObject)
         val index = dblIndex.toInt()
         if (index.toDouble() == dblIndex && index >= 0) {
             val result = ScriptableObject.getSuperProperty(superScriptable, thisScriptable, index)
@@ -2470,6 +2474,17 @@ public object ScriptRuntime {
         if (sobj == null) {
             if (isName) return true
             throw undefDeleteError(obj, id)
+        }
+        if (isName) {
+            // The bindings of a block or a catch clause are permanent.
+            var s: Scriptable? = scope
+            while (s != null) {
+                if (s is NativeWith && s.prototype === sobj) {
+                    if (!s.isObjectEnvironment) return false
+                    break
+                }
+                s = s.parentScope
+            }
         }
         return wrapBoolean(deleteObjectElem(sobj, id, cx))
     }
@@ -2896,6 +2911,8 @@ public object ScriptRuntime {
         if (function is RefCallable) {
             return function.refCall(cx, thisObj, args)
         }
+        // The call runs first; only then is its value found to be no reference (ECMA-262, 13.15.2).
+        function.call(cx, getTopCallScope(cx), thisObj, args)
         throw constructError("ReferenceError", getMessageById("msg.no.ref.from.function", toString(function)))
     }
 
@@ -3025,6 +3042,14 @@ public object ScriptRuntime {
     public fun propIncrDecr(obj: Any?, id: String, cx: Context, incrDecrMask: Int): Any? = propIncrDecr(obj, id, cx, getTopCallScope(cx), incrDecrMask)
 
     public fun propIncrDecr(obj: Any?, id: String, cx: Context, scope: Scriptable, incrDecrMask: Int): Any? {
+        if (obj !is Scriptable && cx.languageVersion >= Context.VERSION_ES6) {
+            // The read and the write see the primitive, as `x.y += 1` does.
+            val value = getObjectProp(obj, id, cx, scope)
+            val number = if (value is Number || value is KBigInt) value else toNumeric(value)
+            val result = incrDecrResult(number, incrDecrMask)
+            setObjectProp(obj, id, result, cx, scope)
+            return if ((incrDecrMask and Node.POST_FLAG) != 0) number else result
+        }
         val start = asScriptableOrThrowUndefReadError(cx, scope, obj, id)
         var target: Scriptable? = start
         do {

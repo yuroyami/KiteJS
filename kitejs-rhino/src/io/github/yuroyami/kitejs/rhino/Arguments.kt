@@ -122,8 +122,9 @@ internal open class Arguments(private val activation: NativeCall, cx: Context) :
     }
 
     override fun delete(index: Int) {
-        if (index in args.indices) removeArg(index)
         super.delete(index)
+        // A property made permanent stays, with its value.
+        if (index in args.indices && !super.has(index, this)) removeArg(index)
     }
 
     override fun getIds(map: CompoundOperationMap, getNonEnumerable: Boolean, getSymbols: Boolean): Array<Any?> {

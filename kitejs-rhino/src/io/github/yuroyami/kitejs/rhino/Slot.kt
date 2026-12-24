@@ -47,10 +47,6 @@ public open class Slot {
         it.orderedNext = null
     }
 
-    /**
-     * True only for this base class. Upstream notes that too much code breaks if this is done any
-     * other way.
-     */
     /** True when the key may be an array index: a number, or a name that starts with a digit. */
     internal val mayBeIndex: Boolean
         get() {
@@ -62,6 +58,10 @@ public open class Slot {
     internal open val isAccessor: Boolean
         get() = false
 
+    /**
+     * True only for this base class. Upstream notes that too much code breaks if this is done any
+     * other way.
+     */
     internal open val isValueSlot: Boolean
         get() = true
 

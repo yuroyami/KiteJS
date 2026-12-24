@@ -40,8 +40,19 @@ internal class NativeString internal constructor(private val string: CharSequenc
     }
 
     override fun put(index: Int, start: Scriptable, value: Any?) {
-        if (index >= 0 && index < string.length) return
+        if (index >= 0 && index < string.length) {
+            if (Context.isCurrentContextStrict) throw ScriptRuntime.typeErrorById("msg.modify.readonly", index.toString())
+            return
+        }
         super.put(index, start, value)
+    }
+
+    override fun delete(index: Int) {
+        if (index >= 0 && index < string.length) {
+            if (Context.isCurrentContextStrict) throw ScriptRuntime.typeErrorById("msg.delete.property.with.configurable.false", index.toString())
+            return
+        }
+        super.delete(index)
     }
 
     override fun has(index: Int, start: Scriptable): Boolean {
@@ -95,6 +106,10 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val s = ScriptRuntime.toStringIdOrIndex(id)
             if (s.stringId == null && s.index >= 0 && s.index < string.length) {
                 val current = defaultIndexPropertyDescriptor(string[s.index].toString())
+                return AbstractEcmaObjectOperations.isCompatiblePropertyDescriptor(cx, isExtensible, desc, current)
+            }
+            if (s.stringId == "length") {
+                val current = DescriptorInfo(false, false, false, Scriptable.NOT_FOUND, Scriptable.NOT_FOUND, string.length)
                 return AbstractEcmaObjectOperations.isCompatiblePropertyDescriptor(cx, isExtensible, desc, current)
             }
         }

@@ -44,7 +44,7 @@ public object NativeGlobal {
             errorProto.isPlainObject = true
             errorProto.defineProperty("name", name, DONTENUM)
             errorProto.defineProperty("message", "", DONTENUM)
-            val ctor: BaseFunction
+            val ctor: LambdaConstructor
             if (error == TopLevel.NativeErrors.AggregateError) {
                 val target = LateBoundErrorTarget(NativeError::makeAggregate)
                 ctor = object : LambdaConstructor(scope, name, 2, target) {
@@ -56,6 +56,7 @@ public object NativeGlobal {
                 ctor = LambdaConstructor(scope, name, 1, target)
                 target.lateBoundCtor = ctor
             }
+            ctor.prototypeFirst = { true }
             ctor.setImmunePrototypeProperty(errorProto)
             ctor.prototype = nativeError
             errorProto.put("constructor", errorProto, ctor)

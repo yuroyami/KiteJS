@@ -316,7 +316,7 @@ internal object IteratorHelpers {
                 Kind.DROP -> {
                     while (remaining > 0) {
                         if (remaining != Double.POSITIVE_INFINITY) remaining--
-                        if (underlying.step(cx, scope) === Scriptable.NOT_FOUND) return Scriptable.NOT_FOUND
+                        if (underlying.step(cx, scope, skip = true) === Scriptable.NOT_FOUND) return Scriptable.NOT_FOUND
                     }
                     return underlying.step(cx, scope)
                 }

@@ -37,7 +37,8 @@ internal class CompletionValues private constructor() {
         var replaced = false
         for (statement in list.asReversed()) {
             statement(statement, needed && (!replaced || canJump(statement)))
-            if (hasValue(statement)) replaced = true
+            // What comes before a jump is the value the jump leaves with.
+            if (hasValue(statement)) replaced = true else if (canJump(statement)) replaced = false
         }
     }
 
@@ -77,25 +78,51 @@ internal class CompletionValues private constructor() {
         }
     }
 
+    /** The loops, switches and labels of a `finally` block that a jump inside it can name. */
+    private val inFinally = HashSet<Any?>()
+
+    /** Whether [node] is a `break` or `continue` that leaves the `finally` block around it. */
+    private fun leavesFinally(node: AstNode): Boolean = when (node) {
+        is BreakStatement -> node.breakTarget !in inFinally
+        is ContinueStatement -> node.targetLoop !in inFinally
+        else -> false
+    }
+
     /**
      * The value of a `finally` block counts only when a `break` or `continue` leaves it, so
-     * nothing else in there may store one.
+     * nothing else in there may store one. The list of a [switch] can be entered at every case.
      */
-    private fun finallyStatements(list: List<AstNode>) {
-        val jump = list.indexOfFirst { it is BreakStatement || it is ContinueStatement }
+    private fun finallyStatements(statements: List<AstNode>, switch: SwitchStatement? = null) {
+        val jump = statements.indexOfLast { leavesFinally(it) }
         if (jump >= 0) {
-            val before = list.subList(0, jump)
+            val before = statements.subList(0, jump)
             statements(before, true)
-            if (before.none { hasValue(it) }) resets.add(list[jump])
-            return
+            if (before.none { hasValue(it) }) resets.add(statements[jump])
+            // A case entered right at its jump leaves with no value of its own.
+            var fallsInto = false
+            for (case in switch?.cases ?: emptyList()) {
+                val own = case.statements ?: emptyList()
+                if (!fallsInto) own.firstOrNull()?.takeIf { it in before || it === statements[jump] }?.let { resets.add(it) }
+                fallsInto = own.isNotEmpty() && own.none { leavesFinally(it) }
+            }
         }
+        val list = statements.subList(jump + 1, statements.size)
         for (node in list) {
             when (node) {
                 is ExpressionStatement -> node.type = Token.EXPR_VOID
-                is LabeledStatement -> node.statement?.let { finallyStatements(listOf(it)) }
+                is LabeledStatement -> {
+                    inFinally.addAll(node.labels)
+                    node.statement?.let { finallyStatements(listOf(it)) }
+                }
                 is IfStatement -> finallyStatements(listOfNotNull(node.thenPart, node.elsePart))
-                is Loop -> node.body?.let { finallyStatements(listOf(it)) }
-                is SwitchStatement -> for (case in node.cases) finallyStatements(case.statements ?: emptyList())
+                is Loop -> {
+                    inFinally.add(node)
+                    node.body?.let { finallyStatements(listOf(it)) }
+                }
+                is SwitchStatement -> {
+                    inFinally.add(node)
+                    finallyStatements(node.cases.flatMap { it.statements ?: emptyList() }, node)
+                }
                 is WithStatement -> node.statement?.let { finallyStatements(listOf(it)) }
                 is TryStatement -> {
                     finallyStatements(listOfNotNull(node.tryBlock))
@@ -114,7 +141,15 @@ internal class CompletionValues private constructor() {
         is LabeledStatement -> node.statement?.let { hasValue(it) } == true
         is IfStatement, is Loop, is SwitchStatement, is WithStatement, is TryStatement -> true
         is FunctionNode -> false
-        is Block, is Scope -> children(node).any { hasValue(it) }
+        is Block, is Scope -> {
+            // One question for each child, or nested blocks would take time without end.
+            var value = false
+            for (child in children(node)) {
+                value = hasValue(child)
+                if (value || canJump(child)) break
+            }
+            value
+        }
         else -> false
     }
 

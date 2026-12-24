@@ -88,6 +88,11 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Rhino: `slice`, `set` and `copyWithin` of a typed array copy bytes, so a NaN keeps its payload (#301).
 - Rhino: the globals `Call`, `With`, `Script`, `CallSite`, `JavaException` and `isXMLName` are gone (#307).
 - Rhino: a shorter `length`, `push` and its relatives, `WeakMap`, `WeakSet`, `FinalizationRegistry`, `new Uint8Array(array)`, array spread and `Object.keys` of a typed array take time in line with the work (#308, #309, #310, #311, #312, #313).
+- Reading `x.y++` on a primitive, a `catch` whose block declares names, a destructuring target that is `super.x`, a directive after a function, patterns declared in a `switch` case, `delete` of a block binding, a call as an assignment target, writes to the characters of a String object in strict code, names of functions under a computed `__proto__`, the `this` of a proxy call and of a getter reached through `super`, and the completion value of statements before a jump now follow ECMA-262. The source text of an arrow function ends where its body ends.
+- The parser refuses `function**g(){}`, a name or `*` after `get`, `(a += 1) => 1`, `x = {} => 1`, `finally` without a block, a parenthesized pattern in the head of a `for`, and a statement in strict code that begins with a reserved word. It accepts `for await (async of x)` and a call with a trailing comma inside parentheses.
+- `indexOf`, `lastIndexOf` and `includes` no longer fail with a host exception when the start index shrinks the array, and copies and refills of long arrays keep their fast storage.
+- Iterator results are made with own properties, each built-in `next` accepts only its own kind of iterator, `Error` and the typed arrays read the new prototype before they convert their arguments, and the instruction budget and the interrupt hook reach every array method and iterator that walks a claimed length.
+- The global `global` is no longer enumerable.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

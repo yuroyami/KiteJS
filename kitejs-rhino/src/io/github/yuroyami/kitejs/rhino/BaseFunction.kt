@@ -191,12 +191,19 @@ public open class BaseFunction : ScriptableObject, Function {
      */
     internal open fun construct(cx: Context, scope: Scriptable, args: Array<Any?>, newTarget: Scriptable): Scriptable {
         if (newTarget === this) return construct(cx, scope, args)
+        val first = if (readsPrototypeFirst(args)) prototypeFor(cx, newTarget) else null
         val result = construct(cx, scope, args)
-        result.prototype = AbstractEcmaObjectOperations.getPrototypeFromConstructor(cx, newTarget) {
-            AbstractEcmaObjectOperations.intrinsicPrototype(cx, it, this)
-        }
+        result.prototype = first ?: prototypeFor(cx, newTarget)
         return result
     }
+
+    private fun prototypeFor(cx: Context, newTarget: Scriptable): Scriptable? =
+        AbstractEcmaObjectOperations.getPrototypeFromConstructor(cx, newTarget) {
+            AbstractEcmaObjectOperations.intrinsicPrototype(cx, it, this)
+        }
+
+    /** Whether [[Construct]] reads the `prototype` of newTarget before it converts [args]. */
+    protected open fun readsPrototypeFirst(args: Array<Any?>): Boolean = false
 
     /**
      * Builds the object that [construct] passes to [call] as `this`. Returning null says that

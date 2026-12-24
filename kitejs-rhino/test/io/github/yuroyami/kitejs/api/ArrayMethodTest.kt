@@ -40,7 +40,12 @@ class ArrayMethodTest {
     /** #278: a claimed length costs steps, not memory. */
     @Test
     fun aClaimedLengthReachesTheBudget() {
-        for (script in listOf("new Array(1e8).join('')", "[].sort.call({ length: 2 ** 31 - 2 })", "[].join.call({ length: 2 ** 31 - 2 }, '')")) {
+        for (script in listOf(
+            "new Array(1e8).join('')", "[].sort.call({ length: 2 ** 31 - 2 })", "[].join.call({ length: 2 ** 31 - 2 }, '')",
+            "new Set([].values.call({ length: 1e15 }))", "Math.max(...[].values.call({ length: 1e15 }))", "Array.from([].values.call({ length: 1e15 }))",
+            "[].every.call({ length: 1e15 }, x => x)", "[].reduce.call({ length: 1e15 }, x => x, 0)", "[].findLast.call({ length: 1e15 }, x => x)", "[].shift.call({ length: 1e15 })",
+            "[].unshift.call({ length: 1e15 }, 1)", "[].splice.call({ length: 1e9 }, 0)", "[].slice.call({ length: 1e9 })", "[].concat.call(new Array(4e9))",
+        )) {
             KiteJs(Rhino) { instructionBudget = 100_000 }.use { js ->
                 val message = assertFailsWith<JsEngineError>(script) { js.evaluate(script) }.message
                 assertTrue("more than 100000 instructions" in message.orEmpty(), "$script: $message")

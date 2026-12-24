@@ -440,6 +440,8 @@ internal class TokenStream(
                 ungetChar(c) // decrements cursor
                 var str = getStringFromBuffer() // mutates tokenEnd to point to cursor
                 tokenEnd = savedTokenEnd // restore tokenEnd
+                nameBeg = tokenBeg
+                nameEnd = if (c == EOF_CHAR) savedTokenEnd else cursor
 
                 if (isPrivateName) {
                     if (containsEscape && !isValidIdentifierName(str)) {
@@ -1817,6 +1819,12 @@ internal class TokenStream(
         private set
     var tokenEnd: Int = 0
         private set
+
+    private var nameBeg = -1
+    private var nameEnd = 0
+
+    /** Where the text of the last token ends. [tokenEnd] is one character further on after a name or keyword. */
+    internal val textEnd: Int get() = if (nameBeg == tokenBeg) nameEnd else tokenEnd
 
     /**
      * Whether the keyword `function` comes next from [from], the end of the token just scanned,

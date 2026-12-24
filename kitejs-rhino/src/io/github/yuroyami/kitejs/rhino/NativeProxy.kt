@@ -560,7 +560,7 @@ internal open class NativeProxy protected constructor(target: Scriptable, handle
         override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val target = getTargetThrowIfRevoked()
             // A primitive `this` reaches the trap and the target as the primitive it is.
-            val receiver = ScriptRuntime.takeReceiver(thisObj) ?: thisObj
+            val receiver = ScriptRuntime.takeReceiver(thisObj) ?: if (thisObj === Undefined.SCRIPTABLE_UNDEFINED) Undefined.instance else thisObj
 
             val argumentsList = cx.newArray(scope, args)
 

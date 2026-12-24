@@ -446,7 +446,11 @@ public class Parser(
         return currentFlaggedToken
     }
 
+    /** Where the last consumed token ends. */
+    private var lastTokenEnd = 0
+
     private fun consumeToken() {
+        lastTokenEnd = ts.textEnd
         currentFlaggedToken = Token.EOF
         lastTokenLineno = ts.tokenStartLineno
         lastTokenColumn = ts.tokenColumn
@@ -648,6 +652,7 @@ public class Parser(
 
                 val n: AstNode
                 if (tt == Token.FUNCTION) {
+                    inDirectivePrologue = false
                     consumeToken()
                     n = try {
                         function(
@@ -713,6 +718,12 @@ public class Parser(
         return root
     }
 
+    /**
+     * Where the expression that is the body of the last arrow function ends. The node itself does
+     * not know, as upstream gives the operand's bounds to a unary expression.
+     */
+    private var expressionBodyEnd = 0
+
     private fun parseFunctionBody(type: Int, fnNode: FunctionNode): AstNode {
         fnNode.parameterSlotNames = fnNode.symbolTable?.values?.filter { it.declType == Token.LP }?.map { it.name!! } ?: emptyList()
         fnNode.parameterBindingNames = fnNode.symbolTable?.values?.filter { it.declType == Token.LP || it.declType == Token.VAR }
@@ -746,6 +757,7 @@ public class Parser(
         try {
             if (isExpressionClosure) {
                 val returnValue = assignExpr()
+                expressionBodyEnd = lastTokenEnd
                 val n = ReturnStatement(returnValue.position, returnValue.length, returnValue)
                 // The expression closure flag is required on both nodes.
                 n.putProp(Node.EXPRESSION_CLOSURE_PROP, true)
@@ -770,6 +782,7 @@ public class Parser(
                             n = lastScannedComment()
                         }
                         Token.FUNCTION -> {
+                            inDirectivePrologue = false
                             consumeToken()
                             n = function(FunctionNode.FUNCTION_STATEMENT)
                         }
@@ -1043,8 +1056,8 @@ public class Parser(
                 !inUseStrictDirective && compilerEnv.languageVersion >= Context.VERSION_ES6
             // The same holds for `await` in a class static block or an async function.
             val awaitNameAllowed = type == FunctionNode.FUNCTION_EXPRESSION && !isAsync
-            if (matchToken(Token.NAME, true) ||
-                yieldNameAllowed && matchToken(Token.YIELD, true)
+            if (!isMethodDefiniton && (matchToken(Token.NAME, true) ||
+                    yieldNameAllowed && matchToken(Token.YIELD, true))
             ) {
                 name = createNameNode(true, Token.NAME)
                 // An ordinary function expression's own name uses Yield=false even when the
@@ -1068,7 +1081,7 @@ public class Parser(
                 }
             } else if (matchToken(Token.LP, true)) {
                 // Anonymous function: leave the name null.
-            } else if (matchToken(Token.MUL, true) &&
+            } else if (!isGenerator && !isMethodDefiniton && matchToken(Token.MUL, true) &&
                 compilerEnv.languageVersion >= Context.VERSION_ES6
             ) {
                 // ES6 generator function.
@@ -1263,6 +1276,8 @@ public class Parser(
                     arrowFunctionParams(fnNode, p, destructuring, destructuringDefault, paramNames)
                 }
             } else {
+                // Without parentheses there is one parameter, a plain name.
+                if (params !is Name) reportError("msg.no.parm", params!!.position, params.length)
                 arrowFunctionParams(fnNode, params, destructuring, destructuringDefault, paramNames)
             }
 
@@ -1289,7 +1304,9 @@ public class Parser(
             awaitContext = if (isAsync) AWAIT_OPERATOR else AWAIT_NAME
             val body = parseFunctionBody(FunctionNode.ARROW_FUNCTION, fnNode)
             fnNode.body = body
-            val end = functionSourceStart + body.position + body.length
+            val end =
+                if (body.getProp(Node.EXPRESSION_CLOSURE_PROP) != null) expressionBodyEnd
+                else functionSourceStart + body.position + body.length
             fnNode.setRawSourceBounds(functionSourceStart, end)
             fnNode.length = end - functionSourceStart
         } finally {
@@ -1410,7 +1427,7 @@ public class Parser(
                 // 14.2.1). Upstream checked them in strict code only.
                 addError("msg.dup.param.strict", paramName)
             }
-        } else if (params is Assignment) {
+        } else if (params is Assignment && params.type == Token.ASSIGN) {
             if (compilerEnv.languageVersion >= Context.VERSION_ES6) {
                 val rhs = params.right!!
                 val lhs = params.left!!
@@ -2029,7 +2046,9 @@ public class Parser(
             val tt = peekToken()
             val startsWithLet = tt == Token.NAME && ts.string == "let" && !ts.identifierEscaped &&
                 compilerEnv.languageVersion >= Context.VERSION_ES6
+            forAwaitHead = isForAwait && tt == Token.NAME && ts.string == "async"
             init = forLoopInit(tt)
+            forAwaitHead = false
             if (matchToken(Token.IN, true)) {
                 coverInitializer = -1
                 isForIn = true
@@ -2088,6 +2107,7 @@ public class Parser(
             if (mustMatchToken(Token.RP, "msg.no.paren.for.ctrl", true)) rp = ts.tokenBeg - forPos
 
             if (isForIn || isForOf) {
+                if (init is ParenthesizedExpression && removeParens(init) is DestructuringForm) reportError("msg.bad.for.in.lhs")
                 val fis = ForInLoop(forPos)
                 if (inUseStrictDirective) {
                     val names = ArrayList<String>()
@@ -2159,6 +2179,9 @@ public class Parser(
         pn.setLineColumnNumber(lineno, column)
         return pn
     }
+
+    /** True while the token after `for await (` is `async`. */
+    private var forAwaitHead = false
 
     private fun forLoopInit(tt: Int): AstNode {
         try {
@@ -2299,11 +2322,14 @@ public class Parser(
                 val catchNode = CatchClause(catchPos)
                 catchNode.setLineColumnNumber(catchLine, catchColumn)
                 pushScope(catchScope)
+                val parameterNames = ArrayList<String>()
+                boundNames(varName, parameterNames)
                 try {
                     statements(catchScope)
                 } finally {
                     popScope()
                 }
+                parameterNames.firstOrNull { catchScope.patternNames?.contains(it) == true }?.let { addError("msg.let.redecl", it) }
                 // The catch parameter conflicts with a let, const, class or function the block
                 // declares directly (ECMAScript 2015, 13.15.1), though not with a var (B.3.5). The
                 // names of a pattern conflict with a var too.
@@ -2316,9 +2342,9 @@ public class Parser(
                     }
                     if (clash != null) addError(clash, paramName)
                 } else if (varName != null) {
-                    val names = ArrayList<String>()
-                    boundNames(varName, names)
-                    names.firstOrNull { catchScope.getSymbol(it) != null || clashesWithBlock(catchScope, it) }?.let { addError("msg.let.redecl", it) }
+                    // A function deeper in the block is no var of the function around it either.
+                    notePatternNames(catchScope, varName)
+                    parameterNames.firstOrNull { catchScope.getSymbol(it) != null || clashesWithBlock(catchScope, it) }?.let { addError("msg.let.redecl", it) }
                 }
 
                 tryEnd = getNodeEnd(catchScope)
@@ -2342,6 +2368,12 @@ public class Parser(
         var finallyBlock: AstNode? = null
         if (matchToken(Token.FINALLY, true)) {
             finallyPos = ts.tokenBeg
+            var next = peekToken()
+            while (next == Token.COMMENT) {
+                consumeToken()
+                next = peekToken()
+            }
+            if (next != Token.LC) reportError("msg.no.brace.block")
             finallyBlock = statement()
             tryEnd = getNodeEnd(finallyBlock)
         }
@@ -2816,6 +2848,12 @@ public class Parser(
             (scope is SwitchStatement || (scope::class == Scope::class && scope.type == Token.BLOCK))
     }
 
+    private fun notePatternNames(scope: Scope, pattern: AstNode) {
+        val names = ArrayList<String>()
+        boundNames(pattern, names)
+        (scope.patternNames ?: HashSet<String>().also { scope.patternNames = it }).addAll(names)
+    }
+
     private fun variablesIn(declType: Int, pos: Int, isStatement: Boolean): VariableDeclaration {
         var end: Int
         val pn = VariableDeclaration(pos)
@@ -2843,6 +2881,7 @@ public class Parser(
                     reportError("msg.bad.assign.left", kidPos, end - kidPos)
                 }
                 markDestructuring(destructuring)
+                if (declType != Token.VAR) notePatternNames(currentScope!!, destructuring)
             } else {
                 // Simple variable name.
                 val matchedName = mustMatchToken(Token.NAME, "msg.bad.var", true)
@@ -2971,7 +3010,7 @@ public class Parser(
         (currentScriptOrFn as? FunctionNode)?.let { fn ->
             if (declType == Token.VAR && fn.parsingBody && name != null) fn.bodyVarNames.add(name)
         }
-        val scope = currentScope!!
+        val scope = currentScope!!.let { it.splitInto ?: it }
         if (declType == Token.FUNCTION && scope !== currentScriptOrFn &&
             compilerEnv.languageVersion >= Context.VERSION_ES6
         ) {
@@ -3103,7 +3142,7 @@ public class Parser(
                 val declaration = scope.getSymbol(name)?.declType
                 val plainBlockFunction = name in (scope.functionNamesWithin ?: emptySet()) &&
                     name !in (scope.nonPlainFunctionNamesWithin ?: emptySet())
-                if ((declaration == Token.LET || declaration == Token.CONST) && !plainBlockFunction) {
+                if ((declaration == Token.LET || declaration == Token.CONST) && !plainBlockFunction || scope.patternNames?.contains(name) == true) {
                     eligible = false
                     break
                 }
@@ -3661,13 +3700,14 @@ public class Parser(
         if (matchToken(Token.RP, true)) return null
 
         val result = mutableListOf<AstNode>()
+        var trailingComma = false
         val wasInForInit = inForInit
         inForInit = false
         try {
             do {
                 if (peekToken() == Token.RP) {
                     // Handles f1(a,) without breaking f1(a,b
-                    argumentsTrailingComma = true
+                    trailingComma = true
                     break
                 }
                 // An argument is an AssignmentExpression, so `f(yield 1)` needs no parentheses
@@ -3702,6 +3742,7 @@ public class Parser(
         }
 
         mustMatchToken(Token.RP, "msg.no.paren.arg", true)
+        argumentsTrailingComma = trailingComma
         return result
     }
 
@@ -4203,6 +4244,7 @@ public class Parser(
                 consumeToken()
                 // Got / or /=, which in this context means a regexp.
                 ts.readRegExp(tt)
+                lastTokenEnd = ts.tokenEnd
                 pos = ts.tokenBeg
                 end = ts.tokenEnd
                 val re = RegExpLiteral(pos, end - pos)
@@ -4319,7 +4361,8 @@ public class Parser(
 
         val length = ts.tokenEnd - begin
 
-        val hasTrailingComma = e.getIntProp(Node.TRAILING_COMMA, 0) == 1
+        // On a call it is the comma after the arguments.
+        val hasTrailingComma = e !is FunctionCall && e.getIntProp(Node.TRAILING_COMMA, 0) == 1
         if ((hasTrailingComma || coverInitializer >= 0 || e.type == Token.EMPTY) &&
             peekToken() != Token.ARROW
         ) {
@@ -4366,7 +4409,8 @@ public class Parser(
                     consumeToken()
                     return function(FunctionNode.FUNCTION_EXPRESSION, false, isAsync = true, asyncStart = namePos)
                 }
-                Token.NAME -> return asyncArrowParameter(namePos)
+                // The head of `for await (async of x)` is a plain name.
+                Token.NAME -> if (!(forAwaitHead && ts.string == "of" && !ts.identifierEscaped)) return asyncArrowParameter(namePos)
                 Token.LP -> asyncArrowHead = true
             }
         }
@@ -5547,6 +5591,9 @@ public class Parser(
         if ((word == "yield" || word == "let") && inUseStrictDirective && compilerEnv.languageVersion >= Context.VERSION_ES6) {
             reportError("msg.reserved.id", word)
         }
+        if (inUseStrictDirective && compilerEnv.languageVersion >= Context.VERSION_ES6 && word in STRICT_RESERVED_WORDS) {
+            reportError("msg.reserved.id", word!!)
+        }
         if (ts.escapedReservedWords.contains(pos) ||
             ("yield" == word && ts.escapedNames.contains(pos) &&
                 (currentScriptOrFn as? FunctionNode)?.isES6Generator == true)
@@ -5656,6 +5703,7 @@ public class Parser(
         }
         elements.add(createTemplateLiteralCharacters(posChars))
         end = ts.tokenEnd
+        lastTokenEnd = end
         pn.setElements(elements)
         pn.length = end - pos
         pn.setLineColumnNumber(lineno, column)
@@ -6078,7 +6126,7 @@ public class Parser(
         val elements = array.elements
         for ((index, element) in elements.withIndex()) {
             if (element.type == Token.EMPTY) {
-                parent.addChildToBack(destructureStep(Icode.DESTRUCTURE_STEP, createName(iteratorName)))
+                parent.addChildToBack(destructureStep(Icode.DESTRUCTURE_SKIP, createName(iteratorName)))
                 continue
             }
             if (element is Spread) {
@@ -6192,11 +6240,6 @@ public class Parser(
             return
         }
         if (left is Name && right != null && right.type == Token.FUNCTION) {
-            if (left.identifier == NativeObject.PROTO_PROPERTY) {
-                // Ignore this odd edge case.
-                return
-            }
-
             val fnIndex = right.getExistingIntProp(Node.FUNCTION_PROP)
             val functionNode = currentScriptOrFn!!.getFunctionNode(fnIndex)
             if (functionNode.type != 0 && functionNode.functionName == null) {
@@ -6491,7 +6534,9 @@ public class Parser(
                 } else {
                     type = Token.SETELEM
                 }
-                return Node(type, obj, id, right)
+                val store = Node(type, obj, id, right)
+                if (obj.type == Token.SUPER || left.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1) store.putIntProp(Node.SUPER_PROPERTY_ACCESS, 1)
+                return store
             }
 
             Token.GET_REF -> {
@@ -6649,6 +6694,8 @@ public class Parser(
         internal const val TI_CHECK_LABEL = 1 shl 17 // check for a label
 
         private const val PROP_ENTRY = 1
+        private val STRICT_RESERVED_WORDS = setOf("implements", "interface", "package", "private", "protected", "public", "static")
+
         private const val GET_ENTRY = 2
         private const val SET_ENTRY = 4
         private const val METHOD_ENTRY = 8

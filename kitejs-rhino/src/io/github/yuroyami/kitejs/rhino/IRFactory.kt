@@ -1038,7 +1038,7 @@ public class IRFactory(
 
                     // Only a function or class written directly as the value takes the property's
                     // name. The literal itself names it when the key is computed.
-                    val definition = Parser.anonymousFunctionDefinition(prop.value)
+                    val definition = if (prop.setsPrototype) null else Parser.anonymousFunctionDefinition(prop.value)
                     definition?.takesPropertyName = true
                     var right = transform(prop.value!!)
                     if (inferrableName != null && definition != null) {
@@ -1714,18 +1714,23 @@ public class IRFactory(
                 cb.removeChild(cond)
                 cb.removeChild(catchStatement)
 
+                // A block that declares names becomes a scope object of its own, which the jump
+                // has to leave first, so the jump goes outside the block. Upstream put it inside,
+                // and the catch parameter stayed visible after the statement.
+                val catchCode = if ((catchStatement as? Scope)?.symbolTable != null) Node(Token.BLOCK, catchStatement) else catchStatement
+
                 // Add a goto so the catch statement jumps out, prefixed with LEAVEWITH because
                 // try/catch produces "with" code that scopes the exception object.
-                catchStatement.addChildToBack(Node(Token.LEAVEWITH))
-                catchStatement.addChildToBack(makeJump(Token.GOTO, endCatch))
+                catchCode.addChildToBack(Node(Token.LEAVEWITH))
+                catchCode.addChildToBack(makeJump(Token.GOTO, endCatch))
 
                 // Build the condition "if" when there is one.
                 val condStmt: Node
                 if (cond.type == Token.EMPTY) {
-                    condStmt = catchStatement
+                    condStmt = catchCode
                     hasDefault = true
                 } else {
-                    condStmt = createIf(cond, catchStatement, null, catchLineno, catchColumn)
+                    condStmt = createIf(cond, catchCode, null, catchLineno, catchColumn)
                 }
 
                 // Create the scope object and store it in the catchScopeBlock register.
@@ -1735,14 +1740,9 @@ public class IRFactory(
                 catchScopeBlock.addChildToBack(catchScope)
 
                 // Add the "with" statement over the catch scope object.
-                catchScopeBlock.addChildToBack(
-                    createWith(
-                        createUseLocal(catchScopeBlock),
-                        condStmt,
-                        catchLineno,
-                        catchColumn,
-                    ),
-                )
+                val with = createWith(createUseLocal(catchScopeBlock), condStmt, catchLineno, catchColumn)
+                with.firstChild!!.putIntProp(Node.LEXICAL_SCOPE_PROP, 1)
+                catchScopeBlock.addChildToBack(with)
 
                 cb = cb.next
                 ++scopeIndex

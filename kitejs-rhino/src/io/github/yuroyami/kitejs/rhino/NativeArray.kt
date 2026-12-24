@@ -300,6 +300,9 @@ public class NativeArray : ScriptableObject {
         )
     }
 
+    /** How many elements this array has storage for, which bounds how long a copy of it may be laid out ahead. */
+    internal val storedCapacity: Long get() = (dense?.size ?: 0).toLong() + map.size()
+
     internal fun setDenseOnly(denseOnly: Boolean) {
         if (denseOnly && !this.denseOnly) throw IllegalArgumentException()
         this.denseOnly = denseOnly
@@ -334,7 +337,7 @@ public class NativeArray : ScriptableObject {
                 val kept = longVal.toInt()
                 // The slots past the length are empty already. A store four times too big gives memory back.
                 if (dense.size > MIN_SHRINK_SIZE && kept < dense.size / 4) {
-                    this.dense = Array(kept * 2) { if (it < kept) dense[it] else Scriptable.NOT_FOUND }
+                    this.dense = Array(maxOf(kept * 2, DEFAULT_INITIAL_CAPACITY)) { if (it < kept) dense[it] else Scriptable.NOT_FOUND }
                 } else dense.fill(Scriptable.NOT_FOUND, kept, length.toInt())
                 length = longVal
                 modCount++
@@ -1107,6 +1110,7 @@ public class NativeArray : ScriptableObject {
                 if (length > 0) {
                     i = 1
                     while (i <= length) {
+                        cx.addInstructionCount(1)
                         if (ArrayLikeAbstractOperations.hasElem(o, i)) setElem(cx, o, i - 1, getElem(cx, o, i))
                         else deleteElem(o, i - 1)
                         i++
@@ -1144,6 +1148,7 @@ public class NativeArray : ScriptableObject {
                 if (length > 0) {
                     var last = length - 1
                     while (last >= 0) {
+                        cx.addInstructionCount(1)
                         if (ArrayLikeAbstractOperations.hasElem(o, last)) setElem(cx, o, last + argc, getElem(cx, o, last))
                         else deleteElem(o, last + argc)
                         last--
@@ -1220,6 +1225,7 @@ public class NativeArray : ScriptableObject {
                         nar.dense = copy
                     } else {
                         for (last in begin until end) {
+                            cx.addInstructionCount(1)
                             if (ArrayLikeAbstractOperations.hasElem(o, last)) {
                                 defineElemOrThrow(cx, result as Scriptable, last - begin, getElem(cx, o, last))
                             }
@@ -1250,12 +1256,14 @@ public class NativeArray : ScriptableObject {
             if (delta > 0) {
                 var last = length - 1
                 while (last >= end) {
+                    cx.addInstructionCount(1)
                     if (ArrayLikeAbstractOperations.hasElem(o, last)) setElem(cx, o, last + delta, getElem(cx, o, last))
                     else deleteElem(o, last + delta)
                     last--
                 }
             } else if (delta < 0) {
                 for (last in end until length) {
+                    cx.addInstructionCount(1)
                     if (ArrayLikeAbstractOperations.hasElem(o, last)) setElem(cx, o, last + delta, getElem(cx, o, last))
                     else deleteElem(o, last + delta)
                 }
@@ -1263,6 +1271,7 @@ public class NativeArray : ScriptableObject {
                 // non-sparse array and delete from the end.
                 var k = length - 1
                 while (k >= length + delta) {
+                    cx.addInstructionCount(1)
                     deleteElem(o, k)
                     --k
                 }
@@ -1320,6 +1329,7 @@ public class NativeArray : ScriptableObject {
             // Otherwise, copy everything, one by one
             var dstpos = offset
             for (srcpos in 0 until srclen) {
+                cx.addInstructionCount(1)
                 val temp = getRawElem(arg, srcpos)
                 if (temp !== Scriptable.NOT_FOUND) {
                     ArrayLikeAbstractOperations.defineElem(cx, result, dstpos, temp)
@@ -1375,6 +1385,7 @@ public class NativeArray : ScriptableObject {
             }
             val result = ArrayLikeAbstractOperations.arraySpeciesCreate(cx, scope, o, maxOf(0, end - begin).toInt())
             for (slot in begin until end) {
+                cx.addInstructionCount(1)
                 val temp = getRawElem(o, slot)
                 if (temp !== Scriptable.NOT_FOUND) {
                     ArrayLikeAbstractOperations.defineElem(cx, result, slot - begin, temp)
@@ -1412,7 +1423,8 @@ public class NativeArray : ScriptableObject {
                 if (start > length - 1) return NEGATIVE_ONE
             }
             if (o is NativeArray) {
-                if (o.denseOnly) {
+                // The conversion of the start index can run script that shrinks the array.
+                if (o.denseOnly && length <= o.dense!!.size) {
                     val proto = o.prototype
                     val dense = o.dense!!
                     for (i in start.toInt() until length.toInt()) {
@@ -1464,7 +1476,7 @@ public class NativeArray : ScriptableObject {
                 if (start < 0) return NEGATIVE_ONE
             }
             if (o is NativeArray) {
-                if (o.denseOnly) {
+                if (o.denseOnly && length <= o.dense!!.size) {
                     val proto = o.prototype
                     val dense = o.dense!!
                     var i = start.toInt()
@@ -1513,7 +1525,7 @@ public class NativeArray : ScriptableObject {
             }
             val compareTo = if (args.isNotEmpty()) args[0] else Undefined.instance
             if (o is NativeArray) {
-                if (o.denseOnly) {
+                if (o.denseOnly && len <= o.dense!!.size) {
                     val proto = o.prototype
                     val dense = o.dense!!
                     for (i in k.toInt() until len.toInt()) {

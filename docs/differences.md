@@ -223,7 +223,8 @@ The global `Iterator` is the ES2025 abstract constructor. Rhino's legacy `Iterat
 
 ## Globals and leftovers of Rhino
 
-`InternalError` and `uneval` are the only globals that ECMAScript does not define. Upstream's
+`global` (another name for `globalThis`), `InternalError` and `uneval` are the only globals that
+ECMAScript does not define, and none of them is enumerable. Upstream's
 `Call`, `With`, `Script`, `CallSite`, `JavaException` and `isXMLName` are absent. Upstream also puts
 a static copy of many methods on their constructor, such as `Array.push` and `String.trim`, and
 `toSource` on the prototypes. Those stay.

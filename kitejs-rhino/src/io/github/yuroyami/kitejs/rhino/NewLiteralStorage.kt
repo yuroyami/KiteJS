@@ -185,9 +185,7 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
                 val symbolName = propKey.name
                 if (symbolName.isNotEmpty()) fun_.setFunctionName("$prefix[$symbolName]")
                 else if (prefix.isNotEmpty()) fun_.setFunctionName(prefix)
-            } else if (propKey != NativeObject.PROTO_PROPERTY) {
-                fun_.setFunctionName(prefix + propKey)
-            } else if (value.isShorthand) {
+            } else if (getterSettersField[index] != PROTOTYPE) {
                 fun_.setFunctionName(prefix + propKey)
             }
         }

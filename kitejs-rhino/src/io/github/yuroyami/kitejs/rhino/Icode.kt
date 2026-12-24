@@ -222,6 +222,9 @@ internal abstract class Icode {
         const val DESTRUCTURE_ASYNC_RESULT = 12
         const val DESTRUCTURE_ASYNC_CLOSED = 13
 
+        /** A step for an elision, which never reads the value. */
+        const val DESTRUCTURE_SKIP = 14
+
         // The operand byte of CLASS_ELEMENT: the kind of element in the low bits, then flags.
         const val CLASS_ELEMENT_METHOD = 0
         const val CLASS_ELEMENT_GETTER = 1

@@ -140,17 +140,17 @@ public class ES6Generator : ScriptableObject {
         try {
             val r = function!!.resumeGenerator(cx, scope, NativeGenerator.GENERATOR_SEND, savedState, value)
 
-            if (r is YieldStarResult) delegation = r else putProperty(result, ES6Iterator.VALUE_PROPERTY, r)
+            if (r is YieldStarResult) delegation = r else result.put(ES6Iterator.VALUE_PROPERTY, result, r)
             state = State.SUSPENDED_YIELD
         } catch (gce: NativeGenerator.GeneratorClosedException) {
             // A return() whose finally block yielded ends once the block does, with its value.
             state = State.COMPLETED
-            putProperty(result, ES6Iterator.VALUE_PROPERTY, gce.value)
+            result.put(ES6Iterator.VALUE_PROPERTY, result, gce.value)
         } catch (jse: JavaScriptException) {
             state = State.COMPLETED
             val thrown = jse.value
             if (thrown is NativeIterator.StopIteration) {
-                putProperty(result, ES6Iterator.VALUE_PROPERTY, thrown.value)
+                result.put(ES6Iterator.VALUE_PROPERTY, result, thrown.value)
             } else {
                 lineNumber = jse.lineNumber
                 lineSource = jse.lineSource
@@ -167,7 +167,7 @@ public class ES6Generator : ScriptableObject {
             // Any other exit, such as a stop of the host, ends the body as well.
             if (state != State.SUSPENDED_YIELD) {
                 state = State.COMPLETED
-                putProperty(result, ES6Iterator.DONE_PROPERTY, true)
+                result.put(ES6Iterator.DONE_PROPERTY, result, true)
             }
         }
         return delegation?.let { delegate(cx, scope, it) } ?: result
@@ -183,8 +183,8 @@ public class ES6Generator : ScriptableObject {
         val result = ES6Iterator.makeIteratorResult(cx, scope, false)
         if (state == State.COMPLETED) {
             if (op == NativeGenerator.GENERATOR_THROW) throw JavaScriptException(value, lineSource, lineNumber)
-            putProperty(result, ES6Iterator.VALUE_PROPERTY, value)
-            putProperty(result, ES6Iterator.DONE_PROPERTY, true)
+            result.put(ES6Iterator.VALUE_PROPERTY, result, value)
+            result.put(ES6Iterator.DONE_PROPERTY, result, true)
             return result
         }
 
@@ -206,17 +206,17 @@ public class ES6Generator : ScriptableObject {
 
         try {
             val r = function!!.resumeGenerator(cx, scope, op, savedState, throwValue)
-            if (r is YieldStarResult) delegation = r else putProperty(result, ES6Iterator.VALUE_PROPERTY, r)
+            if (r is YieldStarResult) delegation = r else result.put(ES6Iterator.VALUE_PROPERTY, result, r)
             // No exception means the generator can still run.
             state = State.SUSPENDED_YIELD
         } catch (gce: NativeGenerator.GeneratorClosedException) {
             state = State.COMPLETED
-            putProperty(result, ES6Iterator.VALUE_PROPERTY, gce.value)
+            result.put(ES6Iterator.VALUE_PROPERTY, result, gce.value)
         } catch (jse: JavaScriptException) {
             state = State.COMPLETED
             val thrown = jse.value
             if (thrown is NativeIterator.StopIteration) {
-                putProperty(result, ES6Iterator.VALUE_PROPERTY, thrown.value)
+                result.put(ES6Iterator.VALUE_PROPERTY, result, thrown.value)
             } else {
                 lineNumber = jse.lineNumber
                 lineSource = jse.lineSource
@@ -233,7 +233,7 @@ public class ES6Generator : ScriptableObject {
             if (state != State.SUSPENDED_YIELD) {
                 state = State.COMPLETED
                 delegee = null
-                putProperty(result, ES6Iterator.DONE_PROPERTY, true)
+                result.put(ES6Iterator.DONE_PROPERTY, result, true)
             }
         }
         return delegation?.let { delegate(cx, scope, it) } ?: result

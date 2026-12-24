@@ -62,6 +62,12 @@ public open class Scope(pos: Int = -1, len: Int = 1) : Jump() {
             this.top = if (value == null) this as ScriptNode else value.top
         }
 
+    /** The scope [splitScope] moved the names of this one to, where names found later belong too. */
+    internal var splitInto: Scope? = null
+
+    /** The names the let and const patterns directly in this scope bind, which get their symbols only after parsing. */
+    internal var patternNames: MutableSet<String>? = null
+
     /** Used only for code generation. */
     public fun clearParentScope() {
         parentScopeField = null
@@ -92,6 +98,7 @@ public open class Scope(pos: Int = -1, len: Int = 1) : Jump() {
             kids.clear()
             childScopeList = null
         }
+        newScope.patternNames = patternNames
         val table = symbolTable
         if (table != null && table.isNotEmpty()) {
             joinScopes(this, newScope)
@@ -180,6 +187,7 @@ public open class Scope(pos: Int = -1, len: Int = 1) : Jump() {
          */
         public fun splitScope(scope: Scope): Scope {
             val result = Scope(scope.position, scope.length)
+            scope.splitInto = result
             result.symbolTable = scope.symbolTable
             scope.symbolTable = null
             // Shared, not moved: the switch still checks its case functions against it, and the

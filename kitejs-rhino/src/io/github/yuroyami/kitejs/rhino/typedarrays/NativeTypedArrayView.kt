@@ -369,6 +369,8 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
          */
         internal fun init(cx: Context, scope: Scriptable, constructor: LambdaConstructor) {
             val s = scope as ScriptableObject
+            // AllocateTypedArray comes first, except for a length, which is converted before it.
+            constructor.prototypeFirst = { ScriptRuntime.isObject(it.firstOrNull()) }
 
             var ta = s.getAssociatedValue(TYPED_ARRAY_TAG) as LambdaConstructor?
             if (ta == null) {

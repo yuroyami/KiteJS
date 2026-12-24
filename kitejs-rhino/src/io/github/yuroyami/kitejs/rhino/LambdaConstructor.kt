@@ -22,6 +22,12 @@ public open class LambdaConstructor : LambdaFunction {
      * the `add` or `set` of a subclass for the entries it was given.
      */
     internal var initializer: ((cx: Context, scope: Scriptable, obj: Scriptable, args: Array<Any?>) -> Unit)? = null
+
+    /** Says for which arguments `new` reads the prototype before it converts them. */
+    internal var prototypeFirst: ((args: Array<Any?>) -> Boolean)? = null
+
+    override fun readsPrototypeFirst(args: Array<Any?>): Boolean = prototypeFirst?.invoke(args) == true
+
     private val flags: Int
 
     /** Callable both with and without `new`, and either way it returns a wired-up new object. */

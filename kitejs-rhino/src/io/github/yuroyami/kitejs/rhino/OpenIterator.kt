@@ -28,8 +28,11 @@ internal class OpenIterator(
     /** For a `for await` loop: the value of the last step, or what `return` answered. */
     private var pending: Any? = null
 
-    /** IteratorStep then IteratorValue: the next value, or [Scriptable.NOT_FOUND] once done. */
-    fun step(cx: Context, scope: Scriptable): Any? {
+    /**
+     * IteratorStep then IteratorValue: the next value, or [Scriptable.NOT_FOUND] once done. With
+     * [skip] the value is not read, and undefined stands for it.
+     */
+    fun step(cx: Context, scope: Scriptable, skip: Boolean = false): Any? {
         if (done) return Scriptable.NOT_FOUND
         // A step that throws leaves the record done, so nothing closes the iterator (7.4.5).
         done = true
@@ -37,7 +40,7 @@ internal class OpenIterator(
         val result = next.call(cx, scope, iterator, ScriptRuntime.emptyArgs)
         if (result !is Scriptable) throw ScriptRuntime.typeErrorById("msg.iterator.result.not.object", ScriptRuntime.toString(result))
         if (ScriptRuntime.toBoolean(read(result, ES6Iterator.DONE_PROPERTY))) return Scriptable.NOT_FOUND
-        val value = read(result, ES6Iterator.VALUE_PROPERTY)
+        val value = if (skip) Undefined.instance else read(result, ES6Iterator.VALUE_PROPERTY)
         done = false
         return value
     }

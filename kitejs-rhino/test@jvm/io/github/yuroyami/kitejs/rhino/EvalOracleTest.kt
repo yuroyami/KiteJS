@@ -1485,7 +1485,8 @@ class EvalOracleTest {
         "Object.getOwnPropertyDescriptor('abc', 1).enumerable", "'abc'.hasOwnProperty(1)", "'abc'.hasOwnProperty('length')",
         "'abc'.propertyIsEnumerable(0)", "'abc'.propertyIsEnumerable('length')", "1 in new String('ab')", "5 in new String('ab')",
         "var s = new String('ab'); s[0] = 'z'; s[0]", "var s = new String('ab'); s.x = 1; s.x", "var s = new String('ab'); s[5] = 'z'; s[5]",
-        "var s = new String('ab'); s.length = 9; s.length", "delete new String('ab')[0]", "'use strict'; delete new String('ab')[0]",
+        // A strict `delete` of a character throws here, which upstream does not do (ScopeAndGrammarTest).
+        "var s = new String('ab'); s.length = 9; s.length", "delete new String('ab')[0]",
         "'abc'.isWellFormed()", "'\\uD800'.isWellFormed()", "'\\uDC00\\uD800'.isWellFormed()", "'\\uD800a'.toWellFormed().charCodeAt(0)",
         "'a\\uD83D\\uDE00b'.toWellFormed().length", "'\\uD800\\uD800'.toWellFormed().charCodeAt(1)",
         "'abc' < 'abd'", "'a' + 1 + 2", "'abc' == new String('abc')", "new String('a') == new String('a')", "'abc'.constructor === String",

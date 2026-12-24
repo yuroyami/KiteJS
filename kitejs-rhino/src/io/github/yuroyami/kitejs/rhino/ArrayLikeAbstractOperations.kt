@@ -136,6 +136,7 @@ public object ArrayLikeAbstractOperations {
         val increment = if (backwards) -1L else 1L
         var i = start
         while (i != end) {
+            cx.addInstructionCount(1)
             val innerArgs = arrayOfNulls<Any?>(3)
             val elem = if (readEveryIndex || isFind(operation)) getElem(o, i) else getRawElem(o, i)
             if (elem === Scriptable.NOT_FOUND) {
@@ -175,7 +176,7 @@ public object ArrayLikeAbstractOperations {
                 c = ScriptableObject.getProperty(c, SymbolKey.SPECIES)
                 if (c == null || c === Scriptable.NOT_FOUND) c = Undefined.instance
             }
-            if (!Undefined.isUndefined(c)) {
+            if (c !== Scriptable.NOT_FOUND && !Undefined.isUndefined(c)) {
                 if (c === TopLevel.cachedBuiltinCtor(ScriptableObject.getTopLevelScope(scope), TopLevel.Builtins.Array)) return newArrayLike(cx, scope, o, length)
                 if (AbstractEcmaObjectOperations.isConstructor(c)) {
                     return (c as Constructable).construct(cx, scope, arrayOf(length.toDouble()))
@@ -188,7 +189,7 @@ public object ArrayLikeAbstractOperations {
 
     /** A new array of [length] holes, which has its storage when [source] shows that so many elements exist. */
     private fun newArrayLike(cx: Context, scope: Scriptable, source: Scriptable, length: Int): Scriptable =
-        if (source is NativeArray && source.denseOnly && length <= source.length && length > 0) {
+        if (source is NativeArray && length <= source.length && length > 0 && (source.denseOnly || length <= 2 * source.storedCapacity)) {
             cx.newArray(scope, Array(length) { Scriptable.NOT_FOUND })
         } else {
             cx.newArray(scope, length)
@@ -309,6 +310,7 @@ public object ArrayLikeAbstractOperations {
         val movingLeft = operation == ReduceOperation.REDUCE
         var value: Any? = if (args.size > 1) args[1] else Scriptable.NOT_FOUND
         for (i in 0 until length) {
+            cx.addInstructionCount(1)
             val index = if (movingLeft) i else (length - 1 - i)
             val elem = if (readEveryIndex) getElem(o, index) else getRawElem(o, index)
             if (elem === Scriptable.NOT_FOUND) continue

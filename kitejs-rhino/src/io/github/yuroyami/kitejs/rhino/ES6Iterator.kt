@@ -29,6 +29,7 @@ public abstract class ES6Iterator : ScriptableObject {
     protected abstract fun nextValue(cx: Context, scope: Scriptable): Any?
 
     protected open fun next(cx: Context, scope: Scriptable): Any? {
+        cx.addInstructionCount(1)
         var value: Any? = Undefined.instance
         val done = isDone(cx, scope) || exhausted
         if (!done) {
@@ -45,6 +46,8 @@ public abstract class ES6Iterator : ScriptableObject {
      * script can tell.
      */
     internal fun step(cx: Context, scope: Scriptable): Any? {
+        // Native code walks a list of claimed length here, so the budget and the interrupt hook have to reach it.
+        cx.addInstructionCount(1)
         if (isDone(cx, scope) || exhausted) {
             exhausted = true
             return Scriptable.NOT_FOUND
@@ -76,7 +79,7 @@ public abstract class ES6Iterator : ScriptableObject {
         internal fun init(scope: ScriptableObject, sealed: Boolean, prototype: ScriptableObject, tag: String) {
             prototype.parentScope = scope
             prototype.prototype = iteratorPrototype(scope, sealed)
-            val next = NextFunction(scope, SerializableCallable { cx, s, thisObj, args -> js_next(cx, s, thisObj, args) })
+            val next = NextFunction(scope, SerializableCallable { cx, s, thisObj, args -> js_next(cx, s, thisObj, tag) })
             defineProperty(prototype, NEXT_METHOD, next, DONTENUM)
             prototype.defineProperty(SymbolKey.TO_STRING_TAG, prototype.className, DONTENUM or READONLY)
             if (sealed) prototype.sealObject()
@@ -108,19 +111,21 @@ public abstract class ES6Iterator : ScriptableObject {
                 next is NextFunction && getTopLevelScope(next.declarationScope!!) === getTopLevelScope(scope)
             }
 
-        private fun realThis(thisObj: Scriptable?): ES6Iterator =
-            LambdaConstructor.convertThisObject<ES6Iterator>(thisObj)
-
-        private fun js_next(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
-            realThis(thisObj).next(cx, scope)
+        /** The `next` of each kind of iterator takes its own kind only, and not the prototype, which has no tag. */
+        private fun js_next(cx: Context, scope: Scriptable, thisObj: Scriptable?, tag: String): Any? {
+            val iterator = LambdaConstructor.convertThisObject<ES6Iterator>(thisObj)
+            if (iterator.tagValue != tag) throw ScriptRuntime.typeErrorById("msg.this.not.instance", tag)
+            return iterator.next(cx, scope)
+        }
 
         internal fun makeIteratorResult(cx: Context, scope: Scriptable, done: Boolean): Scriptable =
             makeIteratorResult(cx, scope, done, Undefined.instance)
 
         internal fun makeIteratorResult(cx: Context, scope: Scriptable, done: Boolean, value: Any?): Scriptable {
             val iteratorResult = cx.newObject(scope)
-            putProperty(iteratorResult, VALUE_PROPERTY, value)
-            putProperty(iteratorResult, DONE_PROPERTY, done)
+            // Own properties, whatever setters Object.prototype has.
+            defineProperty(iteratorResult, VALUE_PROPERTY, value, EMPTY)
+            defineProperty(iteratorResult, DONE_PROPERTY, done, EMPTY)
             return iteratorResult
         }
     }
