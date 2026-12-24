@@ -71,6 +71,13 @@ internal const val GLUE: String = """(function () {
             view().setBigUint64(out, BigInt(Math.round(ms * 1000000)), true);
             return 0;
         },
+        // The seeds of the hash tables and of Math.random.
+        random_get: function (out, length) {
+            var bytes = new Uint8Array(memory.buffer, out, length);
+            if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+            else for (var i = 0; i < length; i++) bytes[i] = Math.random() * 256;
+            return 0;
+        },
         fd_write: function (fd, iovs, count, written) {
             var dv = view();
             var total = 0;

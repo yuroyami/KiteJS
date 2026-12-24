@@ -7,7 +7,7 @@ engines to choose from behind one API.
   ship and no code generation at runtime: the parser, the regular expressions, the date arithmetic
   and the big integer arithmetic are all computed in Kotlin, so a script gives the same answer on
   Android, iOS, the JVM, the browser and a server.
-- **QuickJS** is QuickJS-ng 0.17.0, the C engine, compiled into each target. It runs newer
+- **QuickJS** is QuickJS-ng 0.19.0, the C engine, compiled into each target. It runs newer
   JavaScript, it is several times faster, and it can cap the memory a script takes.
 
 ```kotlin

@@ -52,6 +52,13 @@ class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
         assertEquals(2, js.evaluate("1 + 1").asInt())
     }
 
+    @Test
+    fun theStackTraceSettingsHoldOnToNoOldValue() = withEngine({ memoryLimit = 30_000_000 }) { js ->
+        js.evaluate("for (var i = 0; i < 3000; i++) Error.stackTraceLimit = { big: 'x'.repeat(50000) + i }")
+        js.evaluate("for (var i = 0; i < 3000; i++) { Error.prepareStackTrace = { big: 'x'.repeat(50000) + i }; try { null.x } catch (e) {} }")
+        assertEquals(2, js.evaluate("1 + 1").asInt())
+    }
+
     /** Without close, the dead scripts fill the limit before the host's collector takes them, near run 190. */
     @Test
     fun aClosedScriptGivesItsMemoryBackAtOnce() = withEngine({ memoryLimit = 16L shl 20 }) { js ->

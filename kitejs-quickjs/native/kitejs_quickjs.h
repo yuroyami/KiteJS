@@ -73,7 +73,7 @@ typedef int32_t (*kite_host_call_fn)(int32_t engine, int32_t fn, int32_t argc);
 typedef int32_t (*kite_host_interrupt_fn)(int32_t engine);
 /* Milliseconds since the epoch. */
 typedef double (*kite_host_now_fn)(int32_t engine);
-/* Minutes local time is behind UTC at [time] ms since the epoch. */
+/* Seconds local time is behind UTC at [time] ms since the epoch. */
 typedef int32_t (*kite_host_tz_offset_fn)(int32_t engine, double time);
 
 #if !defined(__wasm__)
@@ -90,7 +90,7 @@ void kite_free(KiteEngine *e);
 void kite_enter(KiteEngine *e);
 /* How much budget the next call has; zero or less means no limit. */
 void kite_set_budget(KiteEngine *e, double budget);
-/* "QuickJS-ng 0.17.0" and so on. */
+/* "QuickJS-ng 0.19.0" and so on. */
 const char *kite_version(void);
 /* Whether the interrupt callback is asked; KITE_OPT_INTERRUPT turns it on from the start. */
 void kite_ask_host(KiteEngine *e, int32_t ask);

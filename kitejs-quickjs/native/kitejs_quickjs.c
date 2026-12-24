@@ -173,7 +173,7 @@ static int ran_out_of_memory(KiteEngine *e)
     return e->stop_reason == KITE_STOP_MEMORY;
 }
 
-static int interrupt_handler(JSRuntime *rt, void *opaque)
+static int interrupt_handler(JSContext *ctx, void *opaque)
 {
     KiteEngine *e = opaque;
     if (ran_out_of_memory(e) || e->stop_reason != KITE_STOP_NONE)
@@ -202,14 +202,14 @@ static int interrupt_handler(JSRuntime *rt, void *opaque)
     return 0;
 }
 
-static int64_t now_hook(JSContext *ctx)
+static int64_t now_hook(void *opaque)
 {
-    return (int64_t)kite_host_now(engine_of(ctx)->id);
+    return (int64_t)kite_host_now(((KiteEngine *)opaque)->id);
 }
 
-static int tz_offset_hook(JSContext *ctx, int64_t time)
+static int tz_offset_hook(void *opaque, int64_t time)
 {
-    return kite_host_tz_offset(engine_of(ctx)->id, (double)time);
+    return kite_host_tz_offset(((KiteEngine *)opaque)->id, (double)time);
 }
 
 /* Throws an error no catch in the script sees, for a host that threw. */
@@ -382,7 +382,14 @@ KiteEngine *kite_new(int32_t id, double memory_limit, double stack_size, int32_t
     if (!e)
         return NULL;
     e->id = id;
-    e->rt = JS_NewRuntime2(&kite_malloc_functions, NULL);
+    JSRuntimeOptions runtime = {
+        .version = JS_RUNTIME_OPTIONS_VERSION,
+        .malloc_functions = &kite_malloc_functions,
+        .realtime_clock = (options & KITE_OPT_CLOCK) ? now_hook : NULL,
+        .timezone_offset = (options & KITE_OPT_TIME_ZONE) ? tz_offset_hook : NULL,
+        .clock_opaque = e,
+    };
+    e->rt = JS_NewRuntime3(&runtime);
     if (!e->rt)
         goto fail;
     if (memory_limit > 0)
@@ -406,8 +413,6 @@ KiteEngine *kite_new(int32_t id, double memory_limit, double stack_size, int32_t
     if (JS_NewClass(e->rt, e->host_class, &host_token) < 0)
         goto fail;
     JS_SetInterruptHandler(e->rt, interrupt_handler, e);
-    JS_KiteSetDateHooks(e->rt, (options & KITE_OPT_CLOCK) ? now_hook : NULL,
-                        (options & KITE_OPT_TIME_ZONE) ? tz_offset_hook : NULL);
     e->ask_host = (options & KITE_OPT_INTERRUPT) != 0;
     if (options & KITE_OPT_REJECTIONS)
         JS_SetHostPromiseRejectionTracker(e->rt, rejection_tracker, e);

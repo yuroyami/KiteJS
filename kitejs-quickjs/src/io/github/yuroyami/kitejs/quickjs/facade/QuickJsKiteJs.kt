@@ -521,9 +521,10 @@ internal class QuickJsKiteJs private constructor(
         0.0
     }
 
+    /** The seconds that local time is behind UTC at [time]. */
     fun hostTimeZoneOffset(time: Double): Int = try {
         val millis = if (time.isNaN()) 0L else time.coerceIn(-8.64e15, 8.64e15).toLong()
-        -config.timeZone.offsetAt(Instant.fromEpochMilliseconds(millis)).totalSeconds / 60
+        -config.timeZone.offsetAt(Instant.fromEpochMilliseconds(millis)).totalSeconds
     } catch (t: Throwable) {
         hostFailure = t
         0

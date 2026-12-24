@@ -21,7 +21,7 @@ commonMain.dependencies {
 
 | | Rhino | QuickJS |
 |---|---|---|
-| What it is | Mozilla Rhino's interpreter, ported to common Kotlin | QuickJS-ng 0.17.0, the C engine, compiled into each target |
+| What it is | Mozilla Rhino's interpreter, ported to common Kotlin | QuickJS-ng 0.19.0, the C engine, compiled into each target |
 | Language | ES5.1 and most of ES2015 and later, async generators and `for await` included | ES2023 and most of what came after |
 | Native code | None | A static library, a JNI library or a WebAssembly module, depending on the target |
 | Size it adds | Kotlin code only | About 1 MB of native code per platform, about 360 KB gzipped on the web |

@@ -1,6 +1,6 @@
 # Module kitejs-quickjs
 
-The QuickJS-ng engine, version 0.17.0, bound to the KiteJS API. Open it with `KiteJs(QuickJs) { }`
+The QuickJS-ng engine, version 0.19.0, bound to the KiteJS API. Open it with `KiteJs(QuickJs) { }`
 and use it the way the `kitejs-api` module describes; `QuickJsConfig` adds what is QuickJS's own,
 a memory limit and a stack size.
 

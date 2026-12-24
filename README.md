@@ -41,7 +41,7 @@ iterator helpers, `Proxy`, `Reflect`, `BigInt`, `WeakRef`, typed arrays over res
 buffers with `Atomics`, optional chaining, the full regular expression syntax and ES
 modules.
 
-**QuickJS** is QuickJS-ng 0.17.0, the C engine, compiled in: a static library on Kotlin/Native, a
+**QuickJS** is QuickJS-ng 0.19.0, the C engine, compiled in: a static library on Kotlin/Native, a
 JNI library inside the jar, a JNI library per ABI on Android (in the `kitejs-quickjs-android-natives`
 jar that comes with it), and a WebAssembly module on JavaScript and Wasm. It runs
 ES2023 and most of what came after, it was between 3 and 12 times faster than Rhino on the JVM in

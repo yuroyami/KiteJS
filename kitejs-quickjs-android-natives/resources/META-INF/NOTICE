@@ -54,7 +54,8 @@ license:
   Rhino uses java.util.WeakHashMap for WeakMap and WeakSet, which common Kotlin
   has no equivalent of. WeakRef is what KiteJS builds its own weak-keyed map on.
 
-kitejs-quickjs carries QuickJS-ng 0.17.0 (https://github.com/quickjs-ng/quickjs)
+kitejs-quickjs carries QuickJS-ng 0.19.0, commit
+1be9d97 (https://github.com/quickjs-ng/quickjs)
 in kitejs-quickjs/native/quickjs, with the few changes KiteJS needs recorded in
 kitejs-quickjs/native/kitejs-quickjs.patch. QuickJS-ng is Copyright Fabrice
 Bellard, Charlie Gordon, Ben Noordhuis and the QuickJS-ng contributors, under

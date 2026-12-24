@@ -108,6 +108,9 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - `super.x` in strict code sees a `this` that is `null`, `undefined` or a primitive as it is, for getters, setters and proxies.
 - `Math.sumPrecise` gives `Infinity` for every sum past the largest number, and a value on `Object.prototype` no longer breaks `Map` and `Set`.
 - Strict code refuses `eval` and `arguments` as names in every parameter and `catch` pattern, and `({* *d(){}})` is a syntax error.
+- QuickJS: the engine is QuickJS-ng 0.19.0, commit 1be9d97, up from 0.17.0. It fixes the leaks through `Error.stackTraceLimit` and `Error.prepareStackTrace`, `Function.prototype.toString` of a revoked proxy, Date setters with a non-finite argument, template literals that called `String.prototype.concat`, `Iterator.prototype.drop`, and the `length` of a function whose rest parameter is a pattern (#170 to #176).
+- QuickJS: a local time around a daylight saving change is the right instant, and offsets before standard time have their seconds (#183, #376).
+- QuickJS: `{...'abc'}` copies the characters (#169), a negative BigInt compares by value with a negative fraction (#367), `'a'.link()` takes `undefined` as text (#379), and labels that jump to each other compile (#222).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
