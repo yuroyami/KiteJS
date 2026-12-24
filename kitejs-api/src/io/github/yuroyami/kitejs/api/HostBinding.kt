@@ -6,6 +6,8 @@ package io.github.yuroyami.kitejs.api
 
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
+import kotlin.reflect.KType
+import kotlin.reflect.typeOf
 
 /** How a property behaves. The defaults match what `obj.x = 1` gives you in a script. */
 public class PropertyFlags(public val writable: Boolean = true, public val enumerable: Boolean = true, public val configurable: Boolean = true)
@@ -120,9 +122,18 @@ public class BindScope<T : Any> internal constructor(private val obj: JsObject, 
         obj.getter(name) { prop.get(instance) }
     }
 
-    /** Exposes a Kotlin property a script can also write. */
-    public fun property(name: String, prop: KMutableProperty1<T, Any?>) {
-        obj.accessor(name, read = { prop.get(instance) }, write = { v -> prop.set(instance, v.toKotlin()) })
+    /**
+     * Exposes a Kotlin property a script can also write. What it writes is converted to [V] by the
+     * rules of [convertTo], and a value that has no such form is a `TypeError` in the script.
+     */
+    public inline fun <reified V> property(name: String, prop: KMutableProperty1<T, V>) {
+        writableProperty(name, typeOf<V>(), { prop.get(it) }) { target, value -> prop.set(target, value as V) }
+    }
+
+    @PublishedApi
+    internal fun writableProperty(name: String, type: KType, read: (T) -> Any?, write: (T, Any?) -> Unit) {
+        val argument = ArgumentType(type)
+        obj.accessor(name, read = { read(instance) }, write = { v -> write(instance, argument.convert(v)) })
     }
 
     /** Exposes a Kotlin function under [name]. */
@@ -150,53 +161,61 @@ public fun <T : Any> JsObject.bind(name: String, instance: T, build: BindScope<T
 
 // ---- Typed function shapes -------------------------------------------------------------------
 
-/** Reads a [JsValue] as [T], coercing the way JavaScript would where that makes sense. */
-public inline fun <reified T> JsValue.convertTo(): T {
-    val out: Any? = when (T::class) {
-        JsValue::class -> this
-        Boolean::class -> asBoolean()
-        Double::class -> asDouble()
-        Float::class -> asDouble().toFloat()
-        Int::class -> asInt()
-        Long::class -> asLong()
-        String::class -> asString()
-        KBigInt::class -> asBigInt()
-        JsObject::class -> asObject()
-        JsArray::class -> asArray()
-        JsFunction::class -> asFunction()
-        JsSymbol::class -> asSymbol()
-        List::class -> asArray().toList()
-        Map::class -> asObject().toMap()
-        else -> toKotlin()
-    }
-    return out as T
-}
+/**
+ * Reads a [JsValue] as [T].
+ *
+ * | [T] | What it takes |
+ * |---|---|
+ * | `Double`, `Float`, `String`, `Boolean` | Any value, by the conversions of JavaScript, as [JsValue.asDouble] and the others do |
+ * | `Int`, `Long`, `Short`, `Byte` | A number that is an exact integer in the range, else a `RangeError`. `Long` takes a BigInt too |
+ * | `Char` | A string of one UTF-16 code unit |
+ * | [KBigInt], [JsObject], [JsArray], [JsFunction], [JsSymbol] | That kind of value and no other |
+ * | [JsValue] | Any value, as it is |
+ * | `List`, `Set`, `Collection`, `Iterable`, the primitive arrays | An array, whose elements are converted too |
+ * | `Map` | An object, whose keys and values are converted too |
+ * | `ByteArray` | An `ArrayBuffer`, a typed array, a `DataView`, or an array of bytes |
+ * | `Any` | What [JsValue.toKotlin] gives |
+ *
+ * A nullable [T] is null for `null` and `undefined`. A type that is not in the table throws a
+ * [JsEngineError] that names it.
+ */
+@Throws(JsException::class)
+public inline fun <reified T> JsValue.convertTo(): T = convertTo(typeOf<T>()) as T
 
-/** A one-argument host function, with the argument and the answer converted for you. */
+@PublishedApi
+internal fun JsValue.convertTo(type: KType): Any? = ArgumentType(type).convert(this)
+
+/**
+ * A one-argument host function, with the argument and the answer converted for you: see
+ * [convertTo]. A missing argument is `undefined`. When one cannot be converted, the script gets the
+ * error and can catch it. A type that no value can be converted to is refused here, with a [JsEngineError].
+ */
+@Throws(JsException::class)
 public inline fun <reified A, reified R> JsObject.function(
     name: String,
     crossinline body: (A) -> R,
-): JsFunction = function(name, 1) { args -> body(args.getOrElse(0) { JsValue.undefined }.convertTo<A>()) }
+): JsFunction = typedFunction(name, listOf(typeOf<A>())) { args -> body(args[0] as A) }
 
 /** A two-argument host function. */
+@Throws(JsException::class)
 public inline fun <reified A, reified B, reified R> JsObject.function(
     name: String,
     crossinline body: (A, B) -> R,
-): JsFunction = function(name, 2) { args ->
-    body(
-        args.getOrElse(0) { JsValue.undefined }.convertTo<A>(),
-        args.getOrElse(1) { JsValue.undefined }.convertTo<B>(),
-    )
-}
+): JsFunction = typedFunction(name, listOf(typeOf<A>(), typeOf<B>())) { args -> body(args[0] as A, args[1] as B) }
 
 /** A three-argument host function. */
+@Throws(JsException::class)
 public inline fun <reified A, reified B, reified C, reified R> JsObject.function(
     name: String,
     crossinline body: (A, B, C) -> R,
-): JsFunction = function(name, 3) { args ->
-    body(
-        args.getOrElse(0) { JsValue.undefined }.convertTo<A>(),
-        args.getOrElse(1) { JsValue.undefined }.convertTo<B>(),
-        args.getOrElse(2) { JsValue.undefined }.convertTo<C>(),
-    )
+): JsFunction = typedFunction(name, listOf(typeOf<A>(), typeOf<B>(), typeOf<C>())) { args ->
+    body(args[0] as A, args[1] as B, args[2] as C)
+}
+
+@PublishedApi
+internal fun JsObject.typedFunction(name: String, types: List<KType>, body: (List<Any?>) -> Any?): JsFunction {
+    val arguments = types.map(::ArgumentType)
+    return function(name, types.size) { args ->
+        body(arguments.mapIndexed { i, type -> type.convert(args.getOrElse(i) { JsValue.undefined }) })
+    }
 }

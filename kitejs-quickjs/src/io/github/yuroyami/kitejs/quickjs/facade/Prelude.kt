@@ -42,6 +42,8 @@ internal const val PRELUDE: String = """
     var Number_ = Number;
     var TypeError_ = TypeError;
     var Error_ = Error;
+    var nativeErrors = { __proto__: null, TypeError: TypeError, RangeError: RangeError, ReferenceError: ReferenceError,
+        SyntaxError: SyntaxError, EvalError: EvalError, URIError: URIError };
     var stringify = JSON.stringify;
     var isFinite_ = isFinite;
     var trunc = Math.trunc;
@@ -138,6 +140,7 @@ internal const val PRELUDE: String = """
             defineProperty(F, 'length', { __proto__: null, value: arity, configurable: true });
             return F;
         },
+        nativeError: function (name, message) { return new nativeErrors[name](message); },
     };
 
     // ---- The console ------------------------------------------------------------------------
@@ -393,6 +396,7 @@ internal const val PRELUDE: String = """
     // In the order the facade's Helper enum lists them.
     return [helpers.keys, helpers.callMethod, helpers.bind, helpers.toStringPrimitive, helpers.toNumberPrimitive,
         helpers.defineValue, helpers.defineAccessor, helpers.thenable, helpers.watch, helpers.bigint,
-        helpers.description, helpers.syntaxError, helpers.newPromise, helpers.makeConstructor];
+        helpers.description, helpers.syntaxError, helpers.newPromise, helpers.makeConstructor,
+        helpers.nativeError];
 })
 """

@@ -15,10 +15,12 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * to a JavaScript number, a `Long` outside the range a JavaScript number holds exactly becomes a
  * BigInt, a `Char` or any `CharSequence` becomes a string, a `ByteArray` becomes a `Uint8Array`
  * over a copy of its bytes, and `List`, `Array`, the other primitive arrays and `Set` become arrays
- * and `Map` a plain object, all the way down. Cycles and repeated collection references keep
+ * and `Map` a plain object, all the way down. A number as a key of a `Map` is written as JavaScript
+ * writes it, so `1.0` is the key `1`, and two keys that become the same text are refused. Cycles and repeated collection references keep
  * their identity within one conversion; another conversion makes a separate copy. A [JsValue]
- * or a handle passes straight through. Anything else goes to the converters [register] added,
- * and is refused when none of them takes it.
+ * or a handle passes straight through. Anything else goes to the rules of the engine
+ * ([KiteJsConfig.convert]), then to those that [register] added for every engine, and is refused
+ * when none of them takes it.
  *
  * JavaScript to Kotlin, as [JsValue.toKotlin] does it: undefined and null become `null`, numbers
  * `Double`, strings `String`, booleans `Boolean`, BigInts [KBigInt], arrays `List`, an
@@ -32,20 +34,32 @@ public object Converters {
     private const val MAX_SAFE = 9007199254740991L
 
     /** Extra rules an embedder registers, tried in order after the built-in table. */
-    private val custom = AtomicReference<List<(Any) -> Any?>>(emptyList())
+    private val custom = AtomicReference<List<Rule>>(emptyList())
 
     /**
      * Teaches the table one more Kotlin type. [convert] answers anything the table already
      * understands, a `Map` for instance, or null to let the next rule try. The first rule that
      * answers wins. Rules apply to every engine. A chain that cycles or takes more than 256
      * transformations before reaching the built-in table throws [JsEngineError].
+     *
+     * A library that shares a process with others gives its rules to its own engine instead, with
+     * [KiteJsConfig.convert]. Close what this answers to take the rule back.
      */
-    public fun register(convert: (Any) -> Any?) {
+    public fun register(convert: (Any) -> Any?): AutoCloseable {
+        val rule = Rule(convert)
+        change { it + rule }
+        return AutoCloseable { change { rules -> rules.filter { it !== rule } } }
+    }
+
+    private inline fun change(edit: (List<Rule>) -> List<Rule>) {
         while (true) {
             val now = custom.load()
-            if (custom.compareAndSet(now, now + convert)) return
+            if (custom.compareAndSet(now, edit(now))) return
         }
     }
+
+    /** One registration, so the same function registered twice is two rules. */
+    private class Rule(val convert: (Any) -> Any?)
 
     /** Forgets every rule [register] added. */
     public fun clearRegistrations() {
@@ -57,7 +71,7 @@ public object Converters {
      * comes back as it was, for [toEngine] to walk. A value no rule takes is refused.
      */
     @InternalKiteJsApi
-    public fun canonical(value: Any?): Any? {
+    public fun canonical(value: Any?, rules: List<(Any) -> Any?> = emptyList()): Any? {
         var current = value
         var conversions = 0
         var seen: MutableSet<IdentityKey>? = null
@@ -82,7 +96,7 @@ public object Converters {
                     if (conversions++ >= 256 || !visited.add(IdentityKey(v))) {
                         throw JsEngineError("a custom conversion is cyclic or exceeds 256 conversion steps")
                     }
-                    current = firstCustom(v) ?: refuse(v)
+                    current = firstCustom(v, rules) ?: refuse(v)
                 }
             }
         }
@@ -130,7 +144,7 @@ public object Converters {
                     is FloatArray -> array(c.map { scalar(it.toDouble()) })
                     is DoubleArray -> array(c.map { scalar(it) })
                     is BooleanArray -> array(c.map { scalar(it) })
-                    is Map<*, *> -> obj(c.entries.map { (k, e) -> k.toString() to build(e, depth + 1) })
+                    is Map<*, *> -> obj(c.entries.zip(keysOf(c)) { entry, key -> key to build(entry.value, depth + 1) })
                     else -> scalar(c)
                 }
             } finally {
@@ -155,8 +169,9 @@ public object Converters {
         append: (V, V) -> Unit,
         put: (V, String, V) -> Unit,
         bytes: (ByteArray) -> V,
+        rules: List<(Any) -> Any?> = emptyList(),
     ): V {
-        val initial = canonical(value)
+        val initial = canonical(value, rules)
         if (!isCollection(initial)) return scalar(initial)
         val seen = HashMap<IdentityKey, Built<V>>()
         val pending = ArrayDeque<Pending<V>>()
@@ -170,7 +185,7 @@ public object Converters {
                 else -> v
             }
             if (source != null) seen[IdentityKey(source)]?.let { return it.value }
-            val c = if (v === value) initial else canonical(v)
+            val c = if (v === value) initial else canonical(v, rules)
             if (!isCollection(c)) return scalar(c)
             seen[IdentityKey(c!!)]?.let { found ->
                 if (source != null) seen[IdentityKey(source)] = found
@@ -178,7 +193,7 @@ public object Converters {
             }
             val target = when (c) {
                 is ByteArray -> bytes(c)
-                is Map<*, *> -> obj().also { pending.addLast(Pending(it, c.entries.iterator(), isMap = true)) }
+                is Map<*, *> -> obj().also { pending.addLast(Pending(it, c.values.iterator(), keysOf(c).iterator())) }
                 else -> array().also { pending.addLast(Pending(it, elements(c))) }
             }
             val built = Built(target)
@@ -191,10 +206,8 @@ public object Converters {
             val work = pending.last()
             if (!work.elements.hasNext()) {
                 pending.removeLast()
-            } else if (work.isMap) {
-                val entry = work.elements.next() as Map.Entry<*, *>
-                val key = entry.key.toString()
-                put(work.value, key, build(entry.value))
+            } else if (work.keys != null) {
+                put(work.value, work.keys.next(), build(work.elements.next()))
             } else {
                 append(work.value, build(work.elements.next()))
             }
@@ -203,7 +216,26 @@ public object Converters {
     }
 
     private class Built<V>(val value: V)
-    private class Pending<V>(val value: V, val elements: Iterator<*>, val isMap: Boolean = false)
+    private class Pending<V>(val value: V, val elements: Iterator<*>, val keys: Iterator<String>? = null)
+
+    /** The keys of [map] as property names, in its order. */
+    private fun keysOf(map: Map<*, *>): List<String> {
+        val names = map.keys.map(::keyOf)
+        if (map.keys.any { it !is String } && names.toHashSet().size != names.size) {
+            val twice = names.groupingBy { it }.eachCount().entries.first { it.value > 1 }.key
+            throw JsEngineError("two keys of a map become the same property name \"$twice\"")
+        }
+        return names
+    }
+
+    private fun keyOf(key: Any?): String = when (key) {
+        is String -> key
+        is Double -> JsNumbers.numberToString(key)
+        is Float -> JsNumbers.numberToString(key.toDouble())
+        is JsValue -> keyOf(key.raw)
+        is JsSymbol -> throw JsEngineError("a symbol cannot be the key of a map that becomes an object")
+        else -> key.toString()
+    }
 
     private fun elements(value: Any): Iterator<*> = when (value) {
         is List<*> -> value.iterator()
@@ -219,13 +251,14 @@ public object Converters {
         else -> error("not an array collection")
     }
 
-    private fun firstCustom(value: Any): Any? {
-        for (rule in custom.load()) rule(value)?.let { return it }
+    private fun firstCustom(value: Any, rules: List<(Any) -> Any?>): Any? {
+        for (rule in rules) rule(value)?.let { return it }
+        for (rule in custom.load()) rule.convert(value)?.let { return it }
         return null
     }
 
     private fun refuse(value: Any): Nothing = throw JsEngineError(
-        "a ${value::class.simpleName} has no JavaScript form; teach it one with Converters.register",
+        "a ${value::class.simpleName} has no JavaScript form; teach it one with convert { } in the engine's configuration, or Converters.register",
     )
 
     /**

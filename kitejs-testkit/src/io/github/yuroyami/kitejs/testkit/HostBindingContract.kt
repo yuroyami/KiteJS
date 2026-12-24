@@ -7,6 +7,7 @@ package io.github.yuroyami.kitejs.testkit
 import io.github.yuroyami.kitejs.api.JsEngine
 import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.JsError
+import io.github.yuroyami.kitejs.api.JsFunction
 import io.github.yuroyami.kitejs.api.JsThrow
 import io.github.yuroyami.kitejs.api.JsType
 import io.github.yuroyami.kitejs.api.JsValue
@@ -16,6 +17,7 @@ import io.github.yuroyami.kitejs.api.accessor
 import io.github.yuroyami.kitejs.api.bind
 import io.github.yuroyami.kitejs.api.constant
 import io.github.yuroyami.kitejs.api.constructor
+import io.github.yuroyami.kitejs.api.convertTo
 import io.github.yuroyami.kitejs.api.function
 import io.github.yuroyami.kitejs.api.getter
 import io.github.yuroyami.kitejs.api.method
@@ -25,9 +27,9 @@ import io.github.yuroyami.kitejs.api.property
 import io.github.yuroyami.kitejs.api.setter
 import kotlin.math.sqrt
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestResult
 
@@ -210,11 +212,103 @@ public abstract class HostBindingContract<C : KiteJsConfig>(engine: JsEngine<C>)
     }
 
     @Test
-    public fun aJsExceptionFromTheHostComesOutAsItself(): TestResult = withEngine { js ->
+    public fun aJsErrorFromTheHostIsAScriptError(): TestResult = withEngine { js ->
         val thrown = JsError(JsValue.of("why"), "HostError", "said no", emptyList(), null)
         js.global.function("refuse") { throw thrown }
-        val e = assertFailsWith<JsError> { js.evaluate("try { refuse() } catch (e) { 'caught' }") }
-        assertSame(thrown, e)
+        assertEquals("caught why", js.evaluate("try { refuse() } catch (e) { 'caught ' + e }").asString())
+        assertEquals("why", assertFailsWith<JsError> { js.evaluate("refuse()") }.value.asString())
+        // Any other exception is not one.
+        js.global.function("broken") { throw JsEngineError("no") }
+        assertEquals("no", assertFailsWith<JsEngineError> { js.evaluate("try { broken() } catch (e) { 'caught' }") }.message)
+    }
+
+    @Test
+    public fun whatACallbackThrowsGoesOnInTheScript(): TestResult = withEngine { js ->
+        js.global.function("each") { args -> args[0].asFunction()() }
+        assertEquals(true, js.evaluate("var mine = new TypeError('in'); try { each(function () { throw mine }) } catch (e) { e === mine }").asBoolean())
+        assertEquals("undefined", js.evaluate("try { each(function () { throw undefined }) } catch (e) { 'undefined' === typeof e ? typeof e : 'other' }").asString())
+        assertEquals("ran", js.evaluate("var log = ''; try { try { each(() => null.x) } finally { log = 'ran' } } catch (e) {} log").asString())
+        assertEquals("in", assertFailsWith<JsError> { js.evaluate("each(function () { throw mine })") }.errorMessage)
+        // One the API made for a wrong reader is a real error in the script.
+        assertEquals("TypeError true", js.evaluate("try { each(5) } catch (e) { e.name + ' ' + (e instanceof TypeError) }").asString())
+    }
+
+    @Test
+    public fun aScriptCatchesAWrongArgument(): TestResult = withEngine { js ->
+        js.global.function<Map<String, Any?>, Unit>("save") { }
+        js.global.function<Double, Double>("twice") { it * 2 }
+        assertEquals("TypeError", js.evaluate("try { save(5) } catch (e) { e instanceof TypeError && e.name }").asString())
+        assertEquals("mine", js.evaluate("try { twice({ valueOf() { throw new RangeError('mine') } }) } catch (e) { e.message }").asString())
+        assertEquals("TypeError", assertFailsWith<JsError> { js.evaluate("save(5)") }.name)
+    }
+
+    @Test
+    public fun aNullableParameterIsNullForAMissingArgument(): TestResult = withEngine { js ->
+        js.global.function<String?, String>("greet") { "hello ${it ?: "stranger"}" }
+        js.global.function<Int?, String>("int") { "$it" }
+        js.global.function<Boolean?, String>("flag") { "$it" }
+        js.global.function<Map<String, Any?>?, List<Any?>?, JsFunction?, String>("three") { a, b, c -> "$a $b $c" }
+        js.global.function<String, String>("text") { it }
+        for (call in listOf("greet()", "greet(null)", "greet(undefined)")) assertEquals("hello stranger", js.evaluate(call).asString(), call)
+        assertEquals("null null 0 false", js.evaluate("[int(), int(null), int(0), flag(false)].join(' ')").asString())
+        assertEquals("null null null", js.evaluate("three(null)").asString())
+        assertEquals("undefined", js.evaluate("text()").asString())
+    }
+
+    @Test
+    public fun aParameterTypeConvertsOrIsRefusedWhenItIsBound(): TestResult = withEngine { js ->
+        js.global.function<Short, Byte, Char, String>("small") { a, b, c -> "$a $b $c" }
+        js.global.function<Set<String>, IntArray, ByteArray, String>("many") { a, b, c -> "$a ${b.toList()} ${c.toList()}" }
+        js.global.function<List<Int>, Map<String, List<Long?>>, Int>("typed") { a, b -> a.sum() + b.getValue("k").sumOf { it?.toInt() ?: 100 } }
+        js.global.function<Map<Int, String>, Any, List<*>, String>("rest") { a, b, c -> "$a $b $c" }
+        assertEquals("300 -7 é", js.evaluate("small(300, -7, 'é')").asString())
+        assertEquals("[a, b] [1, 2] [1, -1]", js.evaluate("many(['a', 'b', 'a'], [1, 2], new Uint8Array([1, 255]))").asString())
+        assertEquals("[] [] [3]", js.evaluate("many([], [], [3])").asString())
+        assertEquals(106, js.evaluate("typed([1, 2], { k: [3, null] })").asInt())
+        assertEquals("{1=a} true [x]", js.evaluate("rest({ 1: 'a' }, true, ['x'])").asString())
+        for (call in listOf("small(1, 200, 'a')", "small(1, 2, 'ab')", "many(['a'], [1.5], [])", "typed(['x'], {})", "rest({}, null, [])", "typed(1, 2)")) {
+            assertFailsWith<JsError>(call) { js.evaluate(call) }
+        }
+        val refused = assertFailsWith<JsEngineError> { js.global.function<Array<String>, Unit>("array") { } }
+        assertContains(refused.message ?: "", "Array")
+        assertFailsWith<JsEngineError> { js.global.function<List<PropertyFlags>, Unit>("flags") { } }
+        assertTrue(!js.global.has("array"))
+    }
+
+    @Test
+    public fun anIntParameterRefusesWhatDoesNotFit(): TestResult = withEngine { js ->
+        js.global.function<Int, Int>("charge") { it }
+        assertEquals(-2147483648, js.evaluate("charge(-2147483648)").asInt())
+        assertEquals(5, js.evaluate("charge('5')").asInt())
+        for (value in listOf("4294967297", "3e9", "2.9", "NaN", "", "'12abc'", "{}", "Infinity")) {
+            assertEquals("RangeError", js.evaluate("try { charge($value) } catch (e) { e.name }").asString(), value)
+        }
+        assertFailsWith<JsError> { JsValue.of(2.5).convertTo<Int>() }
+        // The reader that names ToInt32 still wraps.
+        assertEquals(1, JsValue.of(4294967297L).asInt())
+    }
+
+    @Test
+    public fun aScriptWritesATypedVar(): TestResult = withEngine { js ->
+        val target = Bound()
+        js.global.bind("o", target) {
+            property("user", Bound::user)
+            property("n", Bound::n)
+            property("tags", Bound::tags)
+            property("made", Bound::made)
+        }
+        js.evaluate("o.user = 'bob'; o.n = 7; o.tags = ['a', 'b']; o.made = 5")
+        assertEquals("bob 7 [a, b] 1", "${target.user} ${target.n} ${target.tags} ${target.made}")
+        js.evaluate("o.tags = null")
+        assertEquals(null, target.tags)
+        assertEquals("RangeError 7", js.evaluate("try { o.n = 1.5 } catch (e) { e.name + ' ' + o.n }").asString())
+    }
+
+    private class Bound {
+        var user: String = "ada"
+        var n: Int = 1
+        var tags: List<String>? = emptyList()
+        val made: Int = 1
     }
 
     @Test

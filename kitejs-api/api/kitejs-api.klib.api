@@ -192,8 +192,9 @@ abstract class io.github.yuroyami.kitejs.api/KiteJs : kotlin/AutoCloseable { // 
 
 final class <#A: kotlin/Any> io.github.yuroyami.kitejs.api/BindScope { // io.github.yuroyami.kitejs.api/BindScope|null[0]
     final fun method(kotlin/String, kotlin/Int = ..., kotlin/Function2<#A, kotlin.collections/List<io.github.yuroyami.kitejs.api/JsValue>, kotlin/Any?>) // io.github.yuroyami.kitejs.api/BindScope.method|method(kotlin.String;kotlin.Int;kotlin.Function2<1:0,kotlin.collections.List<io.github.yuroyami.kitejs.api.JsValue>,kotlin.Any?>){}[0]
-    final fun property(kotlin/String, kotlin.reflect/KMutableProperty1<#A, kotlin/Any?>) // io.github.yuroyami.kitejs.api/BindScope.property|property(kotlin.String;kotlin.reflect.KMutableProperty1<1:0,kotlin.Any?>){}[0]
     final fun property(kotlin/String, kotlin.reflect/KProperty1<#A, kotlin/Any?>) // io.github.yuroyami.kitejs.api/BindScope.property|property(kotlin.String;kotlin.reflect.KProperty1<1:0,kotlin.Any?>){}[0]
+    final fun writableProperty(kotlin/String, kotlin.reflect/KType, kotlin/Function1<#A, kotlin/Any?>, kotlin/Function2<#A, kotlin/Any?, kotlin/Unit>) // io.github.yuroyami.kitejs.api/BindScope.writableProperty|writableProperty(kotlin.String;kotlin.reflect.KType;kotlin.Function1<1:0,kotlin.Any?>;kotlin.Function2<1:0,kotlin.Any?,kotlin.Unit>){}[0]
+    final inline fun <#A1: reified kotlin/Any?> property(kotlin/String, kotlin.reflect/KMutableProperty1<#A, #A1>) // io.github.yuroyami.kitejs.api/BindScope.property|property(kotlin.String;kotlin.reflect.KMutableProperty1<1:0,0:0>){0§<kotlin.Any?>}[0]
 }
 
 final class io.github.yuroyami.kitejs.api.dtoa/Decimal { // io.github.yuroyami.kitejs.api.dtoa/Decimal|null[0]
@@ -441,6 +442,8 @@ open class io.github.yuroyami.kitejs.api/KiteJsConfig { // io.github.yuroyami.ki
     final var console // io.github.yuroyami.kitejs.api/KiteJsConfig.console|{}console[0]
         final fun <get-console>(): io.github.yuroyami.kitejs.api/ConsolePrinter? // io.github.yuroyami.kitejs.api/KiteJsConfig.console.<get-console>|<get-console>(){}[0]
         final fun <set-console>(io.github.yuroyami.kitejs.api/ConsolePrinter?) // io.github.yuroyami.kitejs.api/KiteJsConfig.console.<set-console>|<set-console>(io.github.yuroyami.kitejs.api.ConsolePrinter?){}[0]
+    final var conversions // io.github.yuroyami.kitejs.api/KiteJsConfig.conversions|{}conversions[0]
+        final fun <get-conversions>(): kotlin.collections/List<kotlin/Function1<kotlin/Any, kotlin/Any?>> // io.github.yuroyami.kitejs.api/KiteJsConfig.conversions.<get-conversions>|<get-conversions>(){}[0]
     final var instructionBudget // io.github.yuroyami.kitejs.api/KiteJsConfig.instructionBudget|{}instructionBudget[0]
         final fun <get-instructionBudget>(): kotlin/Int // io.github.yuroyami.kitejs.api/KiteJsConfig.instructionBudget.<get-instructionBudget>|<get-instructionBudget>(){}[0]
         final fun <set-instructionBudget>(kotlin/Int) // io.github.yuroyami.kitejs.api/KiteJsConfig.instructionBudget.<set-instructionBudget>|<set-instructionBudget>(kotlin.Int){}[0]
@@ -459,6 +462,8 @@ open class io.github.yuroyami.kitejs.api/KiteJsConfig { // io.github.yuroyami.ki
     final var timeZone // io.github.yuroyami.kitejs.api/KiteJsConfig.timeZone|{}timeZone[0]
         final fun <get-timeZone>(): kotlinx.datetime/TimeZone // io.github.yuroyami.kitejs.api/KiteJsConfig.timeZone.<get-timeZone>|<get-timeZone>(){}[0]
         final fun <set-timeZone>(kotlinx.datetime/TimeZone) // io.github.yuroyami.kitejs.api/KiteJsConfig.timeZone.<set-timeZone>|<set-timeZone>(kotlinx.datetime.TimeZone){}[0]
+
+    final fun convert(kotlin/Function1<kotlin/Any, kotlin/Any?>) // io.github.yuroyami.kitejs.api/KiteJsConfig.convert|convert(kotlin.Function1<kotlin.Any,kotlin.Any?>){}[0]
 }
 
 sealed class io.github.yuroyami.kitejs.api/JsException : kotlin/RuntimeException // io.github.yuroyami.kitejs.api/JsException|null[0]
@@ -493,11 +498,11 @@ final object io.github.yuroyami.kitejs.api/ConsolePrinters { // io.github.yuroya
 
 final object io.github.yuroyami.kitejs.api/Converters { // io.github.yuroyami.kitejs.api/Converters|null[0]
     final fun <#A1: kotlin/Any?> toEngine(kotlin/Any?, kotlin/Function1<kotlin/Any?, #A1>, kotlin/Function1<kotlin.collections/List<#A1>, #A1>, kotlin/Function1<kotlin.collections/List<kotlin/Pair<kotlin/String, #A1>>, #A1>, kotlin/Function1<kotlin/ByteArray, #A1>): #A1 // io.github.yuroyami.kitejs.api/Converters.toEngine|toEngine(kotlin.Any?;kotlin.Function1<kotlin.Any?,0:0>;kotlin.Function1<kotlin.collections.List<0:0>,0:0>;kotlin.Function1<kotlin.collections.List<kotlin.Pair<kotlin.String,0:0>>,0:0>;kotlin.Function1<kotlin.ByteArray,0:0>){0§<kotlin.Any?>}[0]
-    final fun <#A1: kotlin/Any?> toEngineGraph(kotlin/Any?, kotlin/Function1<kotlin/Any?, #A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>, kotlin/Function2<#A1, #A1, kotlin/Unit>, kotlin/Function3<#A1, kotlin/String, #A1, kotlin/Unit>, kotlin/Function1<kotlin/ByteArray, #A1>): #A1 // io.github.yuroyami.kitejs.api/Converters.toEngineGraph|toEngineGraph(kotlin.Any?;kotlin.Function1<kotlin.Any?,0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>;kotlin.Function2<0:0,0:0,kotlin.Unit>;kotlin.Function3<0:0,kotlin.String,0:0,kotlin.Unit>;kotlin.Function1<kotlin.ByteArray,0:0>){0§<kotlin.Any?>}[0]
-    final fun canonical(kotlin/Any?): kotlin/Any? // io.github.yuroyami.kitejs.api/Converters.canonical|canonical(kotlin.Any?){}[0]
+    final fun <#A1: kotlin/Any?> toEngineGraph(kotlin/Any?, kotlin/Function1<kotlin/Any?, #A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>, kotlin/Function2<#A1, #A1, kotlin/Unit>, kotlin/Function3<#A1, kotlin/String, #A1, kotlin/Unit>, kotlin/Function1<kotlin/ByteArray, #A1>, kotlin.collections/List<kotlin/Function1<kotlin/Any, kotlin/Any?>> = ...): #A1 // io.github.yuroyami.kitejs.api/Converters.toEngineGraph|toEngineGraph(kotlin.Any?;kotlin.Function1<kotlin.Any?,0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>;kotlin.Function2<0:0,0:0,kotlin.Unit>;kotlin.Function3<0:0,kotlin.String,0:0,kotlin.Unit>;kotlin.Function1<kotlin.ByteArray,0:0>;kotlin.collections.List<kotlin.Function1<kotlin.Any,kotlin.Any?>>){0§<kotlin.Any?>}[0]
+    final fun canonical(kotlin/Any?, kotlin.collections/List<kotlin/Function1<kotlin/Any, kotlin/Any?>> = ...): kotlin/Any? // io.github.yuroyami.kitejs.api/Converters.canonical|canonical(kotlin.Any?;kotlin.collections.List<kotlin.Function1<kotlin.Any,kotlin.Any?>>){}[0]
     final fun clearRegistrations() // io.github.yuroyami.kitejs.api/Converters.clearRegistrations|clearRegistrations(){}[0]
     final fun isCollection(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api/Converters.isCollection|isCollection(kotlin.Any?){}[0]
-    final fun register(kotlin/Function1<kotlin/Any, kotlin/Any?>) // io.github.yuroyami.kitejs.api/Converters.register|register(kotlin.Function1<kotlin.Any,kotlin.Any?>){}[0]
+    final fun register(kotlin/Function1<kotlin/Any, kotlin/Any?>): kotlin/AutoCloseable // io.github.yuroyami.kitejs.api/Converters.register|register(kotlin.Function1<kotlin.Any,kotlin.Any?>){}[0]
 }
 
 final object io.github.yuroyami.kitejs.api/JsUndefined { // io.github.yuroyami.kitejs.api/JsUndefined|null[0]
@@ -516,6 +521,8 @@ final fun (io.github.yuroyami.kitejs.api/JsObject).io.github.yuroyami.kitejs.api
 final fun (io.github.yuroyami.kitejs.api/JsObject).io.github.yuroyami.kitejs.api/obj(kotlin/String, kotlin/Function1<io.github.yuroyami.kitejs.api/JsObject, kotlin/Unit> = ...): io.github.yuroyami.kitejs.api/JsObject // io.github.yuroyami.kitejs.api/obj|obj@io.github.yuroyami.kitejs.api.JsObject(kotlin.String;kotlin.Function1<io.github.yuroyami.kitejs.api.JsObject,kotlin.Unit>){}[0]
 final fun (io.github.yuroyami.kitejs.api/JsObject).io.github.yuroyami.kitejs.api/property(kotlin/String, kotlin/Any?, io.github.yuroyami.kitejs.api/PropertyFlags = ...) // io.github.yuroyami.kitejs.api/property|property@io.github.yuroyami.kitejs.api.JsObject(kotlin.String;kotlin.Any?;io.github.yuroyami.kitejs.api.PropertyFlags){}[0]
 final fun (io.github.yuroyami.kitejs.api/JsObject).io.github.yuroyami.kitejs.api/setter(kotlin/String, io.github.yuroyami.kitejs.api/PropertyFlags = ..., kotlin/Function1<io.github.yuroyami.kitejs.api/JsValue, kotlin/Unit>) // io.github.yuroyami.kitejs.api/setter|setter@io.github.yuroyami.kitejs.api.JsObject(kotlin.String;io.github.yuroyami.kitejs.api.PropertyFlags;kotlin.Function1<io.github.yuroyami.kitejs.api.JsValue,kotlin.Unit>){}[0]
+final fun (io.github.yuroyami.kitejs.api/JsObject).io.github.yuroyami.kitejs.api/typedFunction(kotlin/String, kotlin.collections/List<kotlin.reflect/KType>, kotlin/Function1<kotlin.collections/List<kotlin/Any?>, kotlin/Any?>): io.github.yuroyami.kitejs.api/JsFunction // io.github.yuroyami.kitejs.api/typedFunction|typedFunction@io.github.yuroyami.kitejs.api.JsObject(kotlin.String;kotlin.collections.List<kotlin.reflect.KType>;kotlin.Function1<kotlin.collections.List<kotlin.Any?>,kotlin.Any?>){}[0]
+final fun (io.github.yuroyami.kitejs.api/JsValue).io.github.yuroyami.kitejs.api/convertTo(kotlin.reflect/KType): kotlin/Any? // io.github.yuroyami.kitejs.api/convertTo|convertTo@io.github.yuroyami.kitejs.api.JsValue(kotlin.reflect.KType){}[0]
 final fun (io.github.yuroyami.kitejs.api/KiteJs).io.github.yuroyami.kitejs.api/newError(kotlin/String, kotlin/String): io.github.yuroyami.kitejs.api/JsObject // io.github.yuroyami.kitejs.api/newError|newError@io.github.yuroyami.kitejs.api.KiteJs(kotlin.String;kotlin.String){}[0]
 final fun (io.github.yuroyami.kitejs.api/KiteJs).io.github.yuroyami.kitejs.api/newPromise(): io.github.yuroyami.kitejs.api/JsPromiseHandle // io.github.yuroyami.kitejs.api/newPromise|newPromise@io.github.yuroyami.kitejs.api.KiteJs(){}[0]
 final fun (io.github.yuroyami.kitejs.api/KiteJs).io.github.yuroyami.kitejs.api/onSettled(io.github.yuroyami.kitejs.api/JsValue, kotlin/Function2<io.github.yuroyami.kitejs.api/JsValue, io.github.yuroyami.kitejs.api/JsValue?, kotlin/Unit>): kotlin/Boolean // io.github.yuroyami.kitejs.api/onSettled|onSettled@io.github.yuroyami.kitejs.api.KiteJs(io.github.yuroyami.kitejs.api.JsValue;kotlin.Function2<io.github.yuroyami.kitejs.api.JsValue,io.github.yuroyami.kitejs.api.JsValue?,kotlin.Unit>){}[0]

@@ -31,6 +31,22 @@ js.evaluate("hypot(3, 4)").asDouble()   // 5.0
 
 One, two and three arguments are supported. Past that, take the list.
 
+| Parameter type | What it takes |
+|---|---|
+| `Double`, `Float`, `String`, `Boolean` | Any value, converted as JavaScript does |
+| `Int`, `Long`, `Short`, `Byte` | A number that is an exact integer in the range. `4294967297`, `2.9` and `NaN` for an `Int` are a `RangeError` |
+| `Char` | A string of one character |
+| `List`, `Set`, the primitive arrays, `Map` | An array or an object, with the elements converted too, so `List<Int>` holds `Int`s |
+| `ByteArray` | An `ArrayBuffer`, a typed array, a `DataView`, or an array of bytes |
+| `JsObject`, `JsArray`, `JsFunction`, `JsSymbol`, `KBigInt` | That kind of value and no other |
+| `JsValue`, `Any` | Any value, as it is or as `toKotlin()` gives it |
+
+- A nullable parameter is null for `null`, for `undefined` and for a missing argument.
+- An argument that cannot be converted is a `TypeError` or a `RangeError` in the script, which can catch it.
+- Any other type, such as a class of your own, is refused with a `JsEngineError` when you bind the function.
+
+`value.convertTo<T>()` does the same for a `JsValue` you have.
+
 ### Functions that need `this`
 
 ```kotlin
@@ -59,6 +75,9 @@ js.evaluate("try { checkedSqrt(-1) } catch (e) { e instanceof RangeError }")   /
   `DOMException` that a script defined.
 - `JsThrow` can throw any value, not only an error.
 - A `JsThrow` that no `try` catches comes out of the call as a `JsError`, like any script error.
+- A `JsError` that leaves a host function goes on in the script as the value that was thrown. So a
+  callback of the script that throws inside your function behaves as if the function were written in
+  JavaScript.
 - Any other exception from a host function is not a script exception. No `catch` in the script
   sees it, and it ends the call from the host.
 
@@ -127,6 +146,8 @@ js.global.bind("session", session) {
     method("renew") { renew() }
 }
 ```
+
+A write converts the value to the type of the property, by the table above.
 
 The property references are resolved at compile time. There is no reflection library involved,
 and nothing you did not name is reachable.

@@ -65,6 +65,7 @@ internal class RhinoKiteJs private constructor(
     internal val cx: Context,
     internal val scope: ScriptableObject,
     private val onUnhandledRejection: ((JsValue) -> Unit)?,
+    private val conversions: List<(Any) -> Any?>,
 ) : KiteJs() {
 
     private var closed = false
@@ -302,6 +303,21 @@ internal class RhinoKiteJs private constructor(
         body()
     } catch (e: JsThrow) {
         throw JavaScriptException(toRhino(e.value), null, 0)
+    } catch (e: JsError) {
+        throw scriptErrorOf(e)
+    }
+
+    /** What the script gets for a [JsError] that leaves host code, or [e] itself when it is another engine's. */
+    fun scriptErrorOf(e: JsError): Throwable {
+        val raw = e.value.raw
+        if (raw is JsObject && (raw as? RhinoHandle)?.engine !== this || raw is JsSymbol && (raw as? RhinoSymbol)?.engine !== this) return e
+        // What a callback of this engine threw goes on with the place it was thrown at.
+        val cause = e.cause
+        if (cause is JavaScriptException || cause is EcmaError) return cause
+        if (raw === JsUndefined && TopLevel.NativeErrors.entries.any { it.name == e.name } && e.name != "Error") {
+            return ScriptRuntime.constructError(e.name, e.errorMessage)
+        }
+        return JavaScriptException(toRhino(e.value), null, 0)
     }
 
     private fun moduleHostOf(loader: ModuleLoader) = object : ModuleHost {
@@ -354,6 +370,7 @@ internal class RhinoKiteJs private constructor(
             bytes.copyInto(array.buffer.buffer!!)
             array
         },
+        rules = conversions,
     )
 
     fun toRhinoArgs(args: Array<out Any?>): Array<Any?> = Array(args.size) { toRhino(args[it]) }
@@ -474,7 +491,7 @@ internal class RhinoKiteJs private constructor(
                     else cx.initStandardObjects(null, config.sealBuiltins)
                 config.console?.let { NativeConsole.init(scope, config.sealBuiltins, consoleOf(it)) }
                 if (config.onUnhandledRejection != null) cx.trackUnhandledPromiseRejections(true)
-                val engine = RhinoKiteJs(factory, cx, scope, config.onUnhandledRejection)
+                val engine = RhinoKiteJs(factory, cx, scope, config.onUnhandledRejection, config.conversions)
                 config.moduleLoader?.let { cx.moduleHost = engine.moduleHostOf(it) }
                 engine
             } catch (e: Throwable) {

@@ -129,6 +129,12 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - QuickJS: a budget or an interrupt hook that ends a script inside an iterator helper no longer hangs on JavaScript and Wasm.
 - QuickJS: file names that differ only in a line break keep their own names in a stack, and a script that changes `Error.stackTraceLimit` or `Error.prepareStackTrace` no longer takes the position out of a `JsSyntaxError`.
 - Rhino: a chain of more than 1000 modules, each importing the next, is a `RangeError` on every platform, where it could end the process.
+- A typed host function converts by the exact Kotlin type. A nullable parameter is null for `null`, `undefined` and a missing argument, `Short`, `Byte`, `Char`, `Set`, the primitive arrays and the elements of `List<Int>` or `Map<String, Long>` are converted, and a type with no conversion is refused when the function is bound (#181).
+- Breaking: an `Int` parameter and `convertTo<Int>()` take an exact integer in the range, as `Long` does, and throw a `RangeError` for `4294967297`, `2.9` or `NaN`. `asInt()` still wraps (#217).
+- Breaking: a script can catch a wrong argument of a typed host function, and what a callback of its own throws inside a host function. Every `JsError` that leaves a host function is a script exception now (#182).
+- `bind` lets a script write a typed `var`, where only a property declared as `Any?` was writable (#180).
+- A number as the key of a `Map` becomes the property name that JavaScript gives it, so `1.0` is `1`. Two keys that become the same name are refused (#205).
+- `KiteJsConfig.convert` teaches one engine a Kotlin type, and `Converters.register` answers an `AutoCloseable` that takes the rule back (#206).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

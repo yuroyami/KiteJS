@@ -261,13 +261,16 @@ The conversion table is fixed and does not use reflection:
 | `Char`, `String`, any `CharSequence` | string |
 | `ByteArray` | `Uint8Array` over a new `ArrayBuffer` with a copy of the bytes |
 | `List`, `Array`, `Set`, the other primitive arrays | array |
-| `Map` | object, with every key turned into a string |
+| `Map` | object, with every key turned into a string, a number as JavaScript writes it |
 | `JsValue`, `JsObject` | itself |
 
-To add your own type, register a rule once:
+To add your own type, give the engine a rule:
 
 ```kotlin
-Converters.register { value -> if (value is Money) value.amount.toDouble() else null }
+KiteJs(Rhino) {
+    convert { value -> if (value is Money) value.amount.toDouble() else null }
+}
 ```
 
-Answer null to let the next rule try.
+Answer null to let the next rule try. `Converters.register` adds a rule for every engine of the
+process. It answers an `AutoCloseable` that takes the rule back.

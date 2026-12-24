@@ -100,6 +100,21 @@ public open class KiteJsConfig @InternalKiteJsApi constructor() {
      */
     public var moduleLoader: ModuleLoader? = null
 
+    /**
+     * Teaches this engine one more Kotlin type, for every value the host hands it. [rule] answers
+     * anything the table of [Converters] already understands, a `Map` for instance, or null to let
+     * the next rule try. The first rule that answers wins, and these come before those of
+     * [Converters.register].
+     */
+    public fun convert(rule: (Any) -> Any?) {
+        conversions = conversions + rule
+    }
+
+    /** The rules [convert] added, in order. */
+    @InternalKiteJsApi
+    public var conversions: List<(Any) -> Any?> = emptyList()
+        private set
+
     /** Makes the built-ins read-only, so a script cannot redefine `Array.prototype.push`. */
     public var sealBuiltins: Boolean = false
 

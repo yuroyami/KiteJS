@@ -663,6 +663,28 @@ public abstract class ValuesContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     }
 
     @Test
+    public fun aNumberAsAMapKeyIsWrittenAsJavaScriptWritesIt(): TestResult = withEngine { js ->
+        js.global["m"] = mapOf(1.0 to "a", 2.5 to "b", 1e21 to "c", 3 to "d", 0.5f to "e", JsValue.of(7) to "f", true to "g", null to "h")
+        assertEquals("a b c d e f g h", js.evaluate("[m[1], m[2.5], m[1e21], m[3], m[0.5], m[7], m[true], m[null]].join(' ')").asString())
+        assertFailsWith<JsEngineError> { js.valueOf(mapOf(1 to "int", "1" to "string")) }
+        assertFailsWith<JsEngineError> { js.valueOf(mapOf(js.evaluate("Symbol('x')") to 1)) }
+        assertEquals(2, js.evaluate("1 + 1").asInt())
+    }
+
+    @Test
+    public fun aRuleCanBelongToOneEngineOrBeTakenBack(): TestResult = test {
+        val point = Point(1, 2)
+        val global = Converters.register { if (it is Point) "global" else null }
+        try {
+            open { convert { if (it is Point) it.x else null } }.use { js -> assertEquals(1, js.valueOf(point).asInt()) }
+            open().use { js -> assertEquals("global", js.valueOf(listOf(point)).asArray()[0].asString()) }
+        } finally {
+            global.close()
+        }
+        open().use { js -> assertFailsWith<JsEngineError> { js.valueOf(point) } }
+    }
+
+    @Test
     public fun toStringNeverThrows(): TestResult = withEngine { js ->
         assertEquals("[object Object]", js.evaluate("({})").toString())
         assertEquals("1,2", js.evaluate("[1, 2]").toString())

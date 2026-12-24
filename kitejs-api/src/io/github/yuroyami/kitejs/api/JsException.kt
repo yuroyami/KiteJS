@@ -68,8 +68,9 @@ public class JsSyntaxError(
 /**
  * What a host function throws to throw [value] in the script, where a `try` can catch it. Build
  * an error object for it with [newError]. A `JsThrow` that no `try` catches comes out of the call
- * from the host as a [JsError]. Any other exception from a host function keeps its meaning: no
- * `catch` in the script sees it.
+ * from the host as a [JsError]. A [JsError] that leaves a host function, as from a callback of the
+ * script that threw or an argument of the wrong type, is thrown in the script the same way. Any
+ * other exception from a host function keeps its meaning: no `catch` in the script sees it.
  *
  * ```
  * js.global.function("check") { args ->

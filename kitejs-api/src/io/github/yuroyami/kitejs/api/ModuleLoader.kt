@@ -23,7 +23,7 @@ public fun interface ModuleLoader {
     /**
      * The source of the module [name], or null when there is none, which makes the import fail with a
      * `ReferenceError`. It runs on the engine's thread, while the engine waits. As in a host
-     * function, a [JsThrow] fails the import with its value, and any other exception stops the script.
+     * function, a [JsThrow] or a [JsError] fails the import with its value, and any other exception stops the script.
      */
     public fun load(name: String): String?
 

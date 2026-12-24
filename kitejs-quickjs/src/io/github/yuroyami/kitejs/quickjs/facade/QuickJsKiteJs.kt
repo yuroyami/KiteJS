@@ -47,7 +47,7 @@ import kotlin.time.TimeSource
 /** The prelude's helpers, in the order it hands them back. */
 internal enum class Helper {
     KEYS, CALL_METHOD, BIND, TO_STRING_PRIMITIVE, TO_NUMBER_PRIMITIVE, DEFINE_VALUE, DEFINE_ACCESSOR, THENABLE,
-    WATCH, BIGINT, DESCRIPTION, SYNTAX_ERROR, NEW_PROMISE, MAKE_CONSTRUCTOR,
+    WATCH, BIGINT, DESCRIPTION, SYNTAX_ERROR, NEW_PROMISE, MAKE_CONSTRUCTOR, NATIVE_ERROR,
 }
 
 /**
@@ -281,14 +281,18 @@ internal class QuickJsKiteJs private constructor(
             try {
                 onSettled(args.firstOrNull() ?: JsValue.undefined, null)
             } catch (thrown: JsThrow) {
-                throw errorOf(thrown.value)
+                throw HostFailure(errorOf(thrown.value))
+            } catch (e: JsError) {
+                throw HostFailure(e)
             }
         }
         val fail = hostFunction("", 1) { _, args ->
             try {
                 onSettled(JsValue.undefined, args.firstOrNull() ?: JsValue.undefined)
             } catch (thrown: JsThrow) {
-                throw errorOf(thrown.value)
+                throw HostFailure(errorOf(thrown.value))
+            } catch (e: JsError) {
+                throw HostFailure(e)
             }
         }
         helper(Helper.WATCH, value, ok, fail, isPromise).asBoolean()
@@ -566,6 +570,17 @@ internal class QuickJsKiteJs private constructor(
         override fun isTrue(value: Any?): Boolean = (value as JsValue).raw == true
     }
 
+    /** A [JsError] from host code that no script called, so it ends the call from the host. */
+    private class HostFailure(val error: JsException) : RuntimeException(error)
+
+    /** What the script gets for a [JsError] that leaves host code, or null when it is another engine's. */
+    private fun scriptErrorOf(e: JsError): JsValue? {
+        val raw = e.value.raw
+        if (raw is JsObject || raw is JsSymbol) return if ((raw as? QuickJsHandle)?.engine === this) e.value else null
+        // One that the API made has a name and no value.
+        return if (raw === JsUndefined && e.name in NATIVE_ERRORS) helper(Helper.NATIVE_ERROR, e.name, e.errorMessage) else e.value
+    }
+
     fun hostCall(fn: Int, argc: Int): Int {
         hostDepth++
         return try {
@@ -577,9 +592,11 @@ internal class QuickJsKiteJs private constructor(
             } catch (thrown: JsThrow) {
                 // The C side throws the value at handle h when it gets -2 - h.
                 -2 - toHandle(thrown.value)
+            } catch (e: JsError) {
+                -2 - toHandle(scriptErrorOf(e) ?: throw e)
             }
         } catch (t: Throwable) {
-            hostFailure = t
+            hostFailure = if (t is HostFailure) t.error else t
             -1
         } finally {
             hostDepth--
@@ -683,6 +700,7 @@ internal class QuickJsKiteJs private constructor(
                 append = { array, child -> check(bridge.arrayPush(ptr, array, child)) },
                 put = { obj, key, child -> check(bridge.objectPut(ptr, obj, key, child)) },
                 bytes = { own(bridge.newBytes(ptr, it)) },
+                rules = config.conversions,
             )
             return result
         } finally {
@@ -929,6 +947,8 @@ internal class QuickJsKiteJs private constructor(
 
         /** The bytecode of the prelude, which the first engine without a memory limit compiles. */
         private val preludeBytecode = AtomicReference<ByteArray?>(null)
+
+        private val NATIVE_ERRORS = setOf("TypeError", "RangeError", "ReferenceError", "SyntaxError", "EvalError", "URIError")
 
         private const val NAME_BREAKS = "\u0000\n\r\u0085\u2028\u2029\uFFFD"
 
