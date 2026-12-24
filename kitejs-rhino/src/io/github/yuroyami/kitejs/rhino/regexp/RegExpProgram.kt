@@ -6,6 +6,7 @@ package io.github.yuroyami.kitejs.rhino.regexp
 
 import io.github.yuroyami.kitejs.rhino.Characters
 import io.github.yuroyami.kitejs.rhino.CodePointSet
+import io.github.yuroyami.kitejs.rhino.Context
 
 /** The numbers of the bytecode that [RegExpEmitter] writes and [RegExpMatcher] runs, with their operands. */
 internal object RegExpOp {
@@ -155,7 +156,33 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
         sets.size - 1
     }
 
+    /** How many calls of [emit] are open. */
+    private var depth = 0
+
+    /**
+     * The parser keeps its open groups in a list, but this recurses, and by more of the host's stack for
+     * each level. The main thread of a Windows program has 1 MB of it, and running out ends the process.
+     */
     private fun emit(node: RegExpNode, back: Boolean) {
+        if (++depth % STACK_CHECK_INTERVAL == 0 && Context.getCurrentContext()?.hasNativeStackSpace() == false) throw RegExpParser.tooDeep()
+        emitNode(node, back)
+        depth--
+    }
+
+    /** Groups with nothing between them, as in `((((a))))`, take one level together. */
+    private fun emitGroup(group: RegExpNode.Group, back: Boolean) {
+        val open = ArrayList<RegExpNode.Group>()
+        var node: RegExpNode = group
+        while (node is RegExpNode.Group) {
+            op(RegExpOp.SAVE, 2 * node.index + (if (back) 1 else 0))
+            open.add(node)
+            node = node.body
+        }
+        emit(node, back)
+        for (i in open.indices.reversed()) op(RegExpOp.SAVE, 2 * open[i].index + (if (back) 0 else 1))
+    }
+
+    private fun emitNode(node: RegExpNode, back: Boolean) {
         when (node) {
             is RegExpNode.Empty -> {}
             is RegExpNode.Literal -> emitText(Characters.codePointToString(node.codePoint), back)
@@ -163,11 +190,7 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
             is RegExpNode.ClassStrings -> emitClassStrings(node, back)
             is RegExpNode.Sequence -> emitSequence(node.items, back)
             is RegExpNode.Alternation -> emitAlternation(node.alternatives, back)
-            is RegExpNode.Group -> {
-                op(RegExpOp.SAVE, 2 * node.index + (if (back) 1 else 0))
-                emit(node.body, back)
-                op(RegExpOp.SAVE, 2 * node.index + (if (back) 0 else 1))
-            }
+            is RegExpNode.Group -> emitGroup(node, back)
             is RegExpNode.Quantifier -> emitQuantifier(node, back, -1)
             is RegExpNode.Look -> emitLook(node)
             is RegExpNode.LineStart -> op(RegExpOp.LINE_START, if (node.multiline) 1 else 0)
@@ -240,7 +263,7 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
     }
 
     /** The unit that every match of [node] starts with, or -1 when there is no such unit or it is not plain. */
-    private fun firstUnit(node: RegExpNode): Int = when (node) {
+    private tailrec fun firstUnit(node: RegExpNode): Int = when (node) {
         is RegExpNode.Literal -> Characters.codePointToString(node.codePoint)[0].code
         is RegExpNode.Sequence -> firstUnit(node.items[0])
         is RegExpNode.Group -> firstUnit(node.body)
@@ -400,7 +423,9 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
     // ---- What a match can start with ------------------------------------------------------------
 
     /** Adds the characters that [node] can start with to [out], and answers whether it can be empty. */
-    private fun collectFirst(node: RegExpNode, out: CodePointSet.Builder): Boolean {
+    private fun collectFirst(root: RegExpNode, out: CodePointSet.Builder): Boolean {
+        var node = root
+        while (node is RegExpNode.Group) node = node.body
         when (node) {
             is RegExpNode.Literal -> out.add(node.codePoint)
             is RegExpNode.CharacterSet -> out.add(node.set)
@@ -414,7 +439,6 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
                 for (alternative in node.alternatives) if (collectFirst(alternative, out)) empty = true
                 return empty
             }
-            is RegExpNode.Group -> return collectFirst(node.body, out)
             is RegExpNode.Quantifier -> return if (node.max == 0) true else collectFirst(node.body, out) || node.min == 0
             is RegExpNode.BackReference -> {
                 // What its group matched, which can be anything, a lookahead before it included.
@@ -426,11 +450,16 @@ internal class RegExpEmitter(private val unicode: Boolean, groupCount: Int) {
         return node.mayBeEmpty
     }
 
-    private fun isAnchored(node: RegExpNode): Boolean = when (node) {
+    private tailrec fun isAnchored(node: RegExpNode): Boolean = when (node) {
         is RegExpNode.LineStart -> !node.multiline
         is RegExpNode.Sequence -> isAnchored(node.items[0])
         is RegExpNode.Alternation -> node.alternatives.all { isAnchored(it) }
         is RegExpNode.Group -> isAnchored(node.body)
         else -> false
+    }
+
+    private companion object {
+        /** How many levels go by between two checks of the native stack. */
+        const val STACK_CHECK_INTERVAL = 16
     }
 }

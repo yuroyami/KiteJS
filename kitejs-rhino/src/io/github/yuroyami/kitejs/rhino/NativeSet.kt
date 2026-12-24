@@ -184,7 +184,8 @@ public class NativeSet : ScriptableObject() {
 
             // "size" is an accessor with a configurable descriptor, which none of the other
             // helpers here produce, so it is built by hand.
-            val desc = cx.newObject(scope) as ScriptableObject
+            // A script may have put a "value" or a "set" on Object.prototype, so it inherits nothing.
+            val desc = NativeObject()
             desc.put("enumerable", desc, false)
             desc.put("configurable", desc, true)
             val sizeFunc = LambdaFunction(scope, "get size", 0, SerializableCallable { _, _, thisObj, _ -> realThis(thisObj, "add").js_getSize() })

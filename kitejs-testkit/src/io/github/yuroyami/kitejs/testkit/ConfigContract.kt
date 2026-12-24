@@ -158,6 +158,11 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         assertEquals("function", js.evaluate("typeof Array.prototype.push").asString())
         js.evaluate("try { Math.max = null } catch (e) {}")
         assertEquals("function", js.evaluate("typeof Math.max").asString())
+        // A definition replaces nothing either, and neither does another prototype.
+        js.evaluate("try { Object.defineProperty(Array.prototype, 'map', { value: function () { return 'evil' } }) } catch (e) {}")
+        assertEquals(1.0, js.evaluate("[1].map(function (x) { return x })[0]").asDouble())
+        js.evaluate("try { Object.setPrototypeOf(Math, { evil: 1 }) } catch (e) {}")
+        assertEquals("undefined", js.evaluate("typeof Math.evil").asString())
         // The script's own objects are its own.
         assertEquals(2.0, js.evaluate("var mine = {}; mine.x = 2; mine.x").asDouble())
     }

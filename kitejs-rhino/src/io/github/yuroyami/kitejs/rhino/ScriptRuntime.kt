@@ -834,6 +834,7 @@ public object ScriptRuntime {
         is NativeProxy -> if (NativeArray.isArray(obj)) "Array" else if (obj is Callable) "Function" else "Object"
         is BaseFunction -> "Function"
         is NativeMap, is NativeSet, is NativeWeakMap, is NativeWeakSet, is NativeWeakRef, is NativeFinalizationRegistry,
+        is NativeDisposableStack,
         is NativePromise, is NativeSymbol, is NativeBigInt, is NativeMath, is NativeJSON, is NativeReflect, is NativeAtomics,
         is NativeArrayBuffer, is NativeArrayBufferView, is ES6Iterator, is ES6Generator,
         is NativeAsyncGenerator, is AsyncFromSyncIterator -> "Object"
@@ -2257,8 +2258,13 @@ public object ScriptRuntime {
     private fun superReceiver(cx: Context, scope: Scriptable, thisObject: Any?): Scriptable =
         toReceiver(cx, thisObject, scope) ?: Undefined.SCRIPTABLE_UNDEFINED
 
+    /** GetSuperValue for a `this` that is no object: a getter and a proxy trap see it as it is. */
+    private fun getSuperOfPrimitive(cx: Context, superObject: Scriptable, key: Any, thisObject: Any?): Any? =
+        AbstractEcmaObjectOperations.get(cx, superObject, key, if (Undefined.isUndefined(thisObject)) Undefined.instance else thisObject)
+
     public fun getSuperElem(superObject: Any?, elem: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
         val superScriptable = asScriptableOrThrowUndefReadError(cx, scope, superObject, elem)
+        if (!isObject(thisObject)) return getSuperOfPrimitive(cx, superScriptable, toPropertyKey(elem), thisObject)
         val thisScriptable = superReceiver(cx, scope, thisObject)
         return getSuperElem(elem, superScriptable, thisScriptable)
     }
@@ -2302,6 +2308,7 @@ public object ScriptRuntime {
 
     public fun getSuperProp(superObject: Any?, property: String, cx: Context, scope: Scriptable, thisObject: Any?, noWarn: Boolean): Any? {
         val superScriptable = asScriptableOrThrowUndefReadError(cx, scope, superObject, property)
+        if (!isObject(thisObject)) return getSuperOfPrimitive(cx, superScriptable, property, thisObject)
         val thisScriptable = superReceiver(cx, scope, thisObject)
         return getSuperProp(superScriptable, thisScriptable, property, cx, noWarn)
     }
@@ -2334,6 +2341,7 @@ public object ScriptRuntime {
 
     public fun getSuperIndex(superObject: Any?, dblIndex: Double, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
         val superScriptable = asScriptableOrThrowUndefReadError(cx, scope, superObject, dblIndex)
+        if (!isObject(thisObject)) return getSuperOfPrimitive(cx, superScriptable, toPropertyKey(dblIndex), thisObject)
         val thisScriptable = superReceiver(cx, scope, thisObject)
         val index = dblIndex.toInt()
         if (index.toDouble() == dblIndex && index >= 0) {
@@ -2373,9 +2381,9 @@ public object ScriptRuntime {
      */
     private fun setSuper(superObject: Any?, elem: Any?, value: Any?, cx: Context, scope: Scriptable, thisObject: Any?): Any? {
         val superScriptable = asScriptableOrThrowUndefWriteError(cx, scope, superObject, elem, value)
-        if (thisObject == null || Undefined.isUndefined(thisObject)) throw undefWriteError(thisObject, elem, value)
         val key = toPropertyKey(elem)
-        if (!AbstractEcmaObjectOperations.set(cx, superScriptable, key, value, thisObject) && cx.isStrictMode) {
+        val receiver = if (Undefined.isUndefined(thisObject)) Undefined.instance else thisObject
+        if (!AbstractEcmaObjectOperations.set(cx, superScriptable, key, value, receiver) && cx.isStrictMode) {
             throw typeErrorById("msg.modify.readonly", key.toString())
         }
         return value

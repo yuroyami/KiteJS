@@ -55,7 +55,7 @@ public class NativeWeakMap : ScriptableObject() {
     }
 
     private fun js_getOrInsertComputed(cx: Context, scope: Scriptable, key: Any?, callback: Any?): Any? {
-        if (callback !is Callable) throw ScriptRuntime.typeErrorById("msg.isnt.function", ScriptRuntime.toString(callback), ScriptRuntime.typeOf(callback))
+        if (callback !is Callable) throw ScriptRuntime.notFunctionError(callback)
         return getOrInsert(key) { callback.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(key)) }
     }
 

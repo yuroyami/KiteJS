@@ -77,6 +77,8 @@ internal class ExactSum {
             Double.fromBits(bitsFrom(0, 53))
         } else {
             val lowest = highestBit - 52
+            // The exponent is lowest + 1. Past the largest, the shift below would reach the sign.
+            if (lowest >= 2046) return if (negative) Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
             var mantissa = bitsFrom(lowest, 53)
             if (bit(lowest - 1) && ((mantissa and 1L) != 0L || anyBitBelow(lowest - 1))) mantissa++
             // A carry out of the mantissa moves on to the exponent by itself.

@@ -725,6 +725,7 @@ public class NativeArray : ScriptableObject {
             val length = getLengthProperty(cx, items)
             val result = callConstructorOrCreateArray(cx, scope, thisObj, length, true)
             for (k in 0 until length) {
+                cx.addInstructionCount(1)
                 var temp = getElem(cx, items, k)
                 if (mapping) {
                     temp = mapFn!!.call(cx, scope, ScriptRuntime.getApplyOrCallThis(cx, scope, thisValue, 1, mapFn), arrayOf(temp, k))
@@ -1823,6 +1824,7 @@ public class NativeArray : ScriptableObject {
             var i = 0L
             var r = actualStart + actualSkipCount
             while (i < actualStart) {
+                cx.addInstructionCount(1)
                 val e = getElem(cx, source, i)
                 defineElemOrThrow(cx, result, i, e)
                 i++
@@ -1832,6 +1834,7 @@ public class NativeArray : ScriptableObject {
                 i++
             }
             while (i < newLen) {
+                cx.addInstructionCount(1)
                 val e = getElem(cx, source, r)
                 defineElemOrThrow(cx, result, i, e)
                 i++
@@ -1854,6 +1857,7 @@ public class NativeArray : ScriptableObject {
             }
             val result = cx.newArray(scope, len.toInt())
             for (k in 0 until len) {
+                cx.addInstructionCount(1)
                 val value = if (k == actualIndex) {
                     if (args.size > 1) args[1] else Undefined.instance
                 } else {

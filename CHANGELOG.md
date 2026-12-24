@@ -103,6 +103,11 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
   `import.meta.url` is the name of the module (#261).
 - Rhino: a `var` and a `let` or `const` pattern of one block, switch or loop head may not bind the same name, and strict code may
   not bind `eval` or `arguments` with a pattern.
+- `sealBuiltins` on Rhino also refuses `Object.defineProperty`, `Reflect.defineProperty` and a new prototype, and seals the methods themselves. Only assignments and deletes were refused.
+- A regular expression with hundreds of nested groups no longer ends the process on Windows, where the main thread has 1 MB of stack.
+- `super.x` in strict code sees a `this` that is `null`, `undefined` or a primitive as it is, for getters, setters and proxies.
+- `Math.sumPrecise` gives `Infinity` for every sum past the largest number, and a value on `Object.prototype` no longer breaks `Map` and `Set`.
+- Strict code refuses `eval` and `arguments` as names in every parameter and `catch` pattern, and `({* *d(){}})` is a syntax error.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

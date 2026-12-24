@@ -353,6 +353,8 @@ class RegExpEngineTest {
         """new RegExp('('.repeat(990) + 'a' + ')'.repeat(990)).exec('a').length""" to "991",
         """try { new RegExp('('.repeat(5000) + 'a' + ')'.repeat(5000)) } catch (e) { e.name }""" to "SyntaxError",
         """/(?i:a(?-i:b)c)d/.test('AbCd') + ',' + /(?i:a(?-i:b)c)d/.test('ABCd') + ',' + /(?i:a)b/.test('AB')""" to "true,false,false",
+        """try { new RegExp('(a'.repeat(990) + ')'.repeat(990)).exec('a'.repeat(990)).length === 991 } catch (e) { e.name === 'SyntaxError' }""" to "true",
+        """try { new RegExp('(?:(?:a|b'.repeat(490) + ')+)?'.repeat(490)).test('') } catch (e) { e.name === 'SyntaxError' }""" to "true",
         """/((a)|(b)(?:c|(d)))+/.exec('abdbc').map(String).join()""" to "abdbc,bc,undefined,b,undefined",
         """eval('/(a/')""" to "throws SyntaxError",
         """eval('/(?<=a)*/')""" to "throws SyntaxError",

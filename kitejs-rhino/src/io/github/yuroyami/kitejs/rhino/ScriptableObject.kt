@@ -353,6 +353,7 @@ public abstract class ScriptableObject :
         if (proto === current) return true
         if (current == null && this is NativeObject && isObjectPrototypeOfItsRealm()) return false
         if (!isExtensible) return false
+        checkNotSealed("prototype", 0)
         var p = proto
         while (p != null) {
             if (p === this) return false
@@ -562,11 +563,27 @@ public abstract class ScriptableObject :
         // The descriptor object is read once; its getters are user code.
         val info = DescriptorInfo(desc)
         checkPropertyDefinition(info)
+        checkDefinitionOnSealed(cx, id, info)
         return defineOwnProperty(cx, id, info, true)
     }
 
-    public open fun defineOwnProperty(cx: Context, id: Any?, desc: DescriptorInfo): Boolean =
-        defineOwnProperty(cx, id, desc, true)
+    public open fun defineOwnProperty(cx: Context, id: Any?, desc: DescriptorInfo): Boolean {
+        checkDefinitionOnSealed(cx, id, desc)
+        return defineOwnProperty(cx, id, desc, true)
+    }
+
+    /**
+     * Refuses a definition on an object that [sealObject] sealed. What only takes rights away from a
+     * property the object has is let through, for `Object.freeze` does no more than that. Upstream
+     * checked an assignment and a delete, and let `Object.defineProperty` replace anything.
+     */
+    private fun checkDefinitionOnSealed(cx: Context, id: Any?, desc: DescriptorInfo) {
+        if (!isSealed) return
+        val restricts = !desc.hasValue() && !desc.hasGetter() && !desc.hasSetter() &&
+            !desc.isEnumerable && !desc.isWritable && !desc.isConfigurable
+        if (restricts && getOwnPropertyDescriptor(cx, id) != null) return
+        checkNotSealed(if (id is Symbol) id else ScriptRuntime.toString(id), 0)
+    }
 
     override fun defineOwnPropertyOrFalse(cx: Context, id: Any?, desc: DescriptorInfo): Boolean {
         checkPropertyDefinition(desc)
@@ -846,7 +863,23 @@ public abstract class ScriptableObject :
                 }
                 if (toInitialize.isEmpty()) isSealed = true
             }
+            if (isSealed) sealNativeFunctions()
         }
+    }
+
+    /** The methods and accessors the engine made are as sealed as the object they are on. */
+    private fun sealNativeFunctions() {
+        val functions = ArrayList<LambdaFunction>()
+        startCompoundOp(false).use { m ->
+            for (slot in m) {
+                (slot.value as? LambdaFunction)?.let { functions.add(it) }
+                if (slot is AccessorSlot) {
+                    (slot.getter as? AccessorSlot.FunctionGetter)?.let { (it.target as? LambdaFunction)?.let(functions::add) }
+                    (slot.setter as? AccessorSlot.FunctionSetter)?.let { (it.target as? LambdaFunction)?.let(functions::add) }
+                }
+            }
+        }
+        for (function in functions) if (!function.isSealed) function.sealObject()
     }
 
     private fun checkNotSealed(key: Any?, index: Int) {

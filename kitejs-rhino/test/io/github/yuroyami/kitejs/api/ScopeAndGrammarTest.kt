@@ -221,7 +221,7 @@ class ScopeAndGrammarTest {
 
     @Test
     fun iteratorResultsAreOwn() = assertAnswers(
-        "Object.defineProperty(Object.prototype, \"value\", {set(v){}, configurable: true}); Object.defineProperty(Object.prototype, \"done\", {set(v){}, configurable: true}); var r = []; for (var x of [1,2]) r.push(x); function* g(){ yield 3; return 4 } var i = g(); r.push(i.next().value, i.next().value, i.next().done, g().return(6).value); r.push(new Map([[1,2]]).get(1)); r.join()" to "throws TypeError",
+        "Object.defineProperty(Object.prototype, \"value\", {__proto__: null, set(v){ throw 1 }, configurable: true}); Object.defineProperty(Object.prototype, \"done\", {__proto__: null, set(v){ throw 2 }, configurable: true}); var r = []; for (var x of [1,2]) r.push(x); function* g(){ yield 3; return 4 } var i = g(); r.push(i.next().value, i.next().value, i.next().done, g().return(6).value); r.push(new Map([[1,2]]).get(1)); r.join()" to "1,2,3,4,true,6,2",
         "Object.getPrototypeOf(new Map().entries()).next.call([5].values())" to "throws TypeError",
         "Object.getPrototypeOf(new Map().entries()).next.call(new Set([1]).values())" to "throws TypeError",
         "Object.getPrototypeOf([].values()).next.call(Object.getPrototypeOf([].values()))" to "throws TypeError",

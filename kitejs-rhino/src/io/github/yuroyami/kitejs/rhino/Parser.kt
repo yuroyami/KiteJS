@@ -1258,6 +1258,7 @@ public class Parser(
                         val lhs = expr.left!! // [x = 1]
                         val rhs = expr.right!! // [2]
                         markDestructuring(lhs)
+                        checkStrictTarget(lhs)
                         boundNames(lhs, boundParamNames)
                         fnNode.noteDefaultedPattern()
                         fnNode.addParam(lhs)
@@ -1270,6 +1271,7 @@ public class Parser(
                         destructuringDefault[pname] = rhs
                     } else {
                         markDestructuring(expr)
+                        checkStrictTarget(expr)
                         boundNames(expr, boundParamNames)
                         fnNode.addParam(expr)
                         // Destructuring assignment for parameters: add a dummy parameter name and
@@ -1308,6 +1310,7 @@ public class Parser(
                             val pattern = destructuringPrimaryExpr()
                             if (peekToken() == Token.ASSIGN) reportError("msg.rest.default")
                             markDestructuring(pattern)
+                            checkStrictTarget(pattern)
                             boundNames(pattern, boundParamNames)
                             fnNode.addParam(pattern)
                             val pname = currentScriptOrFn!!.getNextTempName()
@@ -1771,6 +1774,7 @@ public class Parser(
         }
         if (params is ArrayLiteral || params is ObjectLiteral) {
             markDestructuring(params)
+            checkStrictTarget(params)
             arrowPatternNames(params, paramNames)
             fnNode.addParam(params)
             val pname = currentScriptOrFn!!.getNextTempName()
@@ -2657,6 +2661,7 @@ public class Parser(
                             if (compilerEnv.languageVersion >= Context.VERSION_ES6) {
                                 varName = destructuringPrimaryExpr()
                                 markDestructuring(varName)
+                                checkStrictTarget(varName)
                             } else {
                                 reportError("msg.catch.destructuring.requires.es6")
                             }
@@ -5870,7 +5875,7 @@ public class Parser(
                     nextToken()
                     val lineno = lineNumber()
                     val column = columnNumber()
-                    val inner = objliteralProperty()
+                    val inner = if (peekToken() == Token.MUL) null else objliteralProperty()
                     if (inner == null) {
                         reportError("msg.bad.prop")
                         return null
