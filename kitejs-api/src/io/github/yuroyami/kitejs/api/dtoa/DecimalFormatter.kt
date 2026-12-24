@@ -49,7 +49,7 @@ public object DecimalFormatter {
         val exponent: Int
         val fractionDigits: Int
         if (scale >= 0) {
-            fractionDigits = if (scale >= numDigits) precision else precision - (numDigits - scale)
+            fractionDigits = precision + scale - numDigits
             exponent = numDigits - scale - 1
         } else {
             fractionDigits = 0

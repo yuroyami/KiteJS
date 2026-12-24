@@ -156,10 +156,10 @@ internal class NativeString internal constructor(private val string: CharSequenc
             defProtoMethod(c, scope, "blink", 0, ::js_blink)
             defProtoMethod(c, scope, "sup", 0, ::js_sup)
             defProtoMethod(c, scope, "sub", 0, ::js_sub)
-            defProtoMethod(c, scope, "fontsize", 0, ::js_fontsize)
-            defProtoMethod(c, scope, "fontcolor", 0, ::js_fontcolor)
-            defProtoMethod(c, scope, "link", 0, ::js_link)
-            defProtoMethod(c, scope, "anchor", 0, ::js_anchor)
+            defProtoMethod(c, scope, "fontsize", 1, ::js_fontsize)
+            defProtoMethod(c, scope, "fontcolor", 1, ::js_fontcolor)
+            defProtoMethod(c, scope, "link", 1, ::js_link)
+            defProtoMethod(c, scope, "anchor", 1, ::js_anchor)
             defProtoMethod(c, scope, "equals", 1, ::js_equals)
             defProtoMethod(c, scope, "equalsIgnoreCase", 1, ::js_equalsIgnoreCase)
             defProtoMethod(c, scope, "match", 1, ::js_match)
@@ -172,10 +172,12 @@ internal class NativeString internal constructor(private val string: CharSequenc
             defProtoMethod(c, scope, "toLocaleLowerCase", 0, ::js_toLocaleLowerCase)
             defProtoMethod(c, scope, "toLocaleUpperCase", 0, ::js_toLocaleUpperCase)
             defProtoMethod(c, scope, "trim", 0, ::js_trim)
-            defProtoMethod(c, scope, "trimLeft", 0, ::js_trimLeft)
             defProtoMethod(c, scope, "trimStart", 0, ::js_trimLeft)
-            defProtoMethod(c, scope, "trimRight", 0, ::js_trimRight)
             defProtoMethod(c, scope, "trimEnd", 0, ::js_trimRight)
+            // Annex B.2.2.15 and B.2.2.16: the old names hold the same function objects.
+            val prototype = c.prototypeProperty as NativeString
+            defineProperty(prototype, "trimLeft", prototype.get("trimStart", prototype), DONTENUM)
+            defineProperty(prototype, "trimRight", prototype.get("trimEnd", prototype), DONTENUM)
             defProtoMethod(c, scope, "includes", 1, ::js_includes)
             defProtoMethod(c, scope, "startsWith", 1, ::js_startsWith)
             defProtoMethod(c, scope, "endsWith", 1, ::js_endsWith)
@@ -193,10 +195,10 @@ internal class NativeString internal constructor(private val string: CharSequenc
             defineProperty(scope, CLASS_NAME, c, DONTENUM)
         }
 
-        /** RequireObjectCoercible(this): a string a method was called on is read as itself, not through its `toString` (#78). */
+        /** RequireObjectCoercible(this): a primitive a method was called on is read as itself, not through its wrapper's `toString` (#78). */
         private fun coercibleThis(cx: Context, thisObj: Scriptable?, functionName: String): Any? {
             val value = requireObjectCoercible(cx, thisObj, CLASS_NAME, functionName)
-            return if (value is NativeString && value.isReceiver) value.string else value
+            return if (value is Scriptable) ScriptRuntime.unwrapReceiver(value) else value
         }
 
         private fun defConsMethod(c: LambdaConstructor, scope: Scriptable, name: String, length: Int, target: SerializableCallable) {
@@ -258,10 +260,10 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val sb = StringBuilder()
             for (i in 0 until n) {
                 val arg = args[i]
-                val codePoint = ScriptRuntime.toInt32(arg)
                 val num = ScriptRuntime.toNumber(arg)
-                if (!ScriptRuntime.eqNumber(num, codePoint) || codePoint !in 0..0x10FFFF) {
-                    throw ScriptRuntime.rangeError("Invalid code point " + ScriptRuntime.toString(arg))
+                val codePoint = num.toInt()
+                if (num != codePoint.toDouble() || codePoint !in 0..0x10FFFF) {
+                    throw ScriptRuntime.rangeError("Invalid code point " + ScriptRuntime.toString(if (arg is Scriptable) num else arg))
                 }
                 sb.append(Characters.codePointToString(codePoint))
             }
@@ -290,11 +292,11 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val target = ScriptRuntime.toString(coercibleThis(cx, thisObj, "indexOf"))
             val searchStr = ScriptRuntime.toString(args, 0)
             var position = ScriptRuntime.toInteger(args, 1)
+            if (position < 0) position = 0.0
             if (searchStr.isEmpty()) {
                 return if (position > target.length) target.length else position.toInt()
             }
             if (position > target.length) return -1
-            if (position < 0) position = 0.0
             return target.indexOf(searchStr, position.toInt())
         }
 
@@ -343,7 +345,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             }
             val separator = if (args.isNotEmpty()) args[0] else Undefined.instance
             val limit = if (args.size > 1) args[1] else Undefined.instance
-            if (!Undefined.isUndefined(separator) && separator != null) {
+            if (separator is Scriptable && ScriptRuntime.isObject(separator)) {
                 val splitter = ScriptRuntime.getObjectElem(separator, SymbolKey.SPLIT, cx, scope)
                 if (splitter != null && !Undefined.isUndefined(splitter)) {
                     if (splitter !is Callable) {
@@ -352,8 +354,8 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     return splitter.call(
                         cx,
                         scope,
-                        ScriptRuntime.toObject(scope, separator),
-                        arrayOf(if (o is NativeString) o.string else o, limit),
+                        separator,
+                        arrayOf(o, limit),
                     )
                 }
             }
@@ -365,7 +367,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val separatorLength = r.length
             if (separatorLength == 0) {
                 val strLen = s.length
-                val outLen = ScriptRuntime.clamp(lim.toInt(), 0, strLen)
+                val outLen = minOf(lim, strLen.toLong()).toInt()
                 val head = s.substring(0, outLen)
                 val codeUnits = ArrayList<Any?>()
                 var i = 0
@@ -427,13 +429,13 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val o = coercibleThis(cx, thisObj, "match")
             val regexp = if (args.isNotEmpty()) args[0] else Undefined.instance
             val regExpProxy = ScriptRuntime.checkRegExpProxy(cx)
-            if (regexp != null && !Undefined.isUndefined(regexp)) {
+            if (regexp is Scriptable && ScriptRuntime.isObject(regexp)) {
                 val matcher = ScriptRuntime.getObjectElem(regexp, SymbolKey.MATCH, cx, scope)
                 if (matcher != null && !Undefined.isUndefined(matcher)) {
                     if (matcher !is Callable) {
                         throw ScriptRuntime.notFunctionError(regexp, matcher, SymbolKey.MATCH.name)
                     }
-                    return matcher.call(cx, scope, ScriptRuntime.toObject(scope, regexp), arrayOf(o))
+                    return matcher.call(cx, scope, regexp, arrayOf(o))
                 }
             }
             val s = ScriptRuntime.toString(o)
@@ -526,17 +528,19 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 return target
             } else if (n == 1) {
                 val arg = ScriptRuntime.toString(args[0])
+                ScriptRuntime.checkStringLength(target.length.toDouble() + arg.length)
                 return target + arg
             }
             // Find total capacity for the final string to avoid unnecessary re-allocations in StringBuilder
-            var size = target.length
+            var size = target.length.toDouble()
             val argsAsStrings = arrayOfNulls<String>(n)
             for (i in 0 until n) {
                 val s = ScriptRuntime.toString(args[i])
                 argsAsStrings[i] = s
                 size += s.length
             }
-            val result = StringBuilder(size)
+            ScriptRuntime.checkStringLength(size)
+            val result = StringBuilder(size.toInt())
             result.append(target)
             for (i in 0 until n) {
                 result.append(argsAsStrings[i])
@@ -596,13 +600,13 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val o = coercibleThis(cx, thisObj, "search")
             val regexp = if (args.isNotEmpty()) args[0] else Undefined.instance
             val regExpProxy = ScriptRuntime.checkRegExpProxy(cx)
-            if (regexp != null && !Undefined.isUndefined(regexp)) {
+            if (regexp is Scriptable && ScriptRuntime.isObject(regexp)) {
                 val matcher = ScriptRuntime.getObjectElem(regexp, SymbolKey.SEARCH, cx, scope)
                 if (matcher != null && !Undefined.isUndefined(matcher)) {
                     if (matcher !is Callable) {
                         throw ScriptRuntime.notFunctionError(regexp, matcher, SymbolKey.SEARCH.name)
                     }
-                    return matcher.call(cx, scope, ScriptRuntime.toObject(scope, regexp), arrayOf(o))
+                    return matcher.call(cx, scope, regexp, arrayOf(o))
                 }
             }
             val s = ScriptRuntime.toString(o)
@@ -627,7 +631,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             }
             val searchValue = if (args.isNotEmpty()) args[0] else Undefined.instance
             val replaceValue = if (args.size > 1) args[1] else Undefined.instance
-            if (!Undefined.isUndefined(searchValue) && searchValue != null) {
+            if (searchValue is Scriptable && ScriptRuntime.isObject(searchValue)) {
                 val replacer = ScriptRuntime.getObjectElem(searchValue, SymbolKey.REPLACE, cx, scope)
                 if (replacer != null && !Undefined.isUndefined(replacer)) {
                     if (replacer !is Callable) {
@@ -636,8 +640,8 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     return replacer.call(
                         cx,
                         scope,
-                        ScriptRuntime.toObject(scope, searchValue),
-                        arrayOf(if (o is NativeString) o.string else o, replaceValue),
+                        searchValue,
+                        arrayOf(o, replaceValue),
                     )
                 }
             }
@@ -665,6 +669,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     cx, scope, searchString, string, position, captures, Undefined.SCRIPTABLE_UNDEFINED, replaceOps,
                 )
             }
+            ScriptRuntime.checkStringLength(preceding.length.toDouble() + replacement.length + following.length)
             return preceding + replacement + following
         }
 
@@ -672,8 +677,8 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val o = coercibleThis(cx, thisObj, "replaceAll")
             val searchValue = if (args.isNotEmpty()) args[0] else Undefined.instance
             val replaceValue = if (args.size > 1) args[1] else Undefined.instance
-            if (searchValue != null && !Undefined.isUndefined(searchValue)) {
-                val isRegExp = searchValue is Scriptable && AbstractEcmaObjectOperations.isRegExp(cx, scope, searchValue)
+            if (searchValue is Scriptable && ScriptRuntime.isObject(searchValue)) {
+                val isRegExp = AbstractEcmaObjectOperations.isRegExp(cx, scope, searchValue)
                 if (isRegExp) {
                     val flags = ScriptRuntime.getObjectProp(searchValue, "flags", cx, scope)
                     requireObjectCoercible(cx, flags, CLASS_NAME, "replaceAll")
@@ -687,7 +692,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     if (matcher !is Callable) {
                         throw ScriptRuntime.notFunctionError(searchValue, matcher, SymbolKey.REPLACE.name)
                     }
-                    return matcher.call(cx, scope, ScriptRuntime.toObject(scope, searchValue), arrayOf(o, replaceValue))
+                    return matcher.call(cx, scope, searchValue, arrayOf(o, replaceValue))
                 }
             }
             val string = ScriptRuntime.toString(o)
@@ -723,6 +728,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                         cx, scope, searchString, string, p, captures, Undefined.SCRIPTABLE_UNDEFINED, replaceOps,
                     )
                 }
+                ScriptRuntime.checkStringLength(result.length.toDouble() + preserved.length + replacement.length + (string.length - p - searchLength))
                 result.append(preserved)
                 result.append(replacement)
                 endOfLastMatch = p + searchLength
@@ -736,7 +742,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
         private fun js_matchAll(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val o = coercibleThis(cx, thisObj, "matchAll")
             val regexp = if (args.isNotEmpty()) args[0] else Undefined.instance
-            if (regexp != null && !Undefined.isUndefined(regexp)) {
+            if (regexp is Scriptable && ScriptRuntime.isObject(regexp)) {
                 val isRegExp = AbstractEcmaObjectOperations.isRegExp(cx, scope, regexp)
                 if (isRegExp) {
                     val flags = ScriptRuntime.getObjectProp(regexp, "flags", cx, scope)
@@ -751,7 +757,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     if (matcher !is Callable) {
                         throw ScriptRuntime.notFunctionError(regexp, matcher, SymbolKey.MATCH_ALL.name)
                     }
-                    return matcher.call(cx, scope, ScriptRuntime.toObject(scope, regexp), arrayOf(o))
+                    return matcher.call(cx, scope, regexp, arrayOf(o))
                 }
             }
             val s = ScriptRuntime.toString(o)
@@ -798,14 +804,14 @@ internal class NativeString internal constructor(private val string: CharSequenc
         }
 
         private fun js_trimLeft(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, "trimLeft"))
+            val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, "trimStart"))
             var start = 0
             while (start < str.length && ScriptRuntime.isJSWhitespaceOrLineTerminator(str[start].code)) start++
             return str.substring(start, str.length)
         }
 
         private fun js_trimRight(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, "trimRight"))
+            val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, "trimEnd"))
             var end = str.length
             while (end > 0 && ScriptRuntime.isJSWhitespaceOrLineTerminator(str[end - 1].code)) end--
             return str.substring(0, end)
@@ -835,10 +841,8 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 throw ScriptRuntime.rangeError("Invalid count value")
             }
             if (cnt == 0.0 || str.isEmpty()) return ""
-            val size = str.length * cnt.toLong()
-            if (cnt > Int.MAX_VALUE || size > Int.MAX_VALUE) {
-                throw ScriptRuntime.rangeError("Invalid size or count value")
-            }
+            val size = str.length * cnt
+            ScriptRuntime.checkStringLength(size)
             val retval = StringBuilder(size.toInt())
             retval.append(str)
             var i = 1
@@ -868,7 +872,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 filler = ScriptRuntime.toString(args[1])
                 if (filler.isEmpty()) return pad
             }
-            // cast is not really correct here
+            ScriptRuntime.checkStringLength(intMaxLength.toDouble())
             val fillLen = (intMaxLength - pad.length).toInt()
             val concat = StringBuilder()
             do {
@@ -910,6 +914,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 val nextSeg = ScriptRuntime.toString(next)
                 /* step 9.d */
                 elements.append(nextSeg)
+                ScriptRuntime.checkStringLength(elements.length.toDouble())
                 nextIndex += 1
                 /* step 9.e */
                 if (nextIndex == literalSegments) break
@@ -920,7 +925,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     elements.append(nextSub)
                 }
             }
-            return elements
+            return elements.toString()
         }
 
         private fun js_isWellFormed(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {

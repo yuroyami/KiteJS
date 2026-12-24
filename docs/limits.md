@@ -69,7 +69,7 @@ On QuickJS, set `memoryLimit` and a script that outgrows it ends the call with a
 KiteJs(QuickJs) { memoryLimit = 64L * 1024 * 1024 }.use { js -> /* ... */ }
 ```
 
-Rhino has no memory budget. A script that builds an ever larger array will exhaust the heap, and
+Rhino has no memory budget, only a longest string: 2^29 - 24 code units, as in V8, and a `RangeError` past it. A script that builds an ever larger array will exhaust the heap, and
 the engine cannot stop it. If that is a real risk for you, use QuickJS, or run the engine in a
 process or a worker you can kill.
 

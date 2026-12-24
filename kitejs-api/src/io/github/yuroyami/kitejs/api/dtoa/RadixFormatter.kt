@@ -45,14 +45,15 @@ public object RadixFormatter {
         val dfloor = floor(d)
         // Below 2^63 the integer part is an exact Long, so the bigint printer is not needed.
         val intDigits = if (dfloor < 9.223372036854775807E18) {
-            (if (negative) -dfloor.toLong() else dfloor.toLong()).toString(base)
+            dfloor.toLong().toString(base)
         } else {
-            val intPart = KBigInt.fromDouble(dfloor)
-            (if (negative) intPart.negate() else intPart).toString(base)
+            KBigInt.fromDouble(dfloor).toString(base)
         }
-        if (d == dfloor) return intDigits
+        // The sign has a place of its own: the integer part of -0.5 is 0, which has none.
+        val sign = if (negative) "-" else ""
+        if (d == dfloor) return sign + intDigits
 
-        val buffer = StringBuilder()
+        val buffer = StringBuilder(sign)
         buffer.append(intDigits).append('.')
         val df = d - dfloor
 

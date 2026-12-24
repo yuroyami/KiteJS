@@ -18,6 +18,12 @@ The notes of each release are also on the [releases page](https://github.com/yur
   for large and small arguments, and gives V8's digits (#362).
 - Rhino: `return(value)` on a generator that has not started or has ended answers the value (#229).
 - Rhino: `Object.fromEntries` stores a key such as `"7"` where `obj[7]` finds it (#315).
+- Rhino: `JSON.stringify` writes its text to one buffer, so the time no longer grows with the depth of the value. An indent made with `+` counts (#321, #352).
+- Rhino: a string longer than 2^29 - 24 code units is a `RangeError`, as in V8 (#347).
+- Rhino: `split` and `replace` pass a String object on unchanged, and a primitive argument of `split`, `replace`, `match`, `search` and their relatives has no `Symbol` method looked up (#350, #373).
+- Rhino: fixes in `String`: `String.raw` returns a real string, `split('', limit)` takes an unsigned limit, `indexOf('', -1)` is 0, `fromCodePoint` converts an argument once, and `trimLeft` and `trimRight` are the `trimStart` and `trimEnd` functions (#345, #346, #348, #349, #351).
+- Rhino: fixes in `Date`: a UTC date prints `GMT+0000`, the loose parser reads `GMT+0020` and `GMT+00:15` and refuses years out of range, arguments are converted once, a setter leaves an invalid date alone, `setYear` rounds first, and `new Date(-0.5)` holds `0` (#354, #355, #356, #357, #358, #359, #360, #369).
+- Rhino: `(-0.5).toString(2)` keeps its sign and `(0.0625).toPrecision(5)` has all its digits (#364, #365).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

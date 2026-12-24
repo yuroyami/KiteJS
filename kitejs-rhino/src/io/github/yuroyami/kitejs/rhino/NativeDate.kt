@@ -134,7 +134,10 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                 return toISO.call(cx, scope, o, ScriptRuntime.emptyArgs)
             }
             SymbolId_toPrimitive -> {
-                val o = ScriptRuntime.toObject(cx, scope, thisObj)
+                val o = ScriptRuntime.unwrapReceiver(thisObj)
+                if (o !is Scriptable || !ScriptRuntime.isObject(o)) {
+                    throw ScriptRuntime.typeErrorById("msg.arg.not.object", ScriptRuntime.typeOf(o))
+                }
                 val arg0 = if (args.isNotEmpty()) args[0] else Undefined.instance
                 val hint = if (arg0 is CharSequence) arg0.toString() else null
                 val typeHint: KClass<*>? = when (hint) {
@@ -249,18 +252,23 @@ internal class NativeDate private constructor() : IdScriptableObject() {
             Id_setMilliseconds, Id_setUTCMilliseconds, Id_setSeconds, Id_setUTCSeconds,
             Id_setMinutes, Id_setUTCMinutes, Id_setHours, Id_setUTCHours,
             -> {
+                val invalid = t.isNaN()
                 t = makeTime(cx, t, args, id)
-                realThis.date = t
+                // An invalid date is not written: the arguments may have given it a time meanwhile.
+                if (!invalid) realThis.date = t
                 return ScriptRuntime.wrapNumber(t)
             }
             Id_setDate, Id_setUTCDate, Id_setMonth, Id_setUTCMonth, Id_setFullYear, Id_setUTCFullYear -> {
+                val invalid = t.isNaN() && id != Id_setFullYear && id != Id_setUTCFullYear
                 t = makeDate(cx, t, args, id)
-                realThis.date = t
+                // An invalid date is not written: the arguments may have given it a time meanwhile.
+                if (!invalid) realThis.date = t
                 return ScriptRuntime.wrapNumber(t)
             }
             Id_setYear -> {
-                var year = ScriptRuntime.toNumber(args, 0)
-                if (year.isNaN() || year.isInfinite()) {
+                val number = ScriptRuntime.toNumber(args, 0)
+                var year = ScriptRuntime.toInteger(number)
+                if (number.isNaN() || number.isInfinite()) {
                     t = ScriptRuntime.NaN
                 } else {
                     t = if (t.isNaN()) 0.0 else LocalTime(cx, t)
@@ -558,8 +566,8 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                 return ScriptRuntime.NaN
             }
             // Adding zero is not redundant: it turns -0.0 into +0.0, which is what TimeClip owes
-            // the caller. `new Date(-0).getTime()` has to be +0.
-            return if (d > 0.0) floor(d + 0.0) else ceil(d + 0.0)
+            // the caller. It comes after the rounding, which makes a new -0.0 of -0.5.
+            return if (d > 0.0) floor(d) else ceil(d) + 0.0
         }
 
         /** UTC milliseconds for the given parts, with no 1900 correction. */
@@ -577,15 +585,17 @@ internal class NativeDate private constructor() : IdScriptableObject() {
 
         private fun date_msecFromArgs(args: Array<Any?>): Double {
             val array = DoubleArray(MAXARGS)
+            var hasNaN = false
             for (loop in 0 until MAXARGS) {
                 if (loop < args.size) {
                     val d = ScriptRuntime.toNumber(args[loop])
-                    if (d.isNaN() || d.isInfinite()) return ScriptRuntime.NaN
-                    array[loop] = ScriptRuntime.toInteger(args[loop])
+                    if (d.isNaN() || d.isInfinite()) hasNaN = true
+                    array[loop] = ScriptRuntime.toInteger(d)
                 } else {
                     array[loop] = if (loop == 2) 1.0 else 0.0 // the day defaults to 1
                 }
             }
+            if (hasNaN) return ScriptRuntime.NaN
             // Two-digit years mean the twentieth century.
             if (array[0] >= 0 && array[0] <= 99) array[0] += 1900
             return date_msecFromDate(array[0], array[1], array[2], array[3], array[4], array[5], array[6])
@@ -813,7 +823,9 @@ internal class NativeDate private constructor() : IdScriptableObject() {
             var si: Char
             var i = 0
             var n: Int
-            var tzoffset = -1.0
+            var tzoffset = 0.0
+            var tzseen = false
+            var tzwest = false
             var prevc = 0.toChar()
             var seenplusminus = false
 
@@ -844,9 +856,12 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                 }
                 if (c in '0'..'9') {
                     n = c - '0'
+                    val digitsStart = i - 1
                     while (i < limit && s[i].also { c = it } in '0'..'9') {
                         n = n * 10 + (c - '0')
                         i++
+                        // More than any part of a date can be.
+                        if (n > 99_999_999) return ScriptRuntime.NaN
                     }
 
                     if (c == '.' && prevc == ':' && hour >= 0 && min >= 0 && sec < 0 && !seenplusminus) {
@@ -865,10 +880,12 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                     } else if (prevc == '+' || prevc == '-') {
                         // A zone offset, which also lets a colon appear inside it.
                         seenplusminus = true
-                        n = if (n < 24) n * 60 else n % 100 + n / 100 * 60
-                        if (prevc == '+') n = -n // plus means east of GMT
-                        if (tzoffset != 0.0 && tzoffset != -1.0) return ScriptRuntime.NaN
-                        tzoffset = n.toDouble()
+                        // One or two digits are hours, three or four are hmm or hhmm.
+                        n = if (i - digitsStart <= 2) n * 60 else n % 100 + n / 100 * 60
+                        if (tzseen && tzoffset != 0.0) return ScriptRuntime.NaN
+                        tzseen = true
+                        tzwest = prevc == '-'
+                        tzoffset = if (tzwest) n.toDouble() else -n.toDouble() // plus means east of GMT
                     } else if (n >= 70 || (prevc != ':' && mon >= 0 && mday >= 0 && year < 0)) {
                         if (year >= 0) {
                             return ScriptRuntime.NaN
@@ -885,7 +902,7 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                         return ScriptRuntime.NaN
                     } else if (seenplusminus && n < 60) {
                         // GMT-3:30 and friends.
-                        if (tzoffset < 0) tzoffset -= n else tzoffset += n
+                        if (tzwest) tzoffset += n else tzoffset -= n
                     } else if (hour >= 0 && min < 0) {
                         min = n
                     } else if (min >= 0 && sec < 0) {
@@ -933,6 +950,7 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                         namedMonth = true
                     } else {
                         index -= 12
+                        tzseen = true
                         tzoffset = when (index) {
                             0, 1, 2 -> 0.0 // gmt, ut, utc
                             3 -> 5.0 * 60 // est
@@ -958,8 +976,7 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                 year.toDouble(), mon.toDouble(), mday.toDouble(),
                 hour.toDouble(), min.toDouble(), sec.toDouble(), millis.toDouble(),
             )
-            if (tzoffset == -1.0) return internalUTC(cx, msec)
-            return msec + tzoffset * msPerMinute
+            return TimeClip(if (tzseen) msec + tzoffset * msPerMinute else internalUTC(cx, msec))
         }
 
         private const val WORD_TABLE =
@@ -1004,7 +1021,7 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                 val minutes = (offsetMsAt(cx, t) / msPerMinute).toInt()
                 // 510 minutes prints as 0830.
                 var offset = (minutes / 60) * 100 + minutes % 60
-                if (offset > 0) {
+                if (offset >= 0) {
                     result.append(" GMT+")
                 } else {
                     result.append(" GMT-")

@@ -63,7 +63,8 @@ class EvalOracleTest {
 
     private fun upstream(source: String): String =
         try {
-            render(ucx.evaluateString(uscope, source, "test.js", 1, null))
+            // Upstream prints an offset of zero with a minus (#354).
+            render(ucx.evaluateString(uscope, source, "test.js", 1, null)).replace("GMT-0000", "GMT+0000")
         } catch (e: org.mozilla.javascript.RhinoException) {
             // The port names classes without the package, and calls undefined undefined
             // where upstream printed the Java object in "is not a function".

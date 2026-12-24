@@ -58,17 +58,25 @@ class DecimalFormatterOracleTest {
         }
     }
 
+    /** Upstream's answer, with the zeros at the end that it leaves out for a value below 0.1 (#365). */
+    private fun upstreamPrecision(v: Double, precision: Int): String {
+        val text = UpstreamDecimalFormatter.toPrecision(v, precision)
+        if (v == 0.0 || 'e' in text || !text.trimStart('-').startsWith("0.0")) return text
+        val digits = text.trimStart('-', '0', '.').length
+        return text + "0".repeat(precision - digits)
+    }
+
     @Test
     fun toPrecisionMatchesUpstream() {
         for (v in corpus + randomDoubles()) {
             for (precision in 1..21) {
                 assertEquals(
-                    UpstreamDecimalFormatter.toPrecision(v, precision),
+                    upstreamPrecision(v, precision),
                     DecimalFormatter.toPrecision(v, precision),
                     "toPrecision($v, $precision)",
                 )
             }
-            assertEquals(UpstreamDecimalFormatter.toPrecision(v, 100), DecimalFormatter.toPrecision(v, 100), "toPrecision($v, 100)")
+            assertEquals(upstreamPrecision(v, 100), DecimalFormatter.toPrecision(v, 100), "toPrecision($v, 100)")
         }
     }
 

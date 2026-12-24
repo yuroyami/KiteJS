@@ -917,13 +917,14 @@ public class NativeArray : ScriptableObject {
                                 sb.append(ScriptRuntime.toString(temp))
                             }
                         }
+                        ScriptRuntime.checkStringLength(sb.length.toDouble() + separator.length)
                     }
                     return sb.toString()
                 }
             }
             if (length == 0) return ""
             val buf = arrayOfNulls<String>(length)
-            var totalSize = 0
+            var totalSize = 0.0
             for (i in 0 until length) {
                 val temp = getElem(cx, o, i.toLong())
                 if (temp != null && temp !== Undefined.instance) {
@@ -932,8 +933,9 @@ public class NativeArray : ScriptableObject {
                     buf[i] = str
                 }
             }
-            totalSize += (length - 1) * separator.length
-            val sb = StringBuilder(totalSize)
+            totalSize += (length - 1.0) * separator.length
+            ScriptRuntime.checkStringLength(totalSize)
+            val sb = StringBuilder(totalSize.toInt())
             for (i in 0 until length) {
                 if (i != 0) sb.append(separator)
                 val str = buf[i]

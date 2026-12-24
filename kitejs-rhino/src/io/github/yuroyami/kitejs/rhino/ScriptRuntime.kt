@@ -1129,6 +1129,13 @@ public object ScriptRuntime {
         else -> null
     }
 
+    /** [value] with a marked receiver replaced by its primitive. The mark stays, unlike in [takeReceiver]. */
+    internal fun unwrapReceiver(value: Any?): Any? = when {
+        value is PrimitiveWrapper && value.isReceiver -> value.primitiveValue
+        value is NativeSymbol && value.isReceiver -> value.key
+        else -> value
+    }
+
     // ---- Small helpers the natives share ---------------------------------------------------------
 
     public fun toNumber(args: Array<Any?>, index: Int): Double =
@@ -1153,6 +1160,14 @@ public object ScriptRuntime {
 
     public fun toInteger(args: Array<Any?>, index: Int): Double =
         if (index < args.size) toInteger(args[index]) else +0.0
+
+    /** The longest string there is, in UTF-16 code units: V8's limit on a 64-bit machine. */
+    internal const val MAX_STRING_LENGTH: Int = (1 shl 29) - 24
+
+    /** Refuses a string of [length] code units when that is more than [MAX_STRING_LENGTH]. */
+    internal fun checkStringLength(length: Double) {
+        if (length > MAX_STRING_LENGTH) throw rangeError("Invalid string length")
+    }
 
     public fun toLength(args: Array<Any?>, index: Int): Long {
         val len = toInteger(args, index)

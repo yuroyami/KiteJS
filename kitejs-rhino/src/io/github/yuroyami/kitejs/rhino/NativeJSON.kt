@@ -27,7 +27,16 @@ public class NativeJSON private constructor() : ScriptableObject() {
         val replacer: Callable?,
         val propertyList: Array<Any?>?,
     ) {
-        val stack = ArrayDeque<Any?>()
+        /** The one buffer of the call: each value is written to it once. */
+        val out = StringBuilder()
+
+        /** The containers that are open, for the cycle check and the depth. */
+        val open = HashSet<Any>()
+
+        fun write(text: String) {
+            ScriptRuntime.checkStringLength(out.length.toDouble() + text.length)
+            out.append(text)
+        }
     }
 
     public companion object {
@@ -74,7 +83,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
 
         private fun parse(cx: Context, scope: Scriptable, jtext: String): Any? {
             try {
-                return JsonParser(cx, scope).parseValue(jtext)
+                return orTooDeep { JsonParser(cx, scope).parseValue(jtext) }
             } catch (ex: JsonParser.ParseException) {
                 throw ScriptRuntime.constructError("SyntaxError", ex.message ?: "")
             }
@@ -84,7 +93,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
             val unfiltered = parse(cx, scope, jtext)
             val root = cx.newObject(scope)
             root.put("", root, unfiltered)
-            return walk(cx, scope, reviver, root, "")
+            return orTooDeep { walk(cx, scope, reviver, root, "") }
         }
 
         /**
@@ -182,8 +191,8 @@ public class NativeJSON private constructor() : ScriptableObject() {
                 var gapLength = ScriptRuntime.toInteger(space).toInt()
                 gapLength = minOf(MAX_STRINGIFY_GAP_LENGTH, gapLength)
                 gap = if (gapLength > 0) repeat(' ', gapLength) else ""
-            } else if (space is String) {
-                gap = space
+            } else if (space is CharSequence) {
+                gap = space.toString()
                 if (gap.length > MAX_STRINGIFY_GAP_LENGTH) {
                     gap = gap.substring(0, MAX_STRINGIFY_GAP_LENGTH)
                 }
@@ -193,16 +202,29 @@ public class NativeJSON private constructor() : ScriptableObject() {
             wrapper.parentScope = scope
             wrapper.prototype = getObjectPrototype(scope)
             wrapper.defineProperty("", value, 0)
-            return str("", wrapper, state)
+            val written = orTooDeep { str("", wrapper, "", state) }
+            return if (written) state.out.toString() else Undefined.instance
+        }
+
+        /** Runs [body], and turns the host running out of stack into the RangeError of deep data. */
+        private inline fun <T> orTooDeep(body: () -> T): T {
+            try {
+                return body()
+            } catch (t: Throwable) {
+                if (isHostStackOverflow(t)) throw JsonParser.tooDeep()
+                throw t
+            }
         }
 
         /**
          * SerializeJSONProperty (ES 25.5.2.2). `toJSON` is read once with GetV and called when it is
          * callable, and both it and the replacer get the key as a string. Upstream asked HasProperty
-         * first and then read the method twice, and handed array indices to the replacer as numbers
-         *.
+         * first and then read the method twice, and handed array indices to the replacer as numbers.
+         *
+         * Writes [prefix] and the value to the buffer. Writes nothing and answers false for a value
+         * that has no JSON text.
          */
-        private fun str(key: Any, holder: Scriptable, state: StringifyState): Any? {
+        private fun str(key: Any, holder: Scriptable, prefix: String, state: StringifyState): Boolean {
             val keyString = key.toString()
             var value = getValue(holder, key)
             if (value is Scriptable && !ScriptRuntime.isSymbol(value)) {
@@ -217,7 +239,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
             if (replacer != null) {
                 value = replacer.call(state.cx, state.scope, holder, arrayOf(keyString, value))
             }
-            if (ScriptRuntime.isSymbol(value)) return Undefined.instance
+            if (ScriptRuntime.isSymbol(value)) return false
             if (value is NativeNumber) {
                 value = ScriptRuntime.toNumber(value)
             } else if (value is NativeString) {
@@ -227,33 +249,32 @@ public class NativeJSON private constructor() : ScriptableObject() {
             } else if (state.cx.languageVersion >= Context.VERSION_ES6 && value is NativeBigInt) {
                 value = value.getDefaultValue(ScriptRuntime.BigIntegerClass)
             }
-            if (value == null) return "null"
-            if (value == true) return "true"
-            if (value == false) return "false"
-            if (value is CharSequence) return quote(value.toString())
             // A bigint is checked on its own, because it is not a Number here.
             if (value is KBigInt) {
                 throw ScriptRuntime.typeErrorById("msg.json.cant.serialize", "BigInt")
             }
-            if (value is Number) {
-                val d = value.toDouble()
-                if (!d.isNaN() && d != Double.POSITIVE_INFINITY && d != Double.NEGATIVE_INFINITY) {
-                    return ScriptRuntime.toString(value)
+            val container = value is Scriptable && value !is Callable
+            if (!container && value != null && value !is Boolean && value !is CharSequence && value !is Number) return false
+            state.write(prefix)
+            when (value) {
+                null -> state.write("null")
+                is Boolean -> state.write(value.toString())
+                is CharSequence -> quote(value.toString(), state)
+                is Number -> {
+                    val d = value.toDouble()
+                    state.write(if (d.isNaN() || d.isInfinite()) "null" else ScriptRuntime.toString(value))
                 }
-                return "null"
-            }
-            if (value is Scriptable && value !is Callable) {
-                if (NativeArray.isArray(value)) {
-                    return ja(value, state)
+                else -> {
+                    value as Scriptable
+                    if (NativeArray.isArray(value)) ja(value, state) else jo(value, state)
                 }
-                return jo(value, state)
             }
-            return Undefined.instance
+            return true
         }
 
         /** Deep data ends in a RangeError the script can catch, as deep text does in [JsonParser]. */
         private fun checkDepth(state: StringifyState) {
-            val depth = state.stack.size + 1
+            val depth = state.open.size + 1
             if (depth > JsonParser.MAX_DEPTH ||
                 (depth % JsonParser.STACK_CHECK_INTERVAL == 0 && !state.cx.hasNativeStackSpace())
             ) {
@@ -261,127 +282,99 @@ public class NativeJSON private constructor() : ScriptableObject() {
             }
         }
 
-        private fun join(objs: Collection<Any?>, delimiter: String): String {
-            if (objs.isEmpty()) return ""
-            val iter = objs.iterator()
-            if (!iter.hasNext()) return ""
-            val builder = StringBuilder(iter.next().toString())
-            while (iter.hasNext()) {
-                builder.append(delimiter).append(iter.next())
-            }
-            return builder.toString()
-        }
-
-        private fun jo(value: Scriptable, state: StringifyState): String {
-            val trackValue: Any = value
-            if (state.stack.contains(trackValue)) {
-                throw ScriptRuntime.typeErrorById("msg.cyclic.value", trackValue::class.simpleName)
+        private fun open(value: Scriptable, state: StringifyState) {
+            if (value in state.open) {
+                throw ScriptRuntime.typeErrorById("msg.cyclic.value", value::class.simpleName)
             }
             checkDepth(state)
-            state.stack.addFirst(trackValue)
+            state.open.add(value)
+        }
+
+        private fun jo(value: Scriptable, state: StringifyState) {
+            open(value, state)
             val stepback = state.indent
-            state.indent = state.indent + state.gap
+            state.indent = stepback + state.gap
             val k: Array<Any?> = state.propertyList ?: value.getIds()
-            val partial = ArrayList<Any?>()
+            val colon = if (state.gap.isEmpty()) ":" else ": "
+            state.write("{")
+            var count = 0
             for (p in k) {
-                val strP = str(p!!, value, state)
-                if (strP !== Undefined.instance) {
-                    var member = quote(p.toString()) + ":"
-                    if (state.gap.isNotEmpty()) {
-                        member += " "
-                    }
-                    member += strP
-                    partial.add(member)
-                }
+                val memberStart = state.out.length
+                separate(count, state)
+                quote(p.toString(), state)
+                // The name is there before the value is known. A value without JSON text takes it back.
+                if (str(p!!, value, colon, state)) count++ else state.out.setLength(memberStart)
             }
-            val finalValue: String
-            if (partial.isEmpty()) {
-                finalValue = "{}"
-            } else {
-                if (state.gap.isEmpty()) {
-                    finalValue = '{' + join(partial, ",") + '}'
-                } else {
-                    val separator = ",\n" + state.indent
-                    val properties = join(partial, separator)
-                    finalValue = "{\n" + state.indent + properties + '\n' + stepback + '}'
-                }
-            }
-            state.stack.removeFirst()
-            state.indent = stepback
-            return finalValue
+            close(value, '}', count, stepback, state)
         }
 
-        private fun ja(value: Scriptable, state: StringifyState): String {
-            val trackValue: Any = value
-            if (state.stack.contains(trackValue)) {
-                throw ScriptRuntime.typeErrorById("msg.cyclic.value", trackValue::class.simpleName)
-            }
-            checkDepth(state)
-            state.stack.addFirst(trackValue)
+        private fun ja(value: Scriptable, state: StringifyState) {
+            open(value, state)
             val stepback = state.indent
-            state.indent = state.indent + state.gap
-            val partial = ArrayList<Any?>()
+            state.indent = stepback + state.gap
             // SerializeJSONArray walks to LengthOfArrayLike, so a proxy for an array is read
             // through its traps.
             val len = AbstractEcmaObjectOperations.lengthOfArrayLike(state.cx, value)
+            state.write("[")
             for (index in 0 until len) {
-                val strP: Any? = str(indexKey(index), value, state)
-                if (strP === Undefined.instance) {
-                    partial.add("null")
-                } else {
-                    partial.add(strP)
-                }
+                separate(if (index == 0L) 0 else 1, state)
+                if (!str(indexKey(index), value, "", state)) state.write("null")
             }
-            val finalValue: String
-            if (partial.isEmpty()) {
-                finalValue = "[]"
-            } else {
-                if (state.gap.isEmpty()) {
-                    finalValue = '[' + join(partial, ",") + ']'
-                } else {
-                    val separator = ",\n" + state.indent
-                    val properties = join(partial, separator)
-                    finalValue = "[\n" + state.indent + properties + '\n' + stepback + ']'
-                }
-            }
-            state.stack.removeFirst()
-            state.indent = stepback
-            return finalValue
+            close(value, ']', if (len == 0L) 0 else 1, stepback, state)
         }
 
-        private fun quote(string: String): String {
-            val product = StringBuilder(string.length + 2) // two extra chars for " on either side
-            product.append('"')
-            val length = string.length
-            var prev = 0.toChar()
-            for (i in 0 until length) {
-                val c = string[i]
-                when (c) {
-                    '"' -> product.append("\\\"")
-                    '\\' -> product.append("\\\\")
-                    '\b' -> product.append("\\b")
-                    '\u000C' -> product.append("\\f")
-                    '\n' -> product.append("\\n")
-                    '\r' -> product.append("\\r")
-                    '\t' -> product.append("\\t")
-                    else -> {
-                        if (isLeadingSurrogate(c) && i < length - 1 && isTrailingSurrogate(string[i + 1])) {
-                            // A pair; wait for the trailing half, then write both.
-                        } else if (isTrailingSurrogate(c) && isLeadingSurrogate(prev)) {
-                            product.append(prev).append(c)
-                        } else if (c < ' ' || isLeadingSurrogate(c) || isTrailingSurrogate(c)) {
-                            product.append("\\u")
-                            val hex = c.code.toString(16).padStart(4, '0')
-                            product.append(hex)
-                        } else {
-                            product.append(c)
-                        }
-                    }
-                }
-                prev = c
+        /** What stands before member number [count] of a container. */
+        private fun separate(count: Int, state: StringifyState) {
+            if (count > 0) state.write(",")
+            if (state.gap.isNotEmpty()) {
+                state.write("\n")
+                state.write(state.indent)
             }
-            product.append('"')
-            return product.toString()
+        }
+
+        private fun close(value: Scriptable, bracket: Char, count: Int, stepback: String, state: StringifyState) {
+            if (count > 0 && state.gap.isNotEmpty()) {
+                state.write("\n")
+                state.write(stepback)
+            }
+            state.write(bracket.toString())
+            state.open.remove(value)
+            state.indent = stepback
+        }
+
+        private fun quote(string: String, state: StringifyState) {
+            val out = state.out
+            state.write("\"")
+            val length = string.length
+            var done = 0 // everything before this index is written
+            var i = 0
+            while (i < length) {
+                val c = string[i]
+                if (c >= ' ' && c != '"' && c != '\\' && c.code !in 0xD800..0xDFFF) {
+                    i++
+                    continue
+                }
+                if (isLeadingSurrogate(c) && i < length - 1 && isTrailingSurrogate(string[i + 1])) {
+                    i += 2
+                    continue
+                }
+                ScriptRuntime.checkStringLength(out.length.toDouble() + (i - done))
+                out.append(string, done, i)
+                when (c) {
+                    '"' -> out.append("\\\"")
+                    '\\' -> out.append("\\\\")
+                    '\b' -> out.append("\\b")
+                    '\u000C' -> out.append("\\f")
+                    '\n' -> out.append("\\n")
+                    '\r' -> out.append("\\r")
+                    '\t' -> out.append("\\t")
+                    else -> out.append("\\u").append(c.code.toString(16).padStart(4, '0'))
+                }
+                i++
+                done = i
+            }
+            ScriptRuntime.checkStringLength(out.length.toDouble() + (length - done) + 1)
+            out.append(string, done, length).append('"')
         }
 
         internal fun isLeadingSurrogate(c: Char): Boolean = c.code in 0xD800..0xDBFF

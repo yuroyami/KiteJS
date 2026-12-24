@@ -21,6 +21,7 @@ public class ConsString(str1: CharSequence, str2: CharSequence) : CharSequence {
     init {
         left = if (str1 is String || str1 is ConsString) str1 else str1.toString()
         right = if (str2 is String || str2 is ConsString) str2 else str2.toString()
+        ScriptRuntime.checkStringLength(left.length.toDouble() + right.length)
         len = left.length + right.length
         isFlat = false
     }
