@@ -18,15 +18,15 @@ class SealedAndSuperTest {
     @Test
     fun aSealedBuiltInTakesNoDefinition() = assertAnswers(
         refused("Object.defineProperty(Array.prototype, 'map', {value: () => 'evil'})", "[1].map(x => x)[0]") to "true,1",
-        refused("Reflect.defineProperty(JSON, 'parse', {value: 1})", "typeof JSON.parse") to "true,function",
+        refused("Reflect.defineProperty(JSON, 'parse', {value: 1})", "typeof JSON.parse") to "false,function",
         refused("Object.defineProperties(Math, {abs: {value: 1}})", "Math.abs(-1)") to "true,1",
         refused("Object.defineProperty(Math, 'mine', {get() { return 1 }})", "Math.mine") to "true,undefined",
         refused("Object.setPrototypeOf(Map.prototype, {evil: 1})", "new Map().evil") to "true,undefined",
         refused("Reflect.setPrototypeOf(Map.prototype, {evil: 1})", "new Map().evil") to "true,undefined",
         refused("Math.__proto__ = {zz: 1}", "Math.zz") to "true,undefined",
-        refused("Map.prototype.get.x = 1", "Map.prototype.get.x") to "true,undefined",
-        refused("Array.prototype.push.x = 1", "[].push.x") to "true,undefined",
-        refused("Object.getOwnPropertyDescriptor(Map.prototype, 'size').get.x = 1", "Object.getOwnPropertyDescriptor(Map.prototype, 'size').get.x") to "true,undefined",
+        refused("(function () { 'use strict'; Map.prototype.get.x = 1 })()", "Map.prototype.get.x") to "true,undefined",
+        refused("(function () { 'use strict'; Array.prototype.push.x = 1 })()", "[].push.x") to "true,undefined",
+        refused("(function () { 'use strict'; Object.getOwnPropertyDescriptor(Map.prototype, 'size').get.x = 1 })()", "Object.getOwnPropertyDescriptor(Map.prototype, 'size').get.x") to "true,undefined",
         configure = { sealBuiltins = true },
     )
 

@@ -42,6 +42,7 @@ internal const val PRELUDE: String = """
     var Number_ = Number;
     var TypeError_ = TypeError;
     var Error_ = Error;
+    var captureStackTrace = Error.captureStackTrace;
     var nativeErrors = { __proto__: null, TypeError: TypeError, RangeError: RangeError, ReferenceError: ReferenceError,
         SyntaxError: SyntaxError, EvalError: EvalError, URIError: URIError };
     var stringify = JSON.stringify;
@@ -140,7 +141,11 @@ internal const val PRELUDE: String = """
             defineProperty(F, 'length', { __proto__: null, value: arity, configurable: true });
             return F;
         },
-        nativeError: function (name, message) { return new nativeErrors[name](message); },
+        nativeError: function nativeError(name, message) {
+            var e = new nativeErrors[name](message);
+            captureStackTrace(e, nativeError);
+            return e;
+        },
     };
 
     // ---- The console ------------------------------------------------------------------------

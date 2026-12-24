@@ -143,17 +143,17 @@ public abstract class ScriptableObject :
     ): Boolean = putImpl(key, 0, start, value, isThrow)
 
     override fun delete(name: String) {
-        checkNotSealed(name, 0)
+        if (keepsSealed(name, 0)) return
         map.compute(this, name, 0, ::checkSlotRemoval)
     }
 
     override fun delete(index: Int) {
-        checkNotSealed(null, index)
+        if (keepsSealed(null, index)) return
         map.compute(this, null, index, ::checkSlotRemoval)
     }
 
     override fun delete(key: Symbol) {
-        checkNotSealed(key, 0)
+        if (keepsSealed(key, 0)) return
         map.compute(this, key, 0, ::checkSlotRemoval)
     }
 
@@ -244,7 +244,7 @@ public abstract class ScriptableObject :
         }
 
         if ((aSlot.attributes and READONLY) != 0) {
-            throw Context.reportRuntimeErrorById("msg.modify.readonly", name)
+            throw ScriptRuntime.typeErrorById("msg.modify.readonly", name)
         }
         // Matches the old behaviour: anything that is not a Function clears the accessor.
         if (isSetter) {
@@ -578,16 +578,21 @@ public abstract class ScriptableObject :
      * checked an assignment and a delete, and let `Object.defineProperty` replace anything.
      */
     private fun checkDefinitionOnSealed(cx: Context, id: Any?, desc: DescriptorInfo) {
-        if (!isSealed) return
+        if (sealingAllows(cx, id, desc)) return
+        checkNotSealed(if (id is Symbol) id else ScriptRuntime.toString(id), 0)
+    }
+
+    private fun sealingAllows(cx: Context, id: Any?, desc: DescriptorInfo): Boolean {
+        if (!isSealed) return true
         val restricts = !desc.hasValue() && !desc.hasGetter() && !desc.hasSetter() &&
             !desc.isEnumerable && !desc.isWritable && !desc.isConfigurable
-        if (restricts && getOwnPropertyDescriptor(cx, id) != null) return
-        checkNotSealed(if (id is Symbol) id else ScriptRuntime.toString(id), 0)
+        return restricts && getOwnPropertyDescriptor(cx, id) != null
     }
 
     override fun defineOwnPropertyOrFalse(cx: Context, id: Any?, desc: DescriptorInfo): Boolean {
         checkPropertyDefinition(desc)
         val key = ScriptRuntime.toPropertyKey(id)
+        if (!sealingAllows(cx, key, desc)) return false
         // ArraySetLength must convert its value before validating the current descriptor.
         if (this !is NativeArray || key != "length") {
             if (!AbstractEcmaObjectOperations.isCompatiblePropertyDescriptor(cx, isExtensible, desc, getOwnPropertyDescriptor(cx, key))) return false
@@ -866,10 +871,23 @@ public abstract class ScriptableObject :
         }
     }
 
+    /** An assignment to a sealed object: an error in strict code, and nothing in sloppy code, as for a frozen one. */
+    internal fun refuseSealedWrite(key: Any?, isThrow: Boolean): Boolean {
+        if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.sealed", key.toString())
+        return true
+    }
+
+    /** True when [delete] has to leave the property alone, which strict code hears as an error. */
+    private fun keepsSealed(key: Any?, index: Int): Boolean {
+        if (!isSealed) return false
+        if (Context.isCurrentContextStrict && map.query(key, index) != null) checkNotSealed(key, index)
+        return true
+    }
+
     private fun checkNotSealed(key: Any?, index: Int) {
         if (!isSealed) return
         val str = key?.toString() ?: index.toString()
-        throw Context.reportRuntimeErrorById("msg.modify.sealed", str)
+        throw ScriptRuntime.typeErrorById("msg.modify.sealed", str)
     }
 
     // ---- Associated values ---------------------------------------------------------------------
@@ -909,8 +927,10 @@ public abstract class ScriptableObject :
                 throw ScriptRuntime.typeErrorById("msg.not.extensible")
             }
             slot = found ?: return true
+        } else if (isSealed) {
+            // A setter runs on a sealed object, as on a frozen one.
+            slot = map.query(key, index) as? AccessorSlot ?: return refuseSealedWrite(key ?: index, isThrow)
         } else {
-            if (isSealed) checkNotSealed(key, index)
             slot = map.modify(this, key, index, 0)
         }
         return slot.setValue(value, this, start, isThrow)
@@ -938,7 +958,7 @@ public abstract class ScriptableObject :
             val s = map.modify(this, name, index, CONST)
             val attr = s.attributes
             if ((attr and READONLY) == 0) {
-                throw Context.reportRuntimeErrorById("msg.var.redecl", name)
+                throw ScriptRuntime.typeErrorById("msg.var.redecl", name)
             }
             if ((attr and UNINITIALIZED_CONST) != 0) {
                 s.value = value
@@ -952,10 +972,10 @@ public abstract class ScriptableObject :
 
     private fun getAttributeSlot(name: String?, index: Int): Slot =
         map.query(name, index)
-            ?: throw Context.reportRuntimeErrorById("msg.prop.not.found", name ?: index.toString())
+            ?: throw ScriptRuntime.typeErrorById("msg.prop.not.found", name ?: index.toString())
 
     private fun getAttributeSlot(key: Symbol): Slot =
-        map.query(key, 0) ?: throw Context.reportRuntimeErrorById("msg.prop.not.found", key)
+        map.query(key, 0) ?: throw ScriptRuntime.typeErrorById("msg.prop.not.found", key)
 
     internal open fun getIds(map: CompoundOperationMap, getNonEnumerable: Boolean, getSymbols: Boolean): Array<Any?> {
         var a: Array<Any?>

@@ -22,6 +22,7 @@ import io.github.yuroyami.kitejs.api.JsType
 import io.github.yuroyami.kitejs.api.JsUndefined
 import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KBigInt
+import io.github.yuroyami.kitejs.api.KITEJS_VERSION
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.ModuleLoader
 import io.github.yuroyami.kitejs.api.format.EnUsNumberFormat
@@ -123,7 +124,7 @@ internal class QuickJsKiteJs private constructor(
     override lateinit var global: JsObject
         private set
 
-    override val version: String get() = "KiteJS on ${bridge.version()}"
+    override val version: String get() = "KiteJS $KITEJS_VERSION (${bridge.version()})"
 
     // ---- KiteJs -----------------------------------------------------------------------------
 
@@ -576,7 +577,8 @@ internal class QuickJsKiteJs private constructor(
     /** What the script gets for a [JsError] that leaves host code, or null when it is another engine's. */
     private fun scriptErrorOf(e: JsError): JsValue? {
         val raw = e.value.raw
-        if (raw is JsObject || raw is JsSymbol) return if ((raw as? QuickJsHandle)?.engine === this) e.value else null
+        if (raw is JsSymbol) return if ((raw as? QuickJsSymbol)?.engine === this) e.value else null
+        if (raw is JsObject) return if ((raw as? QuickJsHandle)?.engine === this) e.value else null
         // One that the API made has a name and no value.
         return if (raw === JsUndefined && e.name in NATIVE_ERRORS) helper(Helper.NATIVE_ERROR, e.name, e.errorMessage) else e.value
     }
@@ -627,10 +629,11 @@ internal class QuickJsKiteJs private constructor(
     }
 
     fun hostNow(): Double = try {
-        config.clock?.invoke() ?: 0.0
+        config.readClock() ?: 0.0
     } catch (t: Throwable) {
+        // An infinite time makes the C side end the script.
         hostFailure = t
-        0.0
+        Double.POSITIVE_INFINITY
     }
 
     /** The seconds that local time is behind UTC at [time]. */

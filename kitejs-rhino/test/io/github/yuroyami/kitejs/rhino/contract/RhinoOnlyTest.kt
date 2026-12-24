@@ -51,10 +51,18 @@ class RhinoOnlyTest {
     }
 
     @Test
-    fun safeBuiltinsLeaveOutThePackagesHooks() {
+    fun safeBuiltinsTakeAwayCodeFromStringsAndRhinosGlobals() {
+        val ways = listOf(
+            "eval('1')", "(0, eval)('1')", "Function('return 1')", "new Function()", "(function () {}).constructor('')",
+            "(function* () {}).constructor('')", "(async function () {}).constructor('')", "(async function* () {}).constructor('')",
+        )
         KiteJs(Rhino) { safeBuiltins = true }.use { js ->
-            assertEquals("undefined", js.evaluate("typeof Packages").asString())
+            for (way in ways) assertEquals("EvalError", js.evaluate("try { $way } catch (e) { e.name }").asString(), way)
+            assertEquals("undefined undefined object 5", js.evaluate("[typeof global, typeof uneval, typeof globalThis, eval(5)].join(' ')").asString())
+            assertEquals(true, js.evaluate("(function () {}) instanceof Function").asBoolean())
+            assertEquals(2, js.compile("1 + 1").use { it.run() }.asInt())
         }
+        KiteJs(Rhino).use { js -> for (way in ways) js.evaluate(way) }
     }
 
     @Test

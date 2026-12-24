@@ -103,6 +103,8 @@ public open class ScriptNode(pos: Int = -1) : Scope(pos) {
 
     public fun getRegexpString(index: Int): String? = regexps!![index].value
 
+    internal fun getRegexp(index: Int): RegExpLiteral = regexps!![index]
+
     public fun getRegexpFlags(index: Int): String? = regexps!![index].flags
 
     /** Called by IRFactory to add a RegExp to the regexp table. */

@@ -53,7 +53,11 @@ public class RhinoConfig @InternalKiteJsApi constructor() : KiteJsConfig() {
     /** Which JavaScript the engine speaks. */
     public var languageVersion: LanguageVersion = LanguageVersion.LATEST
 
-    /** Leaves out the built-ins a sandbox does not want. Today that is only the old `Packages` hooks. */
+    /**
+     * Takes away what a sandbox does not want. A script cannot make code from a string: `eval` and
+     * the function constructors, `Function` and the three behind it, throw an `EvalError`. Rhino's
+     * own globals `global` and `uneval` are gone. What the host evaluates is not affected.
+     */
     public var safeBuiltins: Boolean = false
 
     /** Maximum nested script-call depth, 10,000 by default; zero disables the frame limit. */

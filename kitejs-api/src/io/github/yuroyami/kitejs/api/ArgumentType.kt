@@ -5,6 +5,7 @@
 
 package io.github.yuroyami.kitejs.api
 
+import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
 /**
@@ -45,7 +46,7 @@ internal class ArgumentType(private val type: KType) {
         BooleanArray::class -> arrayOf<Boolean> { it.toBooleanArray() }
         CharArray::class -> arrayOf<Char> { it.toCharArray() }
         ByteArray::class -> arrayOf<Byte> { it.toByteArray() }.let { copy -> { v -> v.asObjectOrNull()?.toByteArrayOrNull() ?: copy(v) } }
-        else -> throw JsEngineError("no JavaScript value converts to $type; take a JsValue and convert it yourself")
+        else -> throw JsEngineError("no JavaScript value converts to ${(type.classifier as? KClass<*>)?.simpleName ?: "this type"}; take a JsValue and convert it yourself")
     }
 
     /** The one type argument at [index], where a star stands for any value. */

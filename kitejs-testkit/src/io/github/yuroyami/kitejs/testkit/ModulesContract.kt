@@ -187,6 +187,14 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
     }
 
     @Test
+    public fun whatWaitedForASlowModuleCanBeImportedAgain(): TestResult = withModules(
+        "c" to "await 0; export const c = 1",
+        "b" to "import 'c'; export const b = 1",
+    ) { js ->
+        repeat(2) { assertEquals(1, js.evaluateModule("import { b } from 'b'; export const r = b")["r"].asInt()) }
+    }
+
+    @Test
     public fun aCycleThroughABarrelFileRuns(): TestResult = withModules(
         "index" to "export * from 'b'; export * from 'a'",
         "b" to "import { x } from 'index'; import * as all from 'index'; export const f = () => x + all.x",

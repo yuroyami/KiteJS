@@ -124,7 +124,8 @@ public class BindScope<T : Any> internal constructor(private val obj: JsObject, 
 
     /**
      * Exposes a Kotlin property a script can also write. What it writes is converted to [V] by the
-     * rules of [convertTo], and a value that has no such form is a `TypeError` in the script.
+     * rules of [convertTo], and a value that has no such form is a `TypeError` in the script. When
+     * the rules have nothing for [V], such as a class of your own, a script can only read it.
      */
     public inline fun <reified V> property(name: String, prop: KMutableProperty1<T, V>) {
         writableProperty(name, typeOf<V>(), { prop.get(it) }) { target, value -> prop.set(target, value as V) }
@@ -132,7 +133,11 @@ public class BindScope<T : Any> internal constructor(private val obj: JsObject, 
 
     @PublishedApi
     internal fun writableProperty(name: String, type: KType, read: (T) -> Any?, write: (T, Any?) -> Unit) {
-        val argument = ArgumentType(type)
+        val argument = try {
+            ArgumentType(type)
+        } catch (e: JsEngineError) {
+            return obj.getter(name) { read(instance) }
+        }
         obj.accessor(name, read = { read(instance) }, write = { v -> write(instance, argument.convert(v)) })
     }
 

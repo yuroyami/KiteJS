@@ -533,7 +533,11 @@ public class Parser(
     }
 
     private fun tooDeep(): EvaluatorException =
-        Context.reportRuntimeError(lookupMessage("msg.too.deep.parser.recursion"), sourceURI, ts.lineno, null, 0)
+        lookupMessage("msg.too.deep.parser.recursion").let {
+            // A collector of errors makes no exception.
+            if (errorCollector == null) errorReporter.runtimeError(it, sourceURI, ts.lineno, null, 0)
+            else Context.reportRuntimeError(it, sourceURI, ts.lineno, null, 0)
+        }
 
     /**
      * Runs [body] one level deeper, and reports the source as too deeply nested past [MAX_PARSE_DEPTH],

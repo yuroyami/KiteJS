@@ -6,6 +6,8 @@ package io.github.yuroyami.kitejs.api
 
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.datetime.TimeZone
+import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * A JavaScript engine a [KiteJs] can run on. Each engine module has one, an object you pass to
@@ -67,8 +69,20 @@ public open class KiteJsConfig @InternalKiteJsApi constructor() {
     /** The zone `Date` reads local time in. */
     public var timeZone: TimeZone = TimeZone.currentSystemDefault()
 
-    /** Where `Date.now()` reads the time from, in epoch milliseconds. Fix it to make tests stable. */
+    /**
+     * Where `Date.now()` reads the time from, in epoch milliseconds. Fix it to make tests stable.
+     * A fraction is dropped, and a time past what a `Date` can hold reads as `NaN`. An exception
+     * ends the script and leaves the call as it is.
+     */
     public var clock: (() -> Double)? = null
+
+    /** What [clock] says, as `Date.now()` has to answer it, or null without one. */
+    @InternalKiteJsApi
+    public fun readClock(): Double? {
+        val time = floor(clock?.invoke() ?: return null)
+        // The sum turns a negative zero into zero, as TimeClip does.
+        return if (abs(time) <= 8.64e15) time + 0.0 else Double.NaN
+    }
 
     /** Where `console.log` and its neighbours go. Null leaves `console` out of the global scope. */
     public var console: ConsolePrinter? = null

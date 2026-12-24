@@ -194,7 +194,11 @@ class ObjectModelTest {
         sealed.put("x", sealed, 1)
         sealed.sealObject()
         assertTrue(sealed.isSealed)
-        assertFailsWith<EvaluatorException> { sealed.put("y", sealed, 2) }
+        // Without strict code running, a write is ignored, as on a frozen object.
+        sealed.put("x", sealed, 2)
+        sealed.put("y", sealed, 2)
+        assertEquals(1, sealed.get("x", sealed))
+        assertFalse(sealed.has("y", sealed))
     }
 
     @Test

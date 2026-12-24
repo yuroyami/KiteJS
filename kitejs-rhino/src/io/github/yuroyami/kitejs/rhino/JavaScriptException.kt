@@ -12,7 +12,8 @@ public class JavaScriptException(
     lineNumber: Int,
 ) : RhinoException() {
 
-    private val detailsText: String
+    private var detailsText: String? = null
+    private val owner = Context.getCurrentContext()
 
     init {
         recordErrorOrigin(sourceName, lineNumber, null, 0)
@@ -29,12 +30,32 @@ public class JavaScriptException(
                 value.setStackProvider(this)
             }
         }
-        // The details are worked out now rather than lazily, because building them calls back into
-        // the runtime and that is not safe from wherever the message is finally printed.
-        detailsText = buildDetails()
     }
 
-    override fun details(): String = detailsText
+    /**
+     * What was thrown, as a string. Building it can run script, such as the value's `toString`, so a
+     * throw that a script catches never does. Away from the engine only a plain text is safe.
+     */
+    override fun details(): String {
+        detailsText?.let { return it }
+        if (owner == null || Context.getCurrentContext() !== owner) return inertDetails()
+        return buildDetails().also { detailsText = it }
+    }
+
+    /** Sets [details] for a reader that has worked it out, so that the value is asked once. */
+    internal fun settleDetails(text: String) {
+        detailsText = text
+    }
+
+    private fun inertDetails(): String = when (value) {
+        null -> "null"
+        is Scriptable -> try {
+            "[object ${value.className}]"
+        } catch (e: RhinoException) {
+            "[object Object]"
+        }
+        else -> value.toString()
+    }
 
     private fun buildDetails(): String {
         if (value == null) return "null"

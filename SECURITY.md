@@ -55,7 +55,8 @@ report:
 - **A memory limit** on QuickJS (`memoryLimit`).
 - **Call depth limits**: `maxCallDepth` and `maxHostCallDepth` on Rhino, and `maxStackSize` on
   QuickJS. Deep recursion ends in a `RangeError` that the script can catch.
-- **Safe and sealed built-ins** (`safeBuiltins` and `sealBuiltins`) for a sandbox.
+- **Safe built-ins** (`safeBuiltins`, on Rhino): no code from strings, and none of Rhino's own globals.
+- **Sealed built-ins** (`sealBuiltins`): a script cannot change what the engine brings.
 - **One engine per thread.** A handle from one engine cannot be used in another engine or on another
   thread.
 

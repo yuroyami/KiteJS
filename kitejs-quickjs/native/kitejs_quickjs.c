@@ -216,9 +216,10 @@ static int interrupt_handler(JSContext *ctx, void *opaque)
     return 0;
 }
 
-static int64_t now_hook(void *opaque)
+/* A whole number of milliseconds or NaN, and infinity when the host's clock threw. */
+static double now_hook(void *opaque)
 {
-    return (int64_t)kite_host_now(((KiteEngine *)opaque)->id);
+    return kite_host_now(((KiteEngine *)opaque)->id);
 }
 
 static int tz_offset_hook(void *opaque, int64_t time)
@@ -987,7 +988,10 @@ int32_t kite_compile(KiteEngine *e, const uint16_t *source, int32_t length,
         JS_FreeValue(ctx, text);
         return -1;
     }
+    /* The functions of the prelude are built-ins to a script, so they print as such. */
+    JS_SetDropSource(e->rt, !strcmp(file_utf8, "kitejs:prelude"));
     JSValue compiled = compile_text(ctx, text, file_utf8, JS_EVAL_TYPE_GLOBAL);
+    JS_SetDropSource(e->rt, false);
     JS_FreeCString(ctx, file_utf8);
     return answer(e, compiled);
 }

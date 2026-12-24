@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.api.KITEJS_VERSION
 import io.github.yuroyami.kitejs.rhino.ast.AstRoot
 import io.github.yuroyami.kitejs.rhino.ast.FunctionNode
 import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
@@ -109,6 +110,13 @@ public open class Context internal constructor(public val factory: ContextFactor
         unhandledPromiseTracker.enable(track)
     }
 
+    /** False makes `eval` and the function constructors throw an `EvalError`, as a page that forbids them does. */
+    internal var allowsCodeFromStrings: Boolean = true
+
+    internal fun checkCodeFromStrings() {
+        if (!allowsCodeFromStrings) throw ScriptRuntime.constructError("EvalError", ScriptRuntime.getMessageById("msg.no.code.from.strings"))
+    }
+
     /** Where the text of a module comes from. Null when the host gives none, and then every import fails. */
     internal var moduleHost: ModuleHost? = null
 
@@ -130,7 +138,7 @@ public open class Context internal constructor(public val factory: ContextFactor
             tree.setRawSourceBounds(0, source.length)
         }
         val evaluator = createInterpreter()
-        return evaluator.createScriptObject(evaluator.compile(compilerEnv, tree, source, false), null)
+        return evaluator.createScriptObject(earlyErrorsFor(!forScript) { evaluator.compile(compilerEnv, tree, source, false) }, null)
     }
 
     internal var activationNames: MutableSet<String>? = null
@@ -551,12 +559,22 @@ public open class Context internal constructor(public val factory: ContextFactor
         val reporter = compilationErrorReporter ?: compilerEnv.errorReporter
         compilerEnvironProcessor?.invoke(compilerEnv)
 
-        val tree = parse(sourceString, name, lineno, compilerEnv, reporter, returnFunction)
         val evaluator = compiler ?: createInterpreter()
-        val bytecode = evaluator.compile(compilerEnv, tree, sourceString, returnFunction)
+        val bytecode = earlyErrorsFor(forHost = compilationErrorReporter == null) {
+            val tree = parse(sourceString, name, lineno, compilerEnv, reporter, returnFunction)
+            evaluator.compile(compilerEnv, tree, sourceString, returnFunction)
+        }
 
         return if (returnFunction) evaluator.createFunctionObject(this, scope!!, bytecode, securityDomain)
         else evaluator.createScriptObject(bytecode, securityDomain)
+    }
+
+    /** What the parser reports to the host, an early error of a later step is too: an [EvaluatorException]. */
+    private inline fun <T> earlyErrorsFor(forHost: Boolean, compile: () -> T): T = try {
+        compile()
+    } catch (e: EcmaError) {
+        if (!forHost || e.name != "SyntaxError") throw e
+        throw EvaluatorException(e.errorMessage, e.sourceName, e.lineNumber, e.lineSource, e.columnNumber)
     }
 
     private fun parse(
@@ -639,7 +657,7 @@ public open class Context internal constructor(public val factory: ContextFactor
         internal const val MICROTASK_COST: Int = 100
 
         /** What `Context.implementationVersion` answers. Upstream reads it from a jar manifest. */
-        public const val IMPLEMENTATION_VERSION: String = "KiteJS 0.1 (Rhino 1.9.1 port)"
+        public const val IMPLEMENTATION_VERSION: String = "KiteJS $KITEJS_VERSION (Rhino 1.9.3 port)"
 
         /** The version number a script asked for was not one of the known ones. */
         public const val VERSION_UNKNOWN: Int = -1
@@ -799,9 +817,6 @@ public open class Context internal constructor(public val factory: ContextFactor
             val filename = getSourcePositionFromStack(linep)
             return reportRuntimeError(message, filename, linep[0], null, 0)
         }
-
-        internal fun reportRuntimeErrorById(messageId: String, vararg args: Any?): EvaluatorException =
-            reportRuntimeError(ScriptRuntime.getMessageById(messageId, *args))
 
         /** The value of `undefined`. */
         public val undefinedValue: Any get() = Undefined.instance

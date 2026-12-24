@@ -30,7 +30,7 @@ internal class SpecialRef private constructor(
                     // A link back to the target would make a cycle.
                     var search: Scriptable? = obj
                     do {
-                        if (search === target) throw Context.reportRuntimeErrorById("msg.cyclic.value", name)
+                        if (search === target) throw ScriptRuntime.typeErrorById("msg.cyclic.value", name)
                         search = if (type == SPECIAL_PROTO) search!!.prototype else search!!.parentScope
                     } while (search != null)
                 }

@@ -392,11 +392,12 @@ struct JSRuntime {
     void *interrupt_opaque;
     uint32_t kite_out_of_memory;
     uint32_t kite_module_mark;
+    bool kite_drop_source;
 
     JSRandomBytesFunc *random_bytes; // NULL: ask the operating system
     void *random_opaque;
 
-    JSClockFunc *realtime_clock;            // NULL: ask the operating system
+    JSRealtimeFunc *realtime_clock;         // NULL: ask the operating system
     JSClockFunc *monotonic_clock;           // NULL: ask the operating system
     JSTimezoneOffsetFunc *timezone_offset;  // NULL: ask the operating system
     void *clock_opaque;
@@ -23082,9 +23083,15 @@ static void __attribute((unused)) dump_token(JSParseState *s,
 int JS_PRINTF_FORMAT_ATTR(2, 3) js_parse_error(JSParseState *s, JS_PRINTF_FORMAT const char *fmt, ...)
 {
     JSContext *ctx = s->ctx;
+    JSValue pending = ctx->rt->current_exception;
     va_list ap;
     int backtrace_flags;
 
+    /* KiteJS: a look ahead goes on after next_token() ran out of stack, and then some token is
+       missing. The stack is what the script has to hear about. */
+    if (JS_VALUE_GET_TAG(pending) == JS_TAG_OBJECT &&
+        JS_VALUE_GET_OBJ(pending)->shape->proto == JS_VALUE_GET_OBJ(ctx->native_error_proto[JS_RANGE_ERROR]))
+        return -1;
     va_start(ap, fmt);
     JS_ThrowError2(ctx, JS_SYNTAX_ERROR, false, fmt, ap);
     va_end(ap);
@@ -27670,6 +27677,24 @@ static __exception int js_parse_postfix_expr(JSParseState *s, int parse_flags)
             str = s->ctx->compile_regexp(s->ctx, s->token.u.regexp.body,
                                          s->token.u.regexp.flags);
             if (JS_IsException(str)) {
+                /* KiteJS: a stack is stored once, and the error has one without the position */
+                JSContext *ctx = s->ctx;
+                JSValue error = ctx->rt->current_exception;
+                if (JS_VALUE_GET_TAG(error) == JS_TAG_OBJECT &&
+                    JS_VALUE_GET_OBJ(error)->shape->proto == JS_VALUE_GET_OBJ(ctx->native_error_proto[JS_SYNTAX_ERROR])) {
+                    JSValue message;
+                    const char *text;
+                    error = JS_GetException(ctx);
+                    message = JS_GetProperty(ctx, error, JS_ATOM_message);
+                    JS_FreeValue(ctx, error);
+                    text = JS_ToCString(ctx, message);
+                    JS_FreeValue(ctx, message);
+                    if (!text)
+                        return -1;
+                    js_parse_error(s, "%s", text);
+                    JS_FreeCString(ctx, text);
+                    return -1;
+                }
                 /* add the line number info */
                 backtrace_flags = 0;
                 if (s->cur_func && s->cur_func->backtrace_barrier)
@@ -32776,6 +32801,8 @@ int JS_FinishDynamicImport(JSContext *ctx, JSValue token, JSValue promise,
 
 static void js_set_module_evaluated(JSContext *ctx, JSModuleDef *m)
 {
+    /* KiteJS: done, so a later module does not wait for it */
+    m->async_evaluation = false;
     m->status = JS_MODULE_STATUS_EVALUATED;
     if (!JS_IsUndefined(m->promise)) {
         JSValue ret_val;
@@ -37934,8 +37961,12 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
     if (!b->pc2line_buf)
         b->pc2line_buf = fd->pc2line.buf;
     b->pc2line_len = fd->pc2line.size;
-    b->source = fd->source;
-    b->source_len = fd->source_len;
+    if (ctx->rt->kite_drop_source) {
+        js_free(ctx, fd->source);
+    } else {
+        b->source = fd->source;
+        b->source_len = fd->source_len;
+    }
 
     if (fd->scopes != fd->def_scope_array)
         js_free(ctx, fd->scopes);
@@ -58802,12 +58833,28 @@ static JSValue get_date_string(JSContext *ctx, JSValueConst this_val,
     return js_new_string8_len(ctx, buf, pos);
 }
 
+/* KiteJS: the functions of what is compiled from now on print as native code */
+void JS_SetDropSource(JSRuntime *rt, bool drop)
+{
+    rt->kite_drop_source = drop;
+}
+
 // Returns the current time in milliseconds since the Unix epoch.
-static int64_t date_now(JSContext *ctx) {
-    /* KiteJS: in ms, so that it reaches every time a Date can hold; ns end in the year 2262 */
-    if (ctx->rt->realtime_clock)
-        return ctx->rt->realtime_clock(ctx->rt->clock_opaque);
-    return floor_div_int64(js_realtime_ns(ctx->rt), 1000000);
+/* KiteJS: in ms, so that it reaches every time a Date can hold; ns end in the year 2262. An
+   infinite time is a clock that threw, which no script can catch: then this returns -1. */
+static int date_now(JSContext *ctx, double *pval) {
+    if (!ctx->rt->realtime_clock) {
+        *pval = floor_div_int64(js_realtime_ns(ctx->rt), 1000000);
+        return 0;
+    }
+    *pval = ctx->rt->realtime_clock(ctx->rt->clock_opaque);
+    if (isinf(*pval)) {
+        JSValue error = JS_NewInternalError(ctx, "the clock threw");
+        JS_SetUncatchableError(ctx, error);
+        JS_Throw(ctx, error);
+        return -1;
+    }
+    return 0;
 }
 
 static JSValue js_date_constructor(JSContext *ctx, JSValueConst new_target,
@@ -58824,7 +58871,8 @@ static JSValue js_date_constructor(JSContext *ctx, JSValueConst new_target,
     }
     n = argc;
     if (n == 0) {
-        val = date_now(ctx);
+        if (date_now(ctx, &val))
+            return JS_EXCEPTION;
     } else if (n == 1) {
         JSValue v, dv;
         if (JS_VALUE_GET_TAG(argv[0]) == JS_TAG_OBJECT) {
@@ -59371,7 +59419,10 @@ static JSValue js_Date_now(JSContext *ctx, JSValueConst this_val,
                            int argc, JSValueConst *argv)
 {
     // now()
-    return js_int64(date_now(ctx));
+    double val;
+    if (date_now(ctx, &val))
+        return JS_EXCEPTION;
+    return js_number(val);
 }
 
 static JSValue js_date_Symbol_toPrimitive(JSContext *ctx, JSValueConst this_val,
@@ -64200,7 +64251,7 @@ int JS_AddPerformance(JSContext *ctx)
     // timeOrigin is wall clock time, now() is relative to it but monotonic
     ctx->monotonic_origin = js_monotonic_ns(ctx->rt);
     double time_origin = ctx->rt->realtime_clock
-        ? (double)ctx->rt->realtime_clock(ctx->rt->clock_opaque)
+        ? ctx->rt->realtime_clock(ctx->rt->clock_opaque)
         : ns_to_ms(js_realtime_ns(ctx->rt));
 
     JSValue performance = JS_NewObject(ctx);

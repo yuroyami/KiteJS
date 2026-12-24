@@ -41,6 +41,10 @@ One, two and three arguments are supported. Past that, take the list.
 | `JsObject`, `JsArray`, `JsFunction`, `JsSymbol`, `KBigInt` | That kind of value and no other |
 | `JsValue`, `Any` | Any value, as it is or as `toKotlin()` gives it |
 
+- `method` hands you the `this` of the call as the script gave it, so a primitive stays one.
+- `constructor` needs `new`. A call without it is a `TypeError`.
+- A binding that the object cannot take, on a frozen object or over a constant, is a `JsError`
+  with a `TypeError`, and the object stays as it was.
 - A nullable parameter is null for `null`, for `undefined` and for a missing argument.
 - An argument that cannot be converted is a `TypeError` or a `RangeError` in the script, which can catch it.
 - Any other type, such as a class of your own, is refused with a `JsEngineError` when you bind the function.

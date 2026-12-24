@@ -656,7 +656,7 @@ public object ScriptRuntime {
      * Kotlin, so this uses the simple name.
      */
     private fun errorWithClassName(msg: String, value: Any): RuntimeException =
-        Context.reportRuntimeErrorById(msg, value::class.simpleName ?: "?")
+        typeErrorById(msg, value::class.simpleName ?: "?")
 
     /**
      * The `===` comparison. Numbers compare by value (so `NaN` is never equal to itself), strings
@@ -781,9 +781,9 @@ public object ScriptRuntime {
         val ctorVal = ScriptableObject.getProperty(scope, constructorName)
         if (ctorVal is Function) return ctorVal
         if (ctorVal === Scriptable.NOT_FOUND) {
-            throw Context.reportRuntimeErrorById("msg.ctor.not.found", constructorName)
+            throw typeErrorById("msg.ctor.not.found", constructorName)
         }
-        throw Context.reportRuntimeErrorById("msg.not.ctor", constructorName)
+        throw typeErrorById("msg.not.ctor", constructorName)
     }
 
     /** ToNumber. */
@@ -1578,7 +1578,7 @@ public object ScriptRuntime {
     }
 
     public fun checkRegExpProxy(cx: Context): RegExpProxy =
-        getRegExpProxy(cx) ?: throw Context.reportRuntimeErrorById("msg.no.regexp")
+        getRegExpProxy(cx) ?: throw typeErrorById("msg.no.regexp")
 
     // ---- Numbers -------------------------------------------------------------------------------
 
@@ -2975,11 +2975,12 @@ public object ScriptRuntime {
         val x = args[0]
         if (x !is CharSequence) {
             if (cx.hasFeature(Context.FEATURE_STRICT_MODE) || cx.hasFeature(Context.FEATURE_STRICT_EVAL)) {
-                throw Context.reportRuntimeErrorById("msg.eval.nonstring.strict")
+                throw typeErrorById("msg.eval.nonstring.strict")
             }
             Context.reportWarning(getMessageById("msg.eval.nonstring"))
             return x
         }
+        cx.checkCodeFromStrings()
         var filename = filenameIn
         var lineNumber = lineNumberIn
         if (filename == null) {
@@ -3454,7 +3455,8 @@ public object ScriptRuntime {
         return errorObject
     }
 
-    private fun ecmaErrorObject(cx: Context, scope: Scriptable, error: EcmaError): Scriptable {
+    /** The one object that stands for [error], wherever a script or the host meets it. */
+    internal fun ecmaErrorObject(cx: Context, scope: Scriptable, error: EcmaError): Scriptable {
         error.errorObject?.let { return it }
         val sourceUri = error.sourceName ?: ""
         val args: Array<Any?> = if (error.lineNumber > 0) arrayOf(error.errorMessage, sourceUri, error.lineNumber)

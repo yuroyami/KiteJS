@@ -65,6 +65,46 @@ public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     }
 
     @Test
+    public fun aThrownValueThatIsNotAnErrorHasTheNameError(): TestResult = withEngine { js ->
+        for ((source, message) in listOf(
+            "'s'" to "s", "5" to "5", "undefined" to "undefined", "null" to "null", "({ a: 1 })" to "[object Object]",
+            "Symbol('q')" to "Symbol(q)",
+        )) {
+            val e = assertFailsWith<JsError>(source) { js.evaluate("throw $source") }
+            assertEquals("Error", e.name, source)
+            assertEquals(message, e.errorMessage, source)
+            assertEquals("Error: $message", e.message, source)
+        }
+        assertEquals("E: m", assertFailsWith<JsError> { js.evaluate("throw { name: 'E', message: 'm' }") }.message)
+    }
+
+    @Test
+    public fun aThrowRunsNoOtherScript(): TestResult = withEngine { js ->
+        val source = """
+            var n = 0;
+            try { throw { toString() { n++; return 'x' } } } catch (e) {}
+            class P extends Error { get message() { n++; return 'm' } }
+            try { throw new P() } catch (e) {}
+            var p = Proxy.revocable({}, {}); p.revoke();
+            var same; try { throw p.proxy } catch (e) { same = e === p.proxy }
+            n + ' ' + same
+        """.trimIndent()
+        assertEquals("0 true", js.evaluate(source).asString())
+    }
+
+    @Test
+    public fun onlySourceThatDoesNotParseIsAJsSyntaxError(): TestResult = withEngine { js ->
+        assertEquals("RangeError", assertFailsWith<JsError> { js.evaluate("eval('('.repeat(1e5))") }.name)
+        assertEquals("RangeError", js.evaluate("try { new Function('('.repeat(1e5)) } catch (e) { e.name }").asString())
+        for (literal in listOf("/(/", "/a/gg")) {
+            val e = assertFailsWith<JsSyntaxError>(literal) { js.compile("var x;\nx = $literal", "re.js") }
+            assertEquals("re.js", e.fileName, literal)
+            assertEquals(2, e.lineNumber, literal)
+            assertEquals("SyntaxError", js.evaluate("try { eval('$literal') } catch (e) { e.name }").asString(), literal)
+        }
+    }
+
+    @Test
     public fun aStringPastTheLimitIsARangeErrorTheScriptCanCatch(): TestResult = withEngine { js ->
         assertEquals("RangeError", js.evaluate("var s = 'x'.repeat(1024), r; try { for (;;) s += s } catch (e) { r = e.name } s = null; r").asString())
     }

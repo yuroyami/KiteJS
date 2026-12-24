@@ -1606,7 +1606,7 @@ public class Interpreter : Evaluator {
                     val vars = frame.varSource.stack
                     val varDbls = frame.varSource.sDbl
                     if ((varAttributes[state.indexReg].toInt() and ScriptableObject.READONLY) == 0) {
-                        throw Context.reportRuntimeErrorById("msg.var.redecl", frame.fnOrScript.descriptor!!.getParamOrVarName(state.indexReg))
+                        throw ScriptRuntime.typeErrorById("msg.var.redecl", frame.fnOrScript.descriptor!!.getParamOrVarName(state.indexReg))
                     }
                     if ((varAttributes[state.indexReg].toInt() and ScriptableObject.UNINITIALIZED_CONST) != 0) {
                         vars[state.indexReg] = stack[state.stackTop]

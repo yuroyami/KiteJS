@@ -9,8 +9,13 @@ import io.github.yuroyami.kitejs.api.ConsoleMessage
 import io.github.yuroyami.kitejs.api.ConsolePrinters
 import io.github.yuroyami.kitejs.api.JsEngine
 import io.github.yuroyami.kitejs.api.JsEngineError
+import io.github.yuroyami.kitejs.api.KITEJS_VERSION
+import io.github.yuroyami.kitejs.api.ConsolePrinter
+import io.github.yuroyami.kitejs.api.JsThrow
+import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KiteJsConfig
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
@@ -29,7 +34,7 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     @Test
     public fun theEngineKnowsWhatItIs(): TestResult = withEngine { js ->
         assertSame(engine, js.engine)
-        assertTrue(js.version.isNotBlank())
+        assertTrue(js.version.startsWith("KiteJS $KITEJS_VERSION ("), js.version)
     }
 
     @Test
@@ -59,6 +64,28 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     public fun aFixedClockMakesDateStable(): TestResult = withEngine({ clock = { 1_700_000_000_000.0 }; timeZone = TimeZone.UTC }) { js ->
         assertEquals(1_700_000_000_000.0, js.evaluate("Date.now()").asDouble())
         assertEquals("2023-11-14T22:13:20.000Z", js.evaluate("new Date().toISOString()").asString())
+    }
+
+    @Test
+    public fun aClockIsMadeATimeADateCanHold(): TestResult = test {
+        for ((time, expected) in listOf(
+            1.7 to 1.0, -1.2 to -2.0, 8.64e15 to 8.64e15, 8.64e15 + 2 to Double.NaN, Double.NaN to Double.NaN,
+            Double.POSITIVE_INFINITY to Double.NaN,
+        )) {
+            open { clock = { time } }.use { js ->
+                assertEquals(expected, js.evaluate("Date.now()").asDouble(), "$time")
+                assertEquals(expected, js.evaluate("new Date().getTime()").asDouble(), "$time")
+            }
+        }
+    }
+
+    @Test
+    public fun aClockThatThrowsEndsTheScript(): TestResult = withEngine({ clock = { error("no clock") } }) { js ->
+        for (read in listOf("Date.now()", "new Date()", "Date()")) {
+            val e = assertFailsWith<JsEngineError>(read) { js.evaluate("a = 1; try { $read } catch (e) { a = 3 } a = 2") }
+            assertContains(e.message ?: "", "no clock")
+            assertEquals(1, js.global["a"].asInt(), read)
+        }
     }
 
     @Test
@@ -146,6 +173,11 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     }
 
     @Test
+    public fun aPrinterCanThrowIntoTheScript(): TestResult = withEngine({ console = ConsolePrinter { _, text -> throw JsThrow(JsValue.of("no $text")) } }) { js ->
+        assertEquals("no x", js.evaluate("try { console.log('x') } catch (e) { e }").asString())
+    }
+
+    @Test
     public fun withNoPrinterThereIsNoConsole(): TestResult = withEngine { js ->
         assertEquals("undefined", js.evaluate("typeof console").asString())
     }
@@ -165,6 +197,28 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         assertEquals("undefined", js.evaluate("typeof Math.evil").asString())
         // The script's own objects are its own.
         assertEquals(2.0, js.evaluate("var mine = {}; mine.x = 2; mine.x").asDouble())
+    }
+
+    @Test
+    public fun aWriteToASealedBuiltinIsAsQuietAsToAFrozenObject(): TestResult = withEngine({ sealBuiltins = true }) { js ->
+        val ways = listOf(
+            "Array.prototype.x = 1", "Array.prototype[5] = 1", "Array.prototype.length = 7", "Array.prototype.push = null",
+            "Math.max = null", "Math[Symbol.toStringTag] = 'x'", "Function.prototype.x = 1",
+            "String.prototype[Symbol.iterator] = null",
+        )
+        for (way in ways) {
+            assertEquals("done", js.evaluate("$way; 'done'").asString(), way)
+            assertEquals("TypeError", js.evaluate("(function () { 'use strict'; try { $way } catch (e) { return e.name } })()").asString(), way)
+        }
+        assertEquals(0, js.evaluate("[].length + Array.prototype.length").asInt())
+        assertEquals("undefined function", js.evaluate("typeof [].x + ' ' + typeof Math.max").asString())
+        for (way in listOf("Array.prototype.push", "Math.max", "JSON.parse")) {
+            assertEquals("false function", js.evaluate("(delete $way) + ' ' + typeof $way").asString(), way)
+            assertEquals("TypeError", js.evaluate("(function () { 'use strict'; try { delete $way } catch (e) { return e.name } })()").asString(), way)
+        }
+        assertEquals("TypeError", js.evaluate("try { [].push.call(Array.prototype, 1) } catch (e) { e.name }").asString())
+        assertEquals("TypeError", js.evaluate("try { Object.assign(Math, { x: 1 }) } catch (e) { e.name }").asString())
+        assertEquals("false", js.evaluate("String(Reflect.set(Math, 'x', 1))").asString())
     }
 
     @Test

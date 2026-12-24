@@ -51,11 +51,15 @@ exactly that, and it chains: whatever you set is still asked.
 
 ```kotlin
 KiteJs(Rhino) {
-    safeBuiltins = true    // leaves out the built-ins a sandbox does not want
+    safeBuiltins = true    // no eval, no Function from a string, none of Rhino's own globals
     sealBuiltins = true    // a script cannot replace Array.prototype.push
     console = null         // no console at all
 }
 ```
+
+`safeBuiltins` is a setting of Rhino. With it, `eval` and the function constructors throw an
+`EvalError` for a string, and the globals `global` and `uneval` are gone. What the host evaluates
+is not affected.
 
 Sealing matters more than it sounds. Without it, one script can redefine `Array.prototype.push`
 and the next script in the same engine gets the redefined one.

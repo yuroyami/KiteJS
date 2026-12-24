@@ -30,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestResult
 
@@ -209,6 +210,79 @@ public abstract class HostBindingContract<C : KiteJsConfig>(engine: JsEngine<C>)
         js.global.constructor("Picky") { _, _ -> throw JsThrow(js.newError("RangeError", "no build").value) }
         assertEquals("no read", js.evaluate("try { broken } catch (e) { e.message }").asString())
         assertEquals("no build", js.evaluate("try { new Picky() } catch (e) { e.message }").asString())
+    }
+
+    @Test
+    public fun anErrorIsTheSameObjectOnBothSidesOfAHostFunction(): TestResult = withEngine { js ->
+        js.global.function("mark") { args ->
+            try {
+                args[0].asFunction()()
+            } catch (e: JsError) {
+                e.value.asObjectOrNull()?.set("host", "seen")
+                throw e
+            }
+        }
+        for (failure in listOf("null.x", "nope", "new Array(-1)", "JSON.parse('{')", "throw new TypeError()")) {
+            assertEquals("seen", js.evaluate("try { mark(() => { $failure }) } catch (e) { e.host }").asString(), failure)
+        }
+        assertEquals("symbol", js.evaluate("try { mark(() => { throw Symbol('q') }) } catch (e) { typeof e }").asString())
+        js.global.function("typed") { n: Int -> n }
+        assertFalse("prelude" in js.evaluate("try { typed('x') } catch (e) { e.stack }").asString())
+    }
+
+    @Test
+    public fun aVarOfATypeWithNoConversionStaysReadOnly(): TestResult = withEngine({ convert { if (it is Money) it.cents else null } }) { js ->
+        val wallet = Wallet()
+        js.global.bind("wallet", wallet) { property("money", Wallet::money) }
+        assertEquals(5, js.evaluate("wallet.money = 7; wallet.money").asInt())
+    }
+
+    private class Money(val cents: Int)
+
+    private class Wallet {
+        var money: Money = Money(5)
+    }
+
+    @Test
+    public fun aMethodSeesThePrimitiveItIsCalledOn(): TestResult = withEngine { js ->
+        js.global.method("who") { self, _ -> self.type.name }
+        for ((source, type) in listOf(
+            "who.call(1)" to "NUMBER", "'use strict'; who.call('s')" to "STRING", "who.call(true)" to "BOOLEAN", "who.call(1n)" to "BIGINT",
+            "who.call(Symbol())" to "SYMBOL", "who.bind(1)()" to "NUMBER", "who.apply('s', [])" to "STRING", "Reflect.apply(who, 1, [])" to "NUMBER",
+            "who.call(null)" to "NULL", "who.call(new Number(1))" to "OBJECT", "who.call({})" to "OBJECT", "who()" to "UNDEFINED",
+        )) assertEquals(type, js.evaluate(source).asString(), source)
+        js.global["String"].asObject()["prototype"].asObject().method("shout") { self, _ -> self.toKotlin().toString().uppercase() }
+        assertEquals("AB", js.evaluate("'ab'.shout()").asString())
+    }
+
+    @Test
+    public fun anObjectThatCannotTakeABindingSaysSo(): TestResult = withEngine { js ->
+        fun refused(what: String, bind: () -> Unit) = assertEquals("TypeError", assertFailsWith<JsError>(what) { bind() }.name, what)
+        val frozen = js.evaluate("globalThis.f = Object.freeze({ x: 1 }); f").asObject()
+        refused("frozen, new") { frozen.property("y", 2) }
+        refused("frozen, old") { frozen.property("x", 2) }
+        refused("frozen, function") { frozen.function("m") { 1 } }
+        refused("frozen, accessor") { frozen.accessor("z", read = { 1 }, write = {}) }
+        assertEquals("{\"x\":1} true", js.evaluate("JSON.stringify(f) + ' ' + Object.isFrozen(f)").asString())
+        js.global.constant("P", 1)
+        refused("constant") { js.global.constant("P", 2) }
+        assertEquals(1, js.evaluate("P").asInt())
+        val fixed = js.evaluate("Object.defineProperty({}, 'k', { get() { return 1 } })").asObject()
+        refused("accessor") { fixed.property("k", 9) }
+        assertEquals(1, fixed["k"].asInt())
+        // A global that a script declared keeps its flags and takes a value.
+        js.evaluate("var declared = 1")
+        js.global.property("declared", 5)
+        assertEquals("5 false", js.evaluate("declared + ' ' + (delete globalThis.declared)").asString())
+    }
+
+    @Test
+    public fun aConstructorNeedsNewAndIsNativeCode(): TestResult = withEngine { js ->
+        js.global.constructor("C", 1) { self, args -> self["v"] = args.firstOrNull(); self["has"] = self.has("inherited") }
+        assertEquals("TypeError", js.evaluate("try { C(5) } catch (e) { e.name }").asString())
+        assertEquals(5, js.evaluate("new C(5).v").asInt())
+        assertEquals("C 1 true true", js.evaluate("[C.name, C.length, new C instanceof C, /\\[native code\\]/.test(String(C))].join(' ')").asString())
+        assertEquals("true true", js.evaluate("C.prototype.inherited = 1; class D extends C {} var d = new D(1); (d instanceof D) + ' ' + d.has").asString())
     }
 
     @Test

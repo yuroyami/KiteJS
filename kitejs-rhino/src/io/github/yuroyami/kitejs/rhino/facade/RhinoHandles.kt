@@ -15,12 +15,15 @@ import io.github.yuroyami.kitejs.api.PrimitiveHint
 import io.github.yuroyami.kitejs.api.PropertyFlags
 import io.github.yuroyami.kitejs.rhino.BoundFunction
 import io.github.yuroyami.kitejs.rhino.Callable
+import io.github.yuroyami.kitejs.rhino.LambdaFunction
 import io.github.yuroyami.kitejs.rhino.NativeArray
 import io.github.yuroyami.kitejs.rhino.RhinoException
 import io.github.yuroyami.kitejs.rhino.Script
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
 import io.github.yuroyami.kitejs.rhino.Scriptable
 import io.github.yuroyami.kitejs.rhino.ScriptableObject
+import io.github.yuroyami.kitejs.rhino.ScriptableObject.DescriptorInfo
+import io.github.yuroyami.kitejs.rhino.SerializableCallable
 import io.github.yuroyami.kitejs.rhino.SymbolKey
 import io.github.yuroyami.kitejs.rhino.Undefined
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeArrayBuffer
@@ -91,21 +94,43 @@ internal interface RhinoHandle {
     }
 
     fun defineData(name: String, value: Any?, flags: PropertyFlags) {
-        engine.call(top = false, drain = false) { holder().defineProperty(name, engine.toRhino(value), flags.attributes()) }
+        engine.call(drain = false) {
+            val old = holder().getOwnPropertyDescriptor(engine.cx, name)
+            // `var` and `function` make a global that keeps its flags, and still takes a value.
+            val keepsFlags = old != null && !old.isAccessorDescriptor && old.isWritable(true) && !old.isConfigurable(true)
+            define(
+                name,
+                DescriptorInfo(
+                    if (keepsFlags) Scriptable.NOT_FOUND else flags.enumerable, flags.writable,
+                    if (keepsFlags) Scriptable.NOT_FOUND else flags.configurable,
+                    Scriptable.NOT_FOUND, Scriptable.NOT_FOUND, engine.toRhino(value),
+                ),
+            )
+        }
     }
 
     fun defineAccessorProperty(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) {
         // A real accessor, so a missing half reads as undefined and the descriptor shows get and
         // set, as one a script defines would. An accessor has no writable flag to carry.
-        engine.call(top = false, drain = false) {
-            holder().defineProperty(
-                engine.cx,
+        engine.call(drain = false) {
+            val getter = read?.let { r -> accessor(name, 0) { engine.toRhino(r()) } }
+            val setter = write?.let { w -> accessor(name, 1) { args -> w(engine.toJs(args.getOrElse(0) { Undefined.instance })); Undefined.instance } }
+            define(
                 name,
-                read?.let { r -> ScriptableObject.LambdaGetterFunction { engine.host { engine.toRhino(r()) } } },
-                write?.let { w -> ScriptableObject.LambdaSetterFunction { _, v -> engine.host { w(engine.toJs(v)) } } },
-                flags.attributes() and ScriptableObject.READONLY.inv(),
+                DescriptorInfo(
+                    flags.enumerable, Scriptable.NOT_FOUND, flags.configurable,
+                    getter ?: Undefined.instance, setter ?: Undefined.instance, Scriptable.NOT_FOUND,
+                ),
             )
         }
+    }
+
+    private fun accessor(name: String, length: Int, body: (Array<Any?>) -> Any?) =
+        LambdaFunction(engine.scope, name, length, SerializableCallable { _, _, _, args -> engine.host { body(args) } })
+
+    /** What `Object.defineProperty` does, with its TypeError for an object that cannot take the property. */
+    private fun define(name: String, descriptor: DescriptorInfo) {
+        if (!holder().defineOwnProperty(engine.cx, name, descriptor)) throw ScriptRuntime.typeErrorById("msg.define.refused", name)
     }
 
     private fun holder(): ScriptableObject =
@@ -123,14 +148,6 @@ internal interface RhinoHandle {
                 "Object"
             }
             return "[object $className]"
-        }
-
-        private fun PropertyFlags.attributes(): Int {
-            var a = 0
-            if (!writable) a = a or ScriptableObject.READONLY
-            if (!enumerable) a = a or ScriptableObject.DONTENUM
-            if (!configurable) a = a or ScriptableObject.PERMANENT
-            return a
         }
     }
 }

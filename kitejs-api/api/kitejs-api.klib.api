@@ -464,6 +464,7 @@ open class io.github.yuroyami.kitejs.api/KiteJsConfig { // io.github.yuroyami.ki
         final fun <set-timeZone>(kotlinx.datetime/TimeZone) // io.github.yuroyami.kitejs.api/KiteJsConfig.timeZone.<set-timeZone>|<set-timeZone>(kotlinx.datetime.TimeZone){}[0]
 
     final fun convert(kotlin/Function1<kotlin/Any, kotlin/Any?>) // io.github.yuroyami.kitejs.api/KiteJsConfig.convert|convert(kotlin.Function1<kotlin.Any,kotlin.Any?>){}[0]
+    final fun readClock(): kotlin/Double? // io.github.yuroyami.kitejs.api/KiteJsConfig.readClock|readClock(){}[0]
 }
 
 sealed class io.github.yuroyami.kitejs.api/JsException : kotlin/RuntimeException // io.github.yuroyami.kitejs.api/JsException|null[0]
@@ -508,6 +509,9 @@ final object io.github.yuroyami.kitejs.api/Converters { // io.github.yuroyami.ki
 final object io.github.yuroyami.kitejs.api/JsUndefined { // io.github.yuroyami.kitejs.api/JsUndefined|null[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kitejs.api/JsUndefined.toString|toString(){}[0]
 }
+
+final const val io.github.yuroyami.kitejs.api/KITEJS_VERSION // io.github.yuroyami.kitejs.api/KITEJS_VERSION|{}KITEJS_VERSION[0]
+    final fun <get-KITEJS_VERSION>(): kotlin/String // io.github.yuroyami.kitejs.api/KITEJS_VERSION.<get-KITEJS_VERSION>|<get-KITEJS_VERSION>(){}[0]
 
 final val io.github.yuroyami.kitejs.api/isThenable // io.github.yuroyami.kitejs.api/isThenable|@io.github.yuroyami.kitejs.api.JsValue{}isThenable[0]
     final fun (io.github.yuroyami.kitejs.api/JsValue).<get-isThenable>(): kotlin/Boolean // io.github.yuroyami.kitejs.api/isThenable.<get-isThenable>|<get-isThenable>@io.github.yuroyami.kitejs.api.JsValue(){}[0]

@@ -484,6 +484,9 @@ typedef int JSRandomBytesFunc(void *opaque, uint8_t *buf, size_t len);
 // Returns the current time in nanoseconds.
 typedef int64_t JSClockFunc(void *opaque);
 
+// KiteJS: returns the current time in ms, a whole number a Date can hold or NaN. Infinity: it threw.
+typedef double JSRealtimeFunc(void *opaque);
+
 // Returns the difference in seconds between UTC and local time at |time|,
 // in milliseconds since the Unix epoch. Positive west of UTC: UTC+2 is -7200.
 // KiteJS: upstream has minutes, and the offsets before standard time have seconds.
@@ -497,7 +500,7 @@ typedef struct JSRuntimeOptions {
     void *malloc_opaque;
     JSRandomBytesFunc *random_bytes;            // NULL == OS entropy source
     void *random_opaque;
-    JSClockFunc *realtime_clock;                // KiteJS: ms since Unix epoch; NULL == OS clock
+    JSRealtimeFunc *realtime_clock;             // KiteJS: ms since Unix epoch; NULL == OS clock
     JSClockFunc *monotonic_clock;               // ns, any origin; NULL == OS clock
     JSTimezoneOffsetFunc *timezone_offset;      // NULL == OS time zone
     void *clock_opaque;                         // passed to the three above
@@ -872,6 +875,8 @@ JS_EXTERN JSValue JS_GetException(JSContext *ctx);
 JS_EXTERN bool JS_HasException(JSContext *ctx);
 JS_EXTERN bool JS_IsError(JSValueConst val);
 JS_EXTERN bool JS_IsUncatchableError(JSValueConst val);
+/* KiteJS */
+JS_EXTERN void JS_SetDropSource(JSRuntime *rt, bool drop);
 JS_EXTERN void JS_SetUncatchableError(JSContext *ctx, JSValueConst val);
 JS_EXTERN void JS_ClearUncatchableError(JSContext *ctx, JSValueConst val);
 // Shorthand for:

@@ -262,9 +262,10 @@ class ScriptableObjectOracleTest {
         k2.sealObject()
         assertEquals(u2.isSealed, k2.isSealed)
 
+        // Upstream throws at every write. The port ignores one in sloppy code, as for a frozen object (#178).
         val uThrew = runCatching { u2.put("y", u2, 2) }.exceptionOrNull()
-        val kThrew = runCatching { k2.put("y", k2, 2) }.exceptionOrNull()
-        assertEquals(problem(uThrew), problem(kThrew), "sealed put")
+        assertEquals("Cannot modify a property of a sealed object: y.", problem(uThrew), "sealed put")
+        k2.put("y", k2, 2)
         assertEquals(renderUpstream(u2), renderPorted(k2))
     }
 

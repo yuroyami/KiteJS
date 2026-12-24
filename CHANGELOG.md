@@ -133,9 +133,21 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Breaking: an `Int` parameter and `convertTo<Int>()` take an exact integer in the range, as `Long` does, and throw a `RangeError` for `4294967297`, `2.9` or `NaN`. `asInt()` still wraps (#217).
 - Breaking: a script can catch a wrong argument of a typed host function, and what a callback of its own throws inside a host function. Every `JsError` that leaves a host function is a script exception now (#182).
 - `bind` lets a script write a typed `var`, where only a property declared as `Any?` was writable (#180).
-- A number as the key of a `Map` becomes the property name that JavaScript gives it, so `1.0` is `1`. Two keys that become the same name are refused (#205).
+- A number as the key of a `Map` becomes the property name that JavaScript gives it, so `1.0` is `1`. Two keys that become the same name are refused, and so is a symbol, which was the text `Symbol(x)` (#205).
 - `KiteJsConfig.convert` teaches one engine a Kotlin type, and `Converters.register` answers an `AutoCloseable` that takes the rule back (#206).
 - On QuickJS, a host function can run a module that imports the running one, and so can a module loader. Both ended the process.
+- Breaking: on Rhino only source that does not parse is a `JsSyntaxError`. A write to a sealed built-in is silent in sloppy code and a `TypeError` in strict code, too deep a nesting in `eval` is a `RangeError`, and an early error in a regular expression literal is a `JsSyntaxError` with its place on both engines (#178).
+- `safeBuiltins` on Rhino takes something away: code from strings, and the globals `global` and `uneval` (#179).
+- `js.version` names the KiteJS release, such as `KiteJS 0.8.0 (QuickJS-ng 0.19.0)` (#184).
+- On Rhino a `throw` runs no `toString` or `message` of the thrown value, which could replace the value that `catch` sees and made each throw slow (#194).
+- Breaking: `JsError.name` is `Error` on Rhino when a script throws a value that is no error, as on QuickJS (#195).
+- On Rhino `method` hands a primitive `this` to the host as it is, and no longer in a wrapper object (#196).
+- Breaking: a binding on a frozen object, or over a constant, throws a `TypeError` on Rhino. It changed the object and lost the value (#197).
+- Breaking: a host constructor needs `new` on Rhino. On QuickJS it prints as native code (#198).
+- `Date.now()` drops the fraction of the host's `clock` and gives `NaN` for a time that no `Date` can hold. A clock that throws ends the script at once on QuickJS (#200).
+- On QuickJS, a module that only imports one with a top-level `await` can be imported again. The second import ran nothing.
+- On QuickJS, a source nested too deep is always a `RangeError`. At some stack limits the parser answered a `SyntaxError`.
+- On Rhino, an error of the engine that a host function throws on is the same object in the script's `catch`, with what the host did to it. A `ConsolePrinter` can throw into the script.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

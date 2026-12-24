@@ -46,7 +46,10 @@ internal class DefaultErrorReporter private constructor() : ErrorReporter {
 
     override fun runtimeError(
         message: String, sourceName: String?, line: Int, lineSource: String?, lineOffset: Int,
-    ): EvaluatorException =
-        chainedReporter?.runtimeError(message, sourceName, line, lineSource, lineOffset)
+    ): EvaluatorException {
+        // What the parser gives up on, such as too deep a nesting, is a script error too.
+        if (forEval) throw ScriptRuntime.constructError("RangeError", message, sourceName, line, lineSource, lineOffset)
+        return chainedReporter?.runtimeError(message, sourceName, line, lineSource, lineOffset)
             ?: EvaluatorException(message, sourceName, line, lineSource, lineOffset)
+    }
 }

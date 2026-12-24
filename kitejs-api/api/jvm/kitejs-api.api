@@ -377,6 +377,7 @@ public class io/github/yuroyami/kitejs/api/KiteJsConfig {
 	public final fun getOnUnhandledRejection ()Lkotlin/jvm/functions/Function1;
 	public final fun getSealBuiltins ()Z
 	public final fun getTimeZone ()Lkotlinx/datetime/TimeZone;
+	public final fun readClock ()Ljava/lang/Double;
 	public final fun setClock (Lkotlin/jvm/functions/Function0;)V
 	public final fun setConsole (Lio/github/yuroyami/kitejs/api/ConsolePrinter;)V
 	public final fun setInstructionBudget (I)V
@@ -385,6 +386,10 @@ public class io/github/yuroyami/kitejs/api/KiteJsConfig {
 	public final fun setOnUnhandledRejection (Lkotlin/jvm/functions/Function1;)V
 	public final fun setSealBuiltins (Z)V
 	public final fun setTimeZone (Lkotlinx/datetime/TimeZone;)V
+}
+
+public final class io/github/yuroyami/kitejs/api/KiteJsVersionKt {
+	public static final field KITEJS_VERSION Ljava/lang/String;
 }
 
 public abstract interface class io/github/yuroyami/kitejs/api/ModuleLoader {

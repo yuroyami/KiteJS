@@ -13,7 +13,11 @@ public data class JsStackFrame(val functionName: String?, val fileName: String?,
 /** Anything the API throws. Every case is one of the three below. */
 public sealed class JsException(message: String, cause: Throwable?) : RuntimeException(message, cause)
 
-/** A script threw. [value] is whatever it threw, which is usually an `Error` but need not be. */
+/**
+ * A script threw. [value] is whatever it threw, which is usually an `Error` but need not be. For a
+ * value without a `name` or a `message` of its own, [name] is `Error` and the message is the value
+ * as a string. [scriptStack] can be empty, as QuickJS keeps no stack for a value that is no `Error`.
+ */
 public class JsError(
     public val value: JsValue,
     public val name: String,

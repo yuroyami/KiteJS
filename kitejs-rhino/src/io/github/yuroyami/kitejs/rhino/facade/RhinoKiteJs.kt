@@ -142,7 +142,10 @@ internal class RhinoKiteJs private constructor(
                 scope,
                 name,
                 arity,
-                SerializableCallable { _, _, thisObj, args -> host { toRhino(body(toJs(thisObj), args.map(::toJs))) } },
+                // A primitive the script called this on arrives in a wrapper, which a host function must not see.
+                SerializableCallable { _, _, thisObj, args ->
+                    host { toRhino(body(toJs(ScriptRuntime.takeReceiver(thisObj) ?: thisObj), args.map(::toJs))) }
+                },
             )
             RhinoFunction(this, fn)
         }
@@ -153,12 +156,11 @@ internal class RhinoKiteJs private constructor(
                 scope,
                 name,
                 arity,
-                SerializableConstructable { cx, s, args ->
-                    val obj = cx.newObject(s)
-                    host { build(RhinoObject(this, obj), args.map(::toJs)) }
-                    obj
-                },
+                LambdaConstructor.CONSTRUCTOR_NEW,
+                SerializableConstructable { cx, s, _ -> cx.newObject(s) },
             )
+            // After the prototype is set, so that the host can use what the object inherits.
+            ctor.initializer = { _, _, obj, args -> host { build(RhinoObject(this, obj), args.map(::toJs)) } }
             RhinoFunction(this, ctor)
         }
 
@@ -405,8 +407,10 @@ internal class RhinoKiteJs private constructor(
         is JsException -> e
         is JavaScriptException -> {
             val thrown = e.value
-            val name = readString(thrown, "name") ?: ScriptRuntime.typeOf(thrown)
+            // As JsError.from gives them.
+            val name = readString(thrown, "name") ?: "Error"
             val message = readString(thrown, "message") ?: describe(thrown)
+            e.settleDetails(if (thrown is NativeError) "$name: $message" else message)
             JsError(toJs(thrown), name, message, framesOf(e), e)
         }
         is EcmaError -> JsError(errorObjectOf(e), e.name, e.errorMessage, framesOf(e), e)
@@ -420,7 +424,7 @@ internal class RhinoKiteJs private constructor(
         val obj = thrown as? ScriptableObject ?: return null
         return try {
             val v = ScriptableObject.getProperty(obj, name)
-            if (v == null || v === Scriptable.NOT_FOUND) null else ScriptRuntime.toString(v)
+            if (v == null || Undefined.isUndefined(v) || v === Scriptable.NOT_FOUND) null else ScriptRuntime.toString(v)
         } catch (e: Throwable) {
             null
         }
@@ -428,23 +432,17 @@ internal class RhinoKiteJs private constructor(
 
     /** What a thrown value says it is, or its class when even that fails. */
     private fun describe(thrown: Any?): String = try {
-        ScriptRuntime.toString(thrown)
+        if (thrown is SymbolKey) thrown.toString() else ScriptRuntime.toString(thrown)
     } catch (e: Throwable) {
         if (thrown is Scriptable) RhinoHandle.inertText(thrown) else ScriptRuntime.typeOf(thrown)
     }
 
     /**
-     * The error object a `catch` clause would see for [e], made the way the interpreter makes it,
+     * The error object that a `catch` clause sees for [e],
      * or undefined when the engine cannot make one.
      */
     private fun errorObjectOf(e: EcmaError): JsValue = try {
-        val type = TopLevel.NativeErrors.entries.firstOrNull { it.name == e.name } ?: TopLevel.NativeErrors.Error
-        val line = e.lineNumber
-        val sourceUri = e.sourceName ?: ""
-        val args: Array<Any?> = if (line > 0) arrayOf(e.errorMessage, sourceUri, line) else arrayOf(e.errorMessage, sourceUri)
-        val error = ScriptRuntime.newNativeError(cx, scope, type, args)
-        if (error is NativeError) error.setStackProvider(e)
-        toJs(error)
+        toJs(ScriptRuntime.ecmaErrorObject(cx, scope, e))
     } catch (t: Throwable) {
         JsValue.undefined
     }
@@ -472,7 +470,7 @@ internal class RhinoKiteJs private constructor(
                 cx.maximumInterpreterInvocations = config.maxHostCallDepth
                 cx.languageVersion = config.languageVersion.code
                 cx.timeZone = config.timeZone
-                config.clock?.let { cx.clock = it }
+                if (config.clock != null) cx.clock = { config.readClock()!! }
                 if (config.instructionBudget > 0 || config.interruptWhen != null) {
                     cx.setGenerateObserverCount(true)
                     // The hook needs a slice small enough to notice a stop but large enough to stay
@@ -489,9 +487,13 @@ internal class RhinoKiteJs private constructor(
                 val scope =
                     if (config.safeBuiltins) cx.initSafeStandardObjects(null, config.sealBuiltins)
                     else cx.initStandardObjects(null, config.sealBuiltins)
-                config.console?.let { NativeConsole.init(scope, config.sealBuiltins, consoleOf(it)) }
+                if (config.safeBuiltins) {
+                    cx.allowsCodeFromStrings = false
+                    for (name in listOf("global", "uneval")) scope.delete(name)
+                }
                 if (config.onUnhandledRejection != null) cx.trackUnhandledPromiseRejections(true)
                 val engine = RhinoKiteJs(factory, cx, scope, config.onUnhandledRejection, config.conversions)
+                config.console?.let { NativeConsole.init(scope, config.sealBuiltins, consoleOf(it, engine)) }
                 config.moduleLoader?.let { cx.moduleHost = engine.moduleHostOf(it) }
                 engine
             } catch (e: Throwable) {
@@ -504,7 +506,7 @@ internal class RhinoKiteJs private constructor(
         }
 
         /** The engine's console, writing what the API's printer is given: the arguments already formatted. */
-        private fun consoleOf(printer: ConsolePrinter) = NativeConsole.ConsolePrinter { cx, scope, level, args, _ ->
+        private fun consoleOf(printer: ConsolePrinter, engine: RhinoKiteJs) = NativeConsole.ConsolePrinter { cx, scope, level, args, _ ->
             val apiLevel = when (level) {
                 NativeConsole.Level.TRACE -> ConsoleLevel.TRACE
                 NativeConsole.Level.DEBUG -> ConsoleLevel.DEBUG
@@ -512,7 +514,8 @@ internal class RhinoKiteJs private constructor(
                 NativeConsole.Level.WARN -> ConsoleLevel.WARN
                 NativeConsole.Level.ERROR -> ConsoleLevel.ERROR
             }
-            printer.print(apiLevel, NativeConsole.format(cx, scope, args))
+            val text = NativeConsole.format(cx, scope, args)
+            engine.host { printer.print(apiLevel, text) }
         }
     }
 }

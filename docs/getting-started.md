@@ -127,7 +127,7 @@ These are Rhino's own:
 | Setting | What it does |
 |---|---|
 | `languageVersion` | Which JavaScript the engine speaks. `LATEST` by default |
-| `safeBuiltins` | Leaves out the built-ins a sandbox does not want |
+| `safeBuiltins` | Makes `eval` and `Function` refuse a string, and leaves out Rhino's own globals |
 | `littleEndian` | The byte order of typed array views. True by default, as in every browser |
 | `asmJs` | Whether `"use asm"` modules are compiled. True by default |
 

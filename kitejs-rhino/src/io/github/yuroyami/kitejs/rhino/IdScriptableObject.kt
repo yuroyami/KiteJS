@@ -307,7 +307,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
     override fun putOwnProperty(name: String, start: Scriptable, value: Any?, isThrow: Boolean): Boolean {
         val info = findInstanceIdInfo(name)
         if (info != 0) {
-            if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", name)
+            if (start === this && isSealed) return refuseSealedWrite(name, isThrow)
             if (((info ushr 16) and READONLY) != 0) {
                 if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", name)
                 return true
@@ -319,7 +319,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
         prototypeValues?.let { pv ->
             val id = pv.liveId(name)
             if (id != 0) {
-                if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", name)
+                if (start === this && isSealed) return refuseSealedWrite(name, isThrow)
                 if (pv.isReadOnly(id)) {
                     if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", name)
                     return true
@@ -335,7 +335,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
     override fun putOwnProperty(key: Symbol, start: Scriptable, value: Any?, isThrow: Boolean): Boolean {
         val info = findInstanceIdInfo(key)
         if (info != 0) {
-            if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", key)
+            if (start === this && isSealed) return refuseSealedWrite(key, isThrow)
             if (((info ushr 16) and READONLY) != 0) {
                 if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", key)
                 return true
@@ -347,7 +347,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
         prototypeValues?.let { pv ->
             val id = pv.liveId(key)
             if (id != 0) {
-                if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", key)
+                if (start === this && isSealed) return refuseSealedWrite(key, isThrow)
                 if (pv.isReadOnly(id)) {
                     if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", key)
                     return true
@@ -363,7 +363,10 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
     override fun delete(name: String) {
         val info = findInstanceIdInfo(name)
         if (info != 0) {
-            if (!isSealed) {
+            if (isSealed) {
+                refuseSealedWrite(name, Context.isCurrentContextStrict)
+                return
+            } else {
                 val attr = info ushr 16
                 if ((attr and PERMANENT) != 0) {
                     if (Context.getContext().isStrictMode) {
@@ -378,7 +381,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
         prototypeValues?.let { pv ->
             val id = pv.liveId(name)
             if (id != 0) {
-                if (!isSealed) pv.delete(id)
+                if (isSealed) refuseSealedWrite(name, Context.isCurrentContextStrict) else pv.delete(id)
                 return
             }
         }
@@ -388,7 +391,10 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
     override fun delete(key: Symbol) {
         val info = findInstanceIdInfo(key)
         if (info != 0) {
-            if (!isSealed) {
+            if (isSealed) {
+                refuseSealedWrite(key, Context.isCurrentContextStrict)
+                return
+            } else {
                 val attr = info ushr 16
                 if ((attr and PERMANENT) != 0) {
                     if (Context.getContext().isStrictMode) {
@@ -403,7 +409,7 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
         prototypeValues?.let { pv ->
             val id = pv.liveId(key)
             if (id != 0) {
-                if (!isSealed) pv.delete(id)
+                if (isSealed) refuseSealedWrite(key, Context.isCurrentContextStrict) else pv.delete(id)
                 return
             }
         }

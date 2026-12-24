@@ -88,6 +88,7 @@ static const char *source_of(const char *name, char *buffer, size_t size)
         { "once.js", "globalThis.runs = (globalThis.runs || 0) + 1; export let v = 2;" },
         { "no-v.js", "import { v as i } from 'wants-v.js';" },
         { "wants-v.js", "export { v as r } from 'no-v.js'; export let w = 1;" },
+        { "on-waits.js", "import 'waits.js'; export const b = 1;" },
         { "imports-twice-1.js", "export const one = 1;" },
         { "imports-twice-2.js", "export const two = 2;" },
     };
@@ -194,6 +195,8 @@ int main(void)
         { "import { waited } from 'waits.js'; if (waited !== 1) throw 1;", NULL },
         { "import 'waits-throws.js';", "late" },
         { "import 'waits-throws.js';", "late" },
+        { "import { b } from 'on-waits.js'; if (b !== 1) throw 1;", NULL },
+        { "import { b } from 'on-waits.js'; if (b !== 1) throw 1;", NULL },
         { "import { nope } from 'a.js';", "SyntaxError" },
         { "export { missing };", "SyntaxError" },
         { "await import('half.js');", "could not load module 'missing.js'" },

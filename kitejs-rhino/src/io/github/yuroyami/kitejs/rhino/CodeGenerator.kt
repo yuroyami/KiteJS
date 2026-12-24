@@ -255,7 +255,13 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
         val rep = ScriptRuntime.checkRegExpProxy(cx)
         val array = arrayOfNulls<Any?>(n)
         for (i in 0 until n) {
-            array[i] = rep.compileRegExp(cx, scriptOrFn.getRegexpString(i)!!, scriptOrFn.getRegexpFlags(i))
+            array[i] = try {
+                rep.compileRegExp(cx, scriptOrFn.getRegexpString(i)!!, scriptOrFn.getRegexpFlags(i))
+            } catch (e: EcmaError) {
+                // An early error of the script, so it says where the literal is.
+                val literal = scriptOrFn.getRegexp(i)
+                throw ScriptRuntime.constructError(e.name, e.errorMessage, scriptOrFn.sourceName, literal.lineno, null, literal.column)
+            }
         }
         itsData.itsRegExpLiterals = array
     }

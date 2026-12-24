@@ -655,6 +655,7 @@ public open class BaseFunction : ScriptableObject, Function {
          * (ECMA-262, 20.2.1.1.1). The line feeds end a line comment in the parameters or the body.
          */
         private fun jsConstructor(cx: Context, scope: Scriptable, args: Array<Any?>, prefix: String): Scriptable {
+            cx.checkCodeFromStrings()
             val arglen = args.size
             val sourceBuf = StringBuilder()
             sourceBuf.append(prefix)

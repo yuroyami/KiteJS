@@ -94,7 +94,7 @@ python3 -B -m unittest discover -s tools -p 'test_test262_corpus.py'
 
 The version of every published module is `publishing.version` in `library.module-template.yaml`.
 
-1. Set the version. Move the `Unreleased` notes of `CHANGELOG.md` under it, and update the version in `README.md` and `docs/`.
+1. Set the version there and in `KiteJsVersion.kt`, which a test compares. Move the `Unreleased` notes of `CHANGELOG.md` under it, and update the version in `README.md` and `docs/`.
 2. Merge the change to `main`, and wait for the `CI` and `QuickJS` workflows to pass on that commit. The `Publish` workflow runs no tests.
 3. Publish a GitHub release whose tag is the version, with or without a leading `v`. The `Publish` workflow then builds every platform on one Mac, runs the ABI checks, signs the artifacts and publishes them to Maven Central.
 
