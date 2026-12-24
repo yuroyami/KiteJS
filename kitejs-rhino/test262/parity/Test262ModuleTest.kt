@@ -61,7 +61,8 @@ class Test262ModuleTest {
             } catch (e: JsSyntaxError) {
                 "SyntaxError: ${e.message}"
             } catch (e: JsError) {
-                e.value.toString()
+                // The engine is closed by now, so what the value says of itself is gone.
+                e.message.orEmpty()
             } catch (e: JsException) {
                 "stopped: $e"
             }
