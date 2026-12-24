@@ -80,6 +80,12 @@ internal const val PRELUDE: String = """
         toStringPrimitive: function (o) { return primitive(o, 'string'); },
         toNumberPrimitive: function (o) { return primitive(o, 'number'); },
         defineValue: function (o, k, v, w, e, c) {
+            // `var` and `function` make a global that keeps its flags, and still takes a value.
+            var d = getOwnPropertyDescriptor(o, k);
+            if (d && d.writable && !d.configurable) {
+                defineProperty(o, k, { __proto__: null, value: v, writable: w });
+                return;
+            }
             defineProperty(o, k, { __proto__: null, value: v, writable: w, enumerable: e, configurable: c });
         },
         defineAccessor: function (o, k, g, s, e, c) {

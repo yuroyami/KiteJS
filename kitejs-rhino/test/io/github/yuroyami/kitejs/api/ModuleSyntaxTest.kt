@@ -8,6 +8,8 @@ package io.github.yuroyami.kitejs.api
 import io.github.yuroyami.kitejs.rhino.Rhino
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** What the parser takes in a module and in a script, `out` being an export of each accepted module. */
 class ModuleSyntaxTest {
@@ -73,6 +75,9 @@ class ModuleSyntaxTest {
         "export function () {}" to "SyntaxError",
         "function f() {} function f() {}" to "SyntaxError",
         "function f() {} var f" to "SyntaxError",
+        "function f() {} var { f } = {}" to "SyntaxError",
+        "var { f } = {}; function f() {}" to "SyntaxError",
+        "let [f] = []; function f() {}" to "SyntaxError",
         "import x from 'a' with { type: 'json' }" to "SyntaxError",
         "return" to "SyntaxError",
         "var await" to "SyntaxError",
@@ -108,4 +113,28 @@ class ModuleSyntaxTest {
         "import('a').then === Promise.prototype.then" to "true",
         "Object.prototype.toString.call(import({ toString() { throw 1 } }))" to "[object Promise]",
     )
+
+    @Test
+    fun aStoppedModuleSettlesLaterImports() {
+        var text = "for (;;) {}"
+        KiteJs(Rhino) { instructionBudget = 100_000; moduleLoader = ModuleLoader { text } }.use { js ->
+            assertFailsWith<JsEngineError> { js.evaluateModule("import 'loop'") }
+            js.evaluate("var r; import('loop').catch(e => { r = e.message })")
+            js.runMicrotasks()
+            assertTrue("stopped" in js.evaluate("r").asString())
+            text = "await null; for (;;) {}"
+            assertFailsWith<JsEngineError> { js.evaluate("import('slow')") }
+            js.evaluate("r = ''; import('slow').catch(e => { r = e.message })")
+            js.runMicrotasks()
+            assertTrue("stopped" in js.evaluate("r").asString())
+        }
+    }
+
+    @Test
+    fun aLoaderWithoutEndIsStopped() {
+        var made = 0
+        KiteJs(Rhino) { instructionBudget = 100_000; moduleLoader = ModuleLoader { "import 'm${made++}'" } }.use { js ->
+            assertFailsWith<JsEngineError> { js.evaluateModule("import 'm'") }
+        }
+    }
 }

@@ -89,19 +89,23 @@ internal class RhinoKiteJs private constructor(
 
     override fun evaluateModule(source: String, fileName: String): JsObject {
         lateinit var module: ModuleRecord
-        var failure: Any? = Scriptable.NOT_FOUND
-        var returned = false
+        var hasReported = false
+        var hasReturned = false
         call {
             val (record, promise) = ModuleRecord.registryOf(scope).evaluate(cx, fileName, source)
             module = record
             // Whoever sees the failure first reports it: this call, or the hook once it is over.
             NativePromise.await(cx, scope, promise, hostHandler {}, hostHandler {
-                if (returned) NativePromise.newIntrinsic(cx, scope).rejectFromEngine(cx, scope, it) else failure = it
+                if (hasReturned && !hasReported) NativePromise.newIntrinsic(cx, scope).rejectFromEngine(cx, scope, it)
             })
         }
-        returned = true
+        hasReturned = true
         return call(drain = false) {
-            if (failure !== Scriptable.NOT_FOUND) throw module.failureCause ?: JavaScriptException(failure, null, 0)
+            // Read from the module, as a call from inside a script runs no microtask.
+            module.thrown?.let {
+                hasReported = true
+                throw it
+            }
             RhinoObject(this, module.namespace(cx))
         }
     }

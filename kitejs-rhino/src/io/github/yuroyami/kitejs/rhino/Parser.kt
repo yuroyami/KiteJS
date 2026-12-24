@@ -3253,7 +3253,10 @@ public class Parser(
             if (declType == Token.VAR) {
                 lexicalDeclarationAround(name)?.let { addError(it, name) }
                 noteVarNameInBlocks(name)
-                if (currentScriptOrFn === moduleBody) moduleVarPatternNames.add(name)
+                if (moduleBody != null && currentScriptOrFn === moduleBody) {
+                    if (name in moduleFunctions) addError("msg.fn.redecl", name)
+                    moduleVarPatternNames.add(name)
+                }
             } else if (scope.varNamesWithin?.contains(name) == true) {
                 addError("msg.var.redecl", name)
             }
@@ -3420,7 +3423,7 @@ public class Parser(
         }
         val scope = currentScope!!.let { it.splitInto ?: it }
         if (moduleBody != null && currentScriptOrFn === moduleBody && (declType == Token.VAR || declType == Token.FUNCTION && scope === moduleBody)) {
-            val declared = name!! in moduleFunctions || declType == Token.FUNCTION && scope.getSymbol(name) != null
+            val declared = name!! in moduleFunctions || declType == Token.FUNCTION && (scope.getSymbol(name) != null || name in moduleVarPatternNames)
             if (declared) {
                 addError("msg.fn.redecl", name)
                 return

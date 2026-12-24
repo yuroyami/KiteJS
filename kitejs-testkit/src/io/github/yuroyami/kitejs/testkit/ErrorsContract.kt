@@ -65,6 +65,11 @@ public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     }
 
     @Test
+    public fun aStringPastTheLimitIsARangeErrorTheScriptCanCatch(): TestResult = withEngine { js ->
+        assertEquals("RangeError", js.evaluate("var s = 'x'.repeat(1024), r; try { for (;;) s += s } catch (e) { r = e.name } s = null; r").asString())
+    }
+
+    @Test
     public fun deepRecursionIsARangeErrorTheScriptCanCatch(): TestResult = withEngine({ instructionBudget = 2_000_000 }) { js ->
         val caught = js.evaluate("try { (function f() { return f() + 1 })() } catch (e) { e instanceof RangeError }")
         assertTrue(caught.asBoolean())

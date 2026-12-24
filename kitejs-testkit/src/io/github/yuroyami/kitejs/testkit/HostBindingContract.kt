@@ -252,6 +252,14 @@ public abstract class HostBindingContract<C : KiteJsConfig>(engine: JsEngine<C>)
         assertEquals("1,234", js.evaluate("(1234).toLocaleString()").asString())
     }
 
+    @Test
+    public fun aBindingTakesTheNameOfAVar(): TestResult = withEngine { js ->
+        js.evaluate("var h; function k() {}")
+        js.global.function("h") { 5 }
+        js.global.function("k") { 6 }
+        assertEquals(11, js.evaluate("h() + k()").asInt())
+    }
+
     private class Counter {
         var value: Int = 0
         var label: Any? = "counter"

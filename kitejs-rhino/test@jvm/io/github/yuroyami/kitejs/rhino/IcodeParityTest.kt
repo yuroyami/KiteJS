@@ -101,7 +101,7 @@ class IcodeParityTest {
                 "Icode_CLASS_END", "Icode_CLASS_PRIVATE_NAMES", "Icode_CREATE_ITERATION_SCOPE", "Icode_DESTRUCTURE", "Icode_DYNAMIC_IMPORT", "Icode_ENTER_FUNCTION_BODY", "Icode_ENUM_CLOSE",
                 "Icode_GENERATOR_RETURN_RESULT", "Icode_INITCONST", "Icode_INITCONSTVAR",
                 "Icode_INITIALIZE_PARAMETER", "Icode_INIT_BLOCK_FUNCTION", "Icode_INIT_LEXICAL", "Icode_INIT_LEXICAL_VAR", "Icode_LINE4", "Icode_LITERAL_PROTO", "Icode_LOCAL_STORE", "Icode_NEW_SPREAD", "Icode_NEW_TARGET", "Icode_OPTIONAL_CALL_LOOKUP", "Icode_PARAMETER_VALUE", "Icode_RESET_LEXICAL", "Icode_RESET_LEXICAL_VAR", "Icode_RESULT_RESTORE", "Icode_RESULT_SAVE", "Icode_SUPER_CALL", "Icode_SUPER_CALL_SPREAD",
-                "Icode_SUPER_CTOR", "Icode_SUPER_ELEM_INC_DEC", "Icode_SUPER_PROP_INC_DEC",
+                "Icode_SUPER_CTOR", "Icode_SUPER_ELEM_AND_THIS", "Icode_SUPER_ELEM_INC_DEC", "Icode_SUPER_PROP_AND_THIS", "Icode_SUPER_PROP_INC_DEC",
             ),
             extras.keys.toList(),
         )

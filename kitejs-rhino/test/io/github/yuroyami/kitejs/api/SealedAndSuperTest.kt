@@ -30,6 +30,41 @@ class SealedAndSuperTest {
         configure = { sealBuiltins = true },
     )
 
+    /** Every object a script can reach from the built-ins, by property, accessor and prototype. */
+    @Test
+    fun nothingTheBuiltInsLeadToIsOpen() = assertAnswers(
+        """
+        (function () {
+          var seen = new Set([globalThis]), queue = [], open = [];
+          function add(o, path) {
+            if (o === null || typeof o !== 'object' && typeof o !== 'function' || seen.has(o)) return;
+            seen.add(o); queue.push([o, path]);
+          }
+          function follow(o, path) {
+            for (var key of Reflect.ownKeys(o)) {
+              var d = Object.getOwnPropertyDescriptor(o, key), name = path + '.' + String(key);
+              add(d.value, name); add(d.get, name + ' get'); add(d.set, name + ' set');
+            }
+            add(Object.getPrototypeOf(o), path + ' proto');
+          }
+          follow(globalThis, '');
+          [function* () {}, async function* () {}, async function () {}, [].values(), new Map().keys(),
+            new Set().keys(), ''[Symbol.iterator](), 'a'.matchAll(/a/g), Iterator.from({ next() {} }), [1].values().map(x => x)
+          ].forEach((o, i) => add(Object.getPrototypeOf(o), '#' + i));
+          for (var i = 0; i < queue.length; i++) {
+            var [o, path] = queue[i];
+            if (Reflect.isExtensible(o)) {
+              try { o.zz = 1 } catch (e) {}
+              if (Object.hasOwn(o, 'zz')) open.push(path);
+            }
+            follow(o, path);
+          }
+          return open.join() + (queue.length > 600);
+        })()
+        """ to "true",
+        configure = { sealBuiltins = true },
+    )
+
     @Test
     fun sealedBuiltInsLeaveTheRestAlone() = assertAnswers(
         "var o = {}; Object.defineProperty(o, 'x', {value: 1}); Object.setPrototypeOf(o, {y: 2}); o.x + o.y" to "3",
@@ -48,6 +83,20 @@ class SealedAndSuperTest {
         "var o = {m() { 'use strict'; super.x = 1 }}; o.m.call(undefined)" to "throws TypeError",
         "var o = {__proto__: new Proxy({}, {get(t, k, r) { return typeof r }}), m() { 'use strict'; return super.x }}; o.m.call(1) + o.m.call('') + o.m.call(undefined)" to "numberstringundefined",
     )
+
+    @Test
+    fun aSuperCallReadsTheMethodWithThisAsItIs() {
+        val sees = "{__proto__: {get x() { 'use strict'; var q = typeof this; return () => q }}, m() { 'use strict'; return CALL }}"
+        for (call in listOf("super.x()", "super['x']()", "super.x?.()", "super.x``", "super.x(...[])")) {
+            assertAnswers("var o = ${sees.replace("CALL", call)}; [1, '', undefined, null, {}, Symbol()].map(v => o.m.call(v)).join()" to "number,string,undefined,object,object,symbol")
+        }
+        assertAnswers(
+            "({m() { return super.x() }}).m()" to "throws TypeError",
+            "({m() { return super.x?.() }}).m()" to "undefined",
+            "var o = {__proto__: {f() { 'use strict'; return this }}, m() { 'use strict'; return super.f() }}; o.m.call(7)" to "7",
+            "var o = {__proto__: {1() { return 'one' }}, m() { return super[1]() }}; o.m()" to "one",
+        )
+    }
 
     @Test
     fun strictPatternsBindNeitherEvalNorArguments() = assertAnswers(

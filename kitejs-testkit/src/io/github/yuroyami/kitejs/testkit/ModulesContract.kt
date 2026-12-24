@@ -16,6 +16,7 @@ import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.KiteJsConfig
 import io.github.yuroyami.kitejs.api.ModuleLoader
+import io.github.yuroyami.kitejs.api.function
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -106,6 +107,60 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
     }
 
     @Test
+    public fun aModuleThatFailsBesideASlowOne(): TestResult = withModules(
+        "slow" to "await null; export let v = 1",
+        "bad" to "throw new RangeError('t')",
+    ) { js ->
+        assertEquals("RangeError", assertFailsWith<JsError> { js.evaluateModule("import 'slow'; import 'bad'") }.name)
+        js.runMicrotasks()
+    }
+
+    @Test
+    public fun aFinishedSlowModuleCanBeImportedAgain(): TestResult = withModules("slow" to "await null; export let v = 1") { js ->
+        js.evaluateModule("import 'slow'; globalThis.r = 0")
+        js.evaluate("import('slow').then(n => { globalThis.r = n.v })")
+        js.runMicrotasks()
+        assertEquals(1, js.evaluate("r").asInt())
+    }
+
+    @Test
+    public fun aModuleRunFromAHostFunctionStillThrows(): TestResult = withEngine { js ->
+        js.global.function("run") { args ->
+            try {
+                js.evaluateModule(args[0].asString())["a"]
+            } catch (e: JsError) {
+                e.name
+            }
+        }
+        assertEquals("RangeError", js.evaluate("run('throw new RangeError(1)')").asString())
+        assertEquals(3, js.evaluate("run('export let a = 3')").asInt())
+    }
+
+    @Test
+    public fun generatedCodeImportsRelativeToItsFile(): TestResult = withEngine({
+        moduleLoader = ModuleLoader { "globalThis.r += '$it;'" }
+    }) { js ->
+        js.evaluate("var r = ''; (0, eval)(\"import('./x')\"); eval(\"import('./y')\"); new Function(\"import('./z')\")()", "d/b.js")
+        js.runMicrotasks()
+        assertEquals("d/x;d/y;d/z;", js.evaluate("r").asString())
+    }
+
+    @Test
+    public fun theLoaderCanImportWhatIsBeingLoaded(): TestResult {
+        lateinit var engine: KiteJs
+        var asked = 0
+        return withEngine({
+            moduleLoader = ModuleLoader {
+                if (it == "a" && asked++ == 0) engine.evaluate("import('main').catch(() => 0)")
+                "export let v = '$it'"
+            }
+        }) { js ->
+            engine = js
+            assertEquals("ab", js.evaluateModule("import { v as a } from 'a'; import { v as b } from 'b'; export let r = a + b", "main").text("r"))
+        }
+    }
+
+    @Test
     public fun importMetaHasTheName(): TestResult = withEngine { js ->
         assertEquals("folder/x.js", js.evaluateModule("export const u = import.meta.url", "folder/x.js").text("u"))
     }
@@ -180,5 +235,6 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
         check("https://h/b/c.js", "../b/./c.js", "https://h/x/a.js")
         check("https://h/c.js", "../../../c.js", "https://h/x/a.js")
         check("https://h/c.js", "./c.js", "https://h")
+        check("https://h/x/b.js", "./b.js", "https://h/x/a.js?u=/q/r#/s")
     }
 }

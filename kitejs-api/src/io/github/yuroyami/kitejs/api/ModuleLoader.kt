@@ -37,11 +37,12 @@ public fun interface ModuleLoader {
         // The scheme and the host of a URL, or the first slash of an absolute path, stay in place.
         val scheme = referrer.indexOf("://")
         val root = when {
-            scheme >= 0 -> referrer.indexOf('/', scheme + 3).let { if (it < 0) referrer.length else it }
+            scheme >= 0 -> referrer.indexOfAny(charArrayOf('/', '?', '#'), scheme + 3).let { if (it < 0) referrer.length else it }
             else -> 0
         }
         val path = ArrayList<String>()
-        for (segment in referrer.substring(root).substringBeforeLast('/', "").split('/') + specifier.split('/')) {
+        val file = if (scheme >= 0) referrer.substring(root).substringBefore('?').substringBefore('#') else referrer.substring(root)
+        for (segment in file.substringBeforeLast('/', "").split('/') + specifier.split('/')) {
             when {
                 segment.isEmpty() || segment == "." -> {}
                 segment != ".." -> path.add(segment)

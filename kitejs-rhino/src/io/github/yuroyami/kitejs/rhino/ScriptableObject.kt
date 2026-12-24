@@ -863,23 +863,7 @@ public abstract class ScriptableObject :
                 }
                 if (toInitialize.isEmpty()) isSealed = true
             }
-            if (isSealed) sealNativeFunctions()
         }
-    }
-
-    /** The methods and accessors the engine made are as sealed as the object they are on. */
-    private fun sealNativeFunctions() {
-        val functions = ArrayList<LambdaFunction>()
-        startCompoundOp(false).use { m ->
-            for (slot in m) {
-                (slot.value as? LambdaFunction)?.let { functions.add(it) }
-                if (slot is AccessorSlot) {
-                    (slot.getter as? AccessorSlot.FunctionGetter)?.let { (it.target as? LambdaFunction)?.let(functions::add) }
-                    (slot.setter as? AccessorSlot.FunctionSetter)?.let { (it.target as? LambdaFunction)?.let(functions::add) }
-                }
-            }
-        }
-        for (function in functions) if (!function.isSealed) function.sealObject()
     }
 
     private fun checkNotSealed(key: Any?, index: Int) {
@@ -892,6 +876,9 @@ public abstract class ScriptableObject :
 
     /** A value another part of the engine parked on this object under [key]. */
     public fun getAssociatedValue(key: Any): Any? = associatedValues?.get(key)
+
+    /** The objects parked on this one, such as the prototypes no script can name. */
+    internal val associatedObjects: List<ScriptableObject> get() = associatedValues?.values?.filterIsInstance<ScriptableObject>().orEmpty()
 
     /** Parks [value] under [key], or returns what is already there. */
     public fun associateValue(key: Any, value: Any): Any {

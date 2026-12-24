@@ -1028,13 +1028,14 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 visitExpression(target, 0)
                 if (left.getIntProp(Node.OPTIONAL_CHAINING, 0) == 1) optionalChainGuard()
                 val id = target.next!!
+                val isSuper = left.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1
                 if (type == Token.GETPROP) {
                     val property = id.string!!
-                    addStringOp(Icode_PROP_AND_THIS, property)
+                    addStringOp(if (isSuper) Icode.Icode_SUPER_PROP_AND_THIS else Icode_PROP_AND_THIS, property)
                     stackChange(1)
                 } else {
                     visitExpression(id, 0)
-                    addIcode(Icode_ELEM_AND_THIS)
+                    addIcode(if (isSuper) Icode.Icode_SUPER_ELEM_AND_THIS else Icode_ELEM_AND_THIS)
                 }
             }
             else -> {

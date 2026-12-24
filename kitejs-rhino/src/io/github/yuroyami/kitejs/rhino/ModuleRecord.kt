@@ -30,10 +30,13 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
 
     val requests: Collection<String> get() = syntax.requests
 
+    /** Whether every module this one leads to is in [requested], and so for each of those. */
+    var isLoaded = false
+
     private var status = Status.UNLINKED
     private var failure: Failure? = null
-    /** The exception behind the failure of this module, which has the script stack, when there is one. */
-    val failureCause: RhinoException? get() = failure?.cause
+    /** What to throw for the failure of this module, with the script stack when there is one, or null. */
+    val thrown: RhinoException? get() = failure?.let { it.cause ?: JavaScriptException(it.value, null, 0) }
 
     private var dfsIndex = 0
     private var dfsAncestorIndex = 0
@@ -70,12 +73,14 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
 
     private fun exportedNames(visited: MutableSet<ModuleRecord>, into: MutableSet<String>, isStar: Boolean) {
         if (!visited.add(this)) return
+        checkDepth(Context.getContext(), visited.size)
         for (name in syntax.localExports.keys + syntax.indirectExports.keys) if (!isStar || name != "default") into.add(name)
         for (request in syntax.starExports) requested.getValue(request).exportedNames(visited, into, true)
     }
 
     fun resolveExport(exportName: String, resolveSet: MutableSet<Pair<ModuleRecord, String>> = HashSet()): Resolution {
         if (!resolveSet.add(this to exportName)) return NOTHING
+        checkDepth(Context.getContext(), resolveSet.size)
         syntax.localExports[exportName]?.let { return Resolution(ResolvedBinding(this, it), false) }
         syntax.indirectExports[exportName]?.let {
             val module = requested.getValue(it.request)
@@ -128,6 +133,7 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
 
     private fun innerLink(cx: Context, stack: ArrayList<ModuleRecord>, startIndex: Int): Int {
         if (status != Status.UNLINKED) return startIndex
+        checkDepth(cx, stack.size)
         status = Status.LINKING
         dfsIndex = startIndex
         dfsAncestorIndex = startIndex
@@ -188,21 +194,29 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
         module.topLevelCapability = capability
         val stack = ArrayList<ModuleRecord>()
         try {
-            val thrown = module.innerEvaluate(cx, stack, 0)
+            val thrown = try {
+                module.innerEvaluate(cx, stack, 0)
+            } catch (e: RhinoException) {
+                Failure(NativePromise.errorValue(cx, realm, e), e)
+            }
             if (thrown != null) {
                 for (m in stack) m.fail(thrown)
                 capability.rejectFromEngine(cx, realm, thrown.value)
-            } else if (module.asyncOrder == 0) {
+            } else if (module.asyncOrder == 0 || module.asyncDone) {
                 capability.resolveFromEngine(cx, realm, Undefined.instance)
             }
         } catch (e: Throwable) {
-            // The host stopped the script, so what is left of these modules never runs.
-            val stopped = Failure(ScriptRuntime.newNativeError(cx, realm, TopLevel.NativeErrors.Error, arrayOf(ScriptRuntime.getMessageById("msg.module.stopped", module.name))))
+            val stopped = module.stopped(cx)
             for (m in stack) m.fail(stopped)
+            capability.rejectFromEngine(cx, realm, stopped.value)
             throw e
         }
         return capability
     }
+
+    /** The host stopped the script while this module ran, so what waits for the module never runs. */
+    private fun stopped(cx: Context): Failure =
+        Failure(ScriptRuntime.newNativeError(cx, realm, TopLevel.NativeErrors.Error, arrayOf(ScriptRuntime.getMessageById("msg.module.stopped", name))))
 
     private fun fail(reason: Failure) {
         status = Status.EVALUATED
@@ -214,6 +228,7 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
         dfsNext = startIndex
         if (status == Status.EVALUATING_ASYNC || status == Status.EVALUATED) return failure
         if (status == Status.EVALUATING) return null
+        checkDepth(cx, stack.size)
         status = Status.EVALUATING
         dfsIndex = startIndex
         dfsAncestorIndex = startIndex
@@ -281,6 +296,9 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
                 Interpreter.resumeAsync(cx, op, body, v)
             } catch (e: RhinoException) {
                 return capability.rejectFromEngine(cx, realm, NativePromise.errorValue(cx, realm, e))
+            } catch (e: Throwable) {
+                executionRejected(cx, stopped(cx))
+                throw e
             }
             if (result !is AsyncFunctionDriver.AwaitRequest) return capability.resolveFromEngine(cx, realm, Undefined.instance)
             try {
@@ -306,41 +324,74 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
     private fun executionFulfilled(cx: Context) {
         if (status == Status.EVALUATED) return
         evaluated(cx)
-        val ready = ArrayList<ModuleRecord>()
-        gatherAvailableAncestors(ready)
-        for (module in ready.sortedBy { it.asyncOrder }) {
-            if (module.status == Status.EVALUATED) continue
-            if (module.syntax.hasAwait) {
-                module.executeAsync(cx)
+        val ready = availableAncestors().sortedBy { it.asyncOrder }
+        try {
+            for (module in ready) {
+                if (module.status == Status.EVALUATED) continue
+                if (module.syntax.hasAwait) {
+                    module.executeAsync(cx)
+                } else {
+                    val thrown = module.execute(cx)
+                    if (thrown != null) module.executionRejected(cx, thrown) else module.evaluated(cx)
+                }
+            }
+        } catch (e: Throwable) {
+            val stopped = stopped(cx)
+            for (module in ready) module.executionRejected(cx, stopped)
+            throw e
+        }
+    }
+
+    /** GatherAvailableAncestors: the modules that waited for this one alone. */
+    private fun availableAncestors(): Set<ModuleRecord> {
+        val ready = LinkedHashSet<ModuleRecord>()
+        val pending = arrayListOf(this)
+        while (pending.isNotEmpty()) {
+            for (module in pending.removeAt(pending.lastIndex).asyncParentModules) {
+                // A module that failed before its cycle was known has no root.
+                if (module in ready || (module.cycleRoot ?: module).failure != null) continue
+                if (--module.pendingAsyncDependencies > 0) continue
+                ready.add(module)
+                if (!module.syntax.hasAwait) pending.add(module)
+            }
+        }
+        return ready
+    }
+
+    /** AsyncModuleExecutionRejected: the parents fail with this module, each before its own promise is rejected. */
+    private fun executionRejected(cx: Context, reason: Failure) {
+        if (status == Status.EVALUATED) return
+        rejectedAlone(reason)
+        val path = arrayListOf(this to asyncParentModules.iterator())
+        while (path.isNotEmpty()) {
+            val (module, parents) = path.last()
+            if (parents.hasNext()) {
+                val parent = parents.next()
+                if (parent.status == Status.EVALUATED) continue
+                parent.rejectedAlone(reason)
+                path.add(parent to parent.asyncParentModules.iterator())
             } else {
-                val thrown = module.execute(cx)
-                if (thrown != null) module.executionRejected(cx, thrown) else module.evaluated(cx)
+                path.removeAt(path.lastIndex)
+                module.topLevelCapability?.rejectFromEngine(cx, realm, reason.value)
             }
         }
     }
 
-    private fun gatherAvailableAncestors(ready: MutableList<ModuleRecord>) {
-        for (module in asyncParentModules) {
-            if (module in ready || module.cycleRoot!!.failure != null) continue
-            if (--module.pendingAsyncDependencies > 0) continue
-            ready.add(module)
-            if (!module.syntax.hasAwait) module.gatherAvailableAncestors(ready)
-        }
-    }
-
-    /** AsyncModuleExecutionRejected. */
-    private fun executionRejected(cx: Context, reason: Failure) {
-        if (status == Status.EVALUATED) return
+    private fun rejectedAlone(reason: Failure) {
         fail(reason)
         asyncDone = true
-        for (module in asyncParentModules) module.executionRejected(cx, reason)
-        topLevelCapability?.rejectFromEngine(cx, realm, reason.value)
     }
 
     companion object {
         private val NOTHING = Resolution(null, false)
         private val AMBIGUOUS = Resolution(null, true)
         private val REGISTRY_TAG: Any = "ModuleRegistry"
+        private const val STACK_CHECK_INTERVAL = 16
+
+        /** The walks over the modules recurse, and a host can have any number of them import each other. */
+        private fun checkDepth(cx: Context, depth: Int) {
+            if (depth % STACK_CHECK_INTERVAL == 0 && !cx.hasNativeStackSpace()) throw ScriptRuntime.rangeError("Maximum call stack size exceeded")
+        }
 
         fun registryOf(realm: ScriptableObject): Modules =
             realm.getAssociatedValue(REGISTRY_TAG) as? Modules ?: realm.associateValue(REGISTRY_TAG, Modules(realm)) as Modules

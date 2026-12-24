@@ -249,6 +249,9 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
             "Array.prototype.indexOf.call({length: 2**53 - 1}, 1)",
             "Array.prototype.lastIndexOf.call({length: 2**53 - 1}, 1)",
             "Array.prototype.includes.call({length: 2**53 - 1}, 1)",
+            "[].flat.call({length: 1e15})",
+            "[].concat.call([], {length: 1e15, [Symbol.isConcatSpreadable]: true})",
+            "[].values.call({length: 1e15}).drop(1e15).next()",
         )) {
             open { instructionBudget = 100_000 }.use { js ->
                 assertFailsWith<JsEngineError>(call) { js.evaluate(call) }

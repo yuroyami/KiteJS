@@ -14,8 +14,8 @@ public class LambdaAccessorSlot : Slot {
 
     private var getter: ScriptableObject.LambdaGetterFunction? = null
     private var setter: ScriptableObject.LambdaSetterFunction? = null
-    private var getterFunction: LambdaFunction? = null
-    private var setterFunction: LambdaFunction? = null
+    internal var getterFunction: LambdaFunction? = null
+    internal var setterFunction: LambdaFunction? = null
 
     internal constructor(name: Any?, index: Int) : super(name, index, 0)
 

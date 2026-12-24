@@ -167,6 +167,9 @@ public open class TopLevel : ScriptableObject() {
             holder.fill(global, global, sealed)
         }
 
+        /** The constructors of functions, some of which no global names. */
+        internal fun unnamedConstructors(global: ScriptableObject): Collection<BaseFunction> = intrinsicsOf(global)?.ctors?.values.orEmpty()
+
         /** Retains native Math identities without forcing its lazy initialization. */
         internal fun cacheMathFunctions(global: Scriptable, math: NativeMath) {
             val owner = global as? ScriptableObject ?: return

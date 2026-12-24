@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.quickjs.contract
 
 import io.github.yuroyami.kitejs.api.JsEngineError
+import io.github.yuroyami.kitejs.api.JsError
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.function
 import io.github.yuroyami.kitejs.quickjs.QuickJs
@@ -137,5 +138,13 @@ class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
             """.trimIndent(),
         )
         assertEquals("2,4,6", js.evaluate("out.join()").asString())
+    }
+
+    /** QuickJS-ng marks the frames of async functions that wait, and that is not a part of the name. */
+    @Test
+    fun theFrameOfAWaitingFunctionHasItsName() = withEngine { js ->
+        js.evaluate("var err; async function f() { await 1; throw new Error('x') }\nasync function g() { await f() }\ng().catch(e => { err = e })")
+        val names = JsError.from(js.evaluate("err")).scriptStack.map { it.functionName }
+        assertEquals(listOf<String?>("f", "g"), names.take(2))
     }
 }

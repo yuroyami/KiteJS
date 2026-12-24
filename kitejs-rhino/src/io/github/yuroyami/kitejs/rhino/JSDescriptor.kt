@@ -46,6 +46,17 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
     public var nestedFunctions: List<JSDescriptor<JSFunction>>? = null
         private set
 
+    /** The module specifiers of generated code are relative to the file that made it, which this names. */
+    internal var generatedBy: String? = null
+
+    /** What `import()` in this code resolves its specifier against. */
+    internal val referrer: String?
+        get() {
+            var top: JSDescriptor<*> = this
+            while (top.generatedBy == null) top = top.parent ?: return sourceName
+            return top.generatedBy
+        }
+
     public val isStrict: Boolean get() = (flags and IS_STRICT_FLAG) != 0
     public val isScript: Boolean get() = (flags and IS_SCRIPT_FLAG) != 0
     public val isTopLevel: Boolean get() = (flags and IS_TOP_LEVEL_FLAG) != 0

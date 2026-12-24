@@ -1466,6 +1466,7 @@ public object ScriptRuntime {
         TopLevel.clearIntrinsics(scope)
         ScriptableObject.defineProperty(scope, "global", scope, ScriptableObject.DONTENUM)
         scope.associateValue(LIBRARY_SCOPE_KEY, scope)
+        if (sealed) IntrinsicSealing.prepare(scope)
         // ClassCache and ConcurrentFactory are LiveConnect and threading support, neither ported.
 
         val function = BaseFunction.init(cx, scope, sealed)
@@ -1548,6 +1549,7 @@ public object ScriptRuntime {
         // every generator function had a null prototype and no call, apply or bind, and a
         // replaced global changed what the engine made.
         TopLevel.cacheIntrinsics(scope, sealed)
+        if (sealed) IntrinsicSealing.seal(scope, TopLevel.unnamedConstructors(scope))
         return scope
     }
 
@@ -2876,6 +2878,12 @@ public object ScriptRuntime {
         return LookupResult(value, thisObj, property)
     }
 
+    /** The method `super[key]` of a call, which a getter gives for the `this` as it is, a primitive too. */
+    internal fun getSuperAndThis(superObject: Any?, key: Any?, cx: Context, scope: Scriptable, thisObject: Any?): LookupResult {
+        val value = if (key is String) getSuperProp(superObject, key, cx, scope, thisObject, true) else getSuperElem(superObject, key, cx, scope, thisObject)
+        return LookupResult(value, toReceiver(cx, thisObject, scope) ?: Undefined.SCRIPTABLE_UNDEFINED, key)
+    }
+
     public fun getValueAndThis(value: Any?, cx: Context): LookupResult? = getValueAndThisInner(value, cx, false)
 
     public fun getValueAndThisOptional(value: Any?, cx: Context): LookupResult? = getValueAndThisInner(value, cx, true)
@@ -3001,6 +3009,7 @@ public object ScriptRuntime {
             compilerEnvs.setHomeObject(homeObject)
         }
         val evalScript = script as JSScript
+        evalScript.descriptor.generatedBy = Interpreter.currentReferrer(cx)
         val evalScope = EvalScope(scope, evalScript.descriptor.isStrict)
         val thisObject = if (thisArg === Undefined.instance) Undefined.SCRIPTABLE_UNDEFINED else thisArg as Scriptable?
         return evalScript.execEval(cx, evalScope, thisObject)

@@ -20,19 +20,26 @@ internal class Modules(private val realm: ScriptableObject) {
      * A parse error is a `SyntaxError` object, or an exception with the position when the host has [source].
      */
     fun load(cx: Context, name: String, source: String? = null): ModuleRecord {
-        if (source == null) modules[name]?.let { return it }
+        if (source == null) modules[name]?.let { if (it.isLoaded) return it }
         val previous = modules[name]
         val added = ArrayList<ModuleRecord>()
         try {
-            val root = read(cx, name, source, source == null, added)
+            val root = modules[name].takeIf { source == null } ?: read(cx, name, source, source == null, added)
+            // The loader can import a module that is still being loaded here, and then finishes it.
+            val graph = linkedSetOf(root)
+            val pending = arrayListOf(root)
             var next = 0
-            while (next < added.size) {
-                val module = added[next++]
+            while (next < pending.size) {
+                val module = pending[next++]
+                if (module.isLoaded) continue
                 for (request in module.requests) {
                     val requestedName = resolve(cx, request, module.name)
-                    module.requested[request] = modules[requestedName] ?: read(cx, requestedName, null, source == null, added)
+                    val requested = modules[requestedName] ?: read(cx, requestedName, null, source == null, added)
+                    module.requested[request] = requested
+                    if (graph.add(requested)) pending.add(requested)
                 }
             }
+            for (module in graph) module.isLoaded = true
             return root
         } catch (e: Throwable) {
             for (module in added) modules.remove(module.name)
@@ -44,6 +51,9 @@ internal class Modules(private val realm: ScriptableObject) {
     private fun read(cx: Context, name: String, source: String?, forScript: Boolean, added: MutableList<ModuleRecord>): ModuleRecord {
         val text = source ?: cx.moduleHost?.load(name)
             ?: throw ScriptRuntime.constructError("ReferenceError", ScriptRuntime.getMessageById("msg.module.load", name))
+        // A host can make modules without end, so each one counts toward the budget.
+        cx.addInstructionCount(READ_COST + text.length)
+        if (source == null) modules[name]?.let { return it }
         val syntax = ModuleSyntax()
         val module = ModuleRecord(name, syntax, cx.compileModule(text, name, syntax, forScript), realm)
         modules[name] = module
@@ -61,6 +71,8 @@ internal class Modules(private val realm: ScriptableObject) {
     }
 
     companion object {
+        private const val READ_COST = 100
+
         /**
          * `import(specifier, options)` (ECMAScript 2020, 13.3.10.1). The module is read here, but it
          * runs from the microtask queue, as it does when a host reads it in the background.

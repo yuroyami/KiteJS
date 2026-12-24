@@ -51,7 +51,9 @@ public class LazilyLoadedCtor(
         val cx = Context.getCurrentContext()!!
         // A null result means the initializer put the property into the scope itself, which some
         // of the older initializers do when they register several objects at once.
-        return initializer.initialize(cx, scope, sealed) ?: scope.get(propertyName, scope)
+        val value = initializer.initialize(cx, scope, sealed) ?: scope.get(propertyName, scope)
+        if (sealed) IntrinsicSealing.sealLate(scope, value)
+        return value
     }
 
     private companion object {

@@ -686,7 +686,7 @@ public open class BaseFunction : ScriptableObject, Function {
             // Compiled with an explicit interpreter, which forces interpreted mode.
             return cx.compileFunction(global, source, evaluator, reporter, sourceURI, 1, null) {
                 it.dynamicFunctionParametersEnd = parametersEnd
-            }
+            }.also { (it as JSFunction).descriptor.generatedBy = Interpreter.currentReferrer(cx) }
         }
     }
 

@@ -1986,13 +1986,24 @@ public class Interpreter : Evaluator {
                     ScriptableObject.defineProperty(lexical.prototype!!, function.functionName, function, ScriptableObject.PERMANENT)
                     return null
                 }
+                Icode.Icode_SUPER_PROP_AND_THIS -> {
+                    stack[state.stackTop] = ScriptRuntime.getSuperAndThis(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, superThis(frame))
+                    return null
+                }
+                Icode.Icode_SUPER_ELEM_AND_THIS -> {
+                    var id = stack[state.stackTop]
+                    if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    --state.stackTop
+                    stack[state.stackTop] = ScriptRuntime.getSuperAndThis(stack[state.stackTop], id, cx, frame.scope!!, superThis(frame))
+                    return null
+                }
                 Icode.Icode_DYNAMIC_IMPORT -> {
                     var options = stack[state.stackTop]
                     if (options === DBL_MRK) options = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
                     stack[state.stackTop--] = null
                     var specifier = stack[state.stackTop]
                     if (specifier === DBL_MRK) specifier = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[state.stackTop] = Modules.importDynamically(cx, frame.scope!!, frame.fnOrScript.descriptor!!.sourceName, specifier, options)
+                    stack[state.stackTop] = Modules.importDynamically(cx, frame.scope!!, frame.fnOrScript.descriptor!!.referrer, specifier, options)
                     return null
                 }
                 Icode_RESULT_SAVE -> {
@@ -2858,6 +2869,9 @@ public class Interpreter : Evaluator {
             addInstructionCount(cx, frame, INVOCATION_COST)
             frame.pcPrevBranch = frame.pc
         }
+
+        /** The file of the code that runs right now, whose own code can be generated. */
+        internal fun currentReferrer(cx: Context): String? = (cx.lastInterpreterFrame as? CallFrame)?.fnOrScript?.descriptor?.referrer
 
         private fun addInstructionCount(cx: Context, frame: CallFrame, extra: Int) {
             cx.addInstructionCount(frame.pc - frame.pcPrevBranch + extra)

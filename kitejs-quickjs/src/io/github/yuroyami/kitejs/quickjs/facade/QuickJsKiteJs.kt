@@ -874,7 +874,7 @@ internal class QuickJsKiteJs private constructor(
         private val LOCATION = Regex(""":(\d+):(\d+)\)?\s*$""")
 
         /** One line of a QuickJS stack: `at name (file:line:column)` or `at file:line:column`. */
-        private val FRAME = Regex("""^\s*at (?:(.*?) \((.*):(\d+):(\d+)\)|(.*):(\d+):(\d+))\s*$""")
+        private val FRAME = Regex("""^\s*at (?:async )?(?:(.*?) \((.*):(\d+):(\d+)\)|(.*):(\d+):(\d+))\s*$""")
     }
 
     private fun closeAfterFailedStart() {

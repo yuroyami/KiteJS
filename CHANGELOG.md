@@ -118,6 +118,12 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - QuickJS: a rejection that the `onUnhandledRejection` hook causes waits for the next call, as on Rhino (#201).
 - A `JsThrow` from an `onSettled` callback comes out as the `JsError` it carries, on both engines (#202).
 - QuickJS: a string that cannot be copied for lack of memory ends the call before the host function runs, and the C glue reports every failure (#212, #223).
+- Modules on Rhino: a module that fails beside one that waits no longer ends the engine with a `NullPointerException`, `import()` of a module that has finished waiting settles, `evaluateModule` called from a host function throws what the module threw, a module the host stopped fails later imports, a long chain of imports is a `RangeError`, the loader can import what is being loaded, each module counts toward the instruction budget, `import()` in generated code resolves against the file that made it, and `function f() {} var { f } = {}` is a `SyntaxError`.
+- `sealBuiltins` on Rhino seals every object the built-ins lead to: `%TypedArray%`, `%GeneratorFunction%`, `Array.prototype[Symbol.unscopables]` and the functions behind accessors were still open.
+- `super.x()` on Rhino reads `x` with the `this` of the method, a primitive as it is.
+- A string past the length limit of QuickJS is a `RangeError` a script can catch, as it is on Rhino, and `flat`, `slice`, `sort`, `concat` and `drop` over a claimed length stop at the budget.
+- On QuickJS a host function can take the name of a `var`, and a stack frame of a waiting async function has the name of the function.
+- `ModuleLoader.resolve` ignores the query and the fragment of a URL.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

@@ -5599,7 +5599,8 @@ static JSValue js_new_string_rope(JSContext *ctx, JSValue op1, JSValue op2)
         depth = max_int(depth, r2->depth);
     }
     if (len > JS_STRING_LEN_MAX) {
-        JS_ThrowInternalError(ctx, "string too long");
+        /* KiteJS: an InternalError cannot be caught, and a script can always make a long string */
+        JS_ThrowRangeError(ctx, "invalid string length");
         goto fail;
     }
     r = js_malloc(ctx, sizeof(*r));
@@ -10545,6 +10546,11 @@ static int JS_TryGetPropertyInt64(JSContext *ctx, JSValueConst obj, int64_t idx,
     }
     val = JS_EXCEPTION;
     present = -1;
+    /* KiteJS: a generic object can claim a length of 2**53 - 1 */
+    if (js_poll_interrupts(ctx)) {
+        *pval = val;
+        return present;
+    }
     prop = JS_NewAtomInt64(ctx, idx);
     if (likely(prop != JS_ATOM_NULL)) {
         present = JS_HasProperty(ctx, obj, prop);
@@ -17491,6 +17497,9 @@ static JSValue JS_IteratorNext1(JSContext *ctx, JSValueConst enum_obj,
     JSValue obj, value, done_val;
     int done;
 
+    /* KiteJS: a built-in can read an iterator without end that runs no bytecode */
+    if (js_poll_interrupts(ctx))
+        goto fail;
     obj = JS_IteratorNext2(ctx, enum_obj, method, argc, argv, &done);
     if (JS_IsException(obj))
         goto fail;
@@ -45685,6 +45694,9 @@ static JSValue js_array_sort(JSContext *ctx, JSValueConst this_val,
             goto fail;
     }
     for (; i < len; i++) {
+        /* KiteJS: a generic object can claim a length of 2**53 - 1 */
+        if (js_poll_interrupts(ctx))
+            goto fail;
         if (JS_DeletePropertyInt64(ctx, obj, i, JS_PROP_THROW) < 0)
             goto fail;
     }
