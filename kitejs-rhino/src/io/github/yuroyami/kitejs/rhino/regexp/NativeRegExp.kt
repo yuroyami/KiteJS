@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.regexp
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Characters
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.EcmaError
@@ -27,6 +28,7 @@ import io.github.yuroyami.kitejs.rhino.Undefined
  * Nothing here calls a platform regex engine. The pattern is compiled to Rhino's own bytecode and
  * matched by [executeREBytecode], so JVM, JS, iOS and Wasm all answer the same thing.
  */
+@RhinoInternals
 public open class NativeRegExp : IdScriptableObject {
 
     internal var re: RECompiled? = null

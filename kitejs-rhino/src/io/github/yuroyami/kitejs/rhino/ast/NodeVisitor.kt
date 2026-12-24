@@ -4,10 +4,13 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
+
 /**
  * Simple visitor for traversing the AST. Nodes are visited in an arbitrary order; the
  * visitor casts nodes to the right type based on their token type.
  */
+@RhinoInternals
 public fun interface NodeVisitor {
 
     /**

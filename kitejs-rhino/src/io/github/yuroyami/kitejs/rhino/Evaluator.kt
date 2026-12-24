@@ -10,6 +10,7 @@ import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
  * What it takes to turn an IR tree into something runnable. Upstream has two implementations, an
  * interpreter and a bytecode compiler; this port only ever has the interpreter.
  */
+@RhinoInternals
 public interface Evaluator {
 
     /**

@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A prefix unary expression such as `!a`, `-a`, `typeof a` or `void a`. The node type is the
  * operator token. Increment and decrement live in [UpdateExpression].
  */
+@RhinoInternals
 public class UnaryExpression : AstNode {
 
     public constructor() : super()

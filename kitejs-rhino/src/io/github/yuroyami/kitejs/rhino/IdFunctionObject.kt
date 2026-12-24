@@ -7,6 +7,7 @@ package io.github.yuroyami.kitejs.rhino
 import kotlin.reflect.KClass
 
 /** A function identified by a number, which its [IdFunctionCall] master dispatches on. */
+@RhinoInternals
 public open class IdFunctionObject : BaseFunction {
 
     private val idcall: IdFunctionCall

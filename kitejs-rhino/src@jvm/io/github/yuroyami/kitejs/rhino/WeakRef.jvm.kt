@@ -20,6 +20,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 // The src@jvm and src@android copies are identical; there is no folder shared by the two.
+@RhinoInternals
 public actual class WeakRef<T : Any> actual constructor(referred: T) {
 
     private val ref = java.lang.ref.WeakReference(referred)

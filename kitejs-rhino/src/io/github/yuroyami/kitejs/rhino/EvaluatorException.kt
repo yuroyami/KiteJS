@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * The class of exceptions thrown by the JavaScript engine for translation or
  * evaluation problems.
  */
+@RhinoInternals
 public open class EvaluatorException : RhinoException {
 
     public constructor(detail: String) : super(detail)

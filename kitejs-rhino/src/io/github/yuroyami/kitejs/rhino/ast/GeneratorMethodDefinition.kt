@@ -4,11 +4,13 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * The `*name` part of a generator method in an object literal. Node type is [Token.MUL].
  */
+@RhinoInternals
 public class GeneratorMethodDefinition(pos: Int, len: Int, methodName: AstNode) : AstNode(pos, len) {
 
     /** The method name node. Setting it reparents the node. */

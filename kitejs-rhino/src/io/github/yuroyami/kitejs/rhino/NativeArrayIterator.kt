@@ -7,6 +7,7 @@ package io.github.yuroyami.kitejs.rhino
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeTypedArrayView
 
 /** The iterator behind `array.keys()`, `entries()` and `values()`, and `for (x of array)`. */
+@RhinoInternals
 public class NativeArrayIterator : ES6Iterator {
 
     /** Which of `entries`, `keys` and `values` this iterator answers. */

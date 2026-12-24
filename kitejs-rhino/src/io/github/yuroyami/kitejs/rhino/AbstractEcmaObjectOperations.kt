@@ -8,6 +8,7 @@ import io.github.yuroyami.kitejs.rhino.ScriptableObject.DescriptorInfo
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeTypedArrayView
 
 /** The spec's abstract operations on objects: integrity levels, species, grouping and the rest. */
+@RhinoInternals
 public object AbstractEcmaObjectOperations {
 
     /** How locked down an object is: `Object.freeze` or `Object.seal`. */

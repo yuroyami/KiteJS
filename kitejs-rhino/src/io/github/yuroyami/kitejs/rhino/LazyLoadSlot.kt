@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * A [Slot] that builds its value the first time it is read. The built-in objects use it so they are
  * not all constructed up front.
  */
+@RhinoInternals
 public class LazyLoadSlot : Slot {
 
     internal constructor(name: Any?, index: Int) : super(name, index, 0)

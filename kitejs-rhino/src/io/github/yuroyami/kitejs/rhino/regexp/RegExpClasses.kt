@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.regexp
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaObjectOperations
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.ES6Iterator
@@ -154,6 +155,7 @@ internal object NativeRegExpCtor {
 }
 
 /** What `String.prototype.matchAll` hands back: one `exec` result per step. */
+@RhinoInternals
 public class NativeRegExpStringIterator : ES6Iterator {
 
     private var regexp: Scriptable? = null

@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A dotted property access such as `a.b`. Node type is [Token.GETPROP]. The [target] is the
  * left side and the [property] is the [Name] on the right.
  */
+@RhinoInternals
 public class PropertyGet : InfixExpression {
 
     init {

@@ -4,11 +4,13 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A yield expression. Node type is [Token.YIELD], or [Token.YIELD_STAR] for `yield*`.
  */
+@RhinoInternals
 public class Yield : AstNode {
 
     public constructor() : super() {

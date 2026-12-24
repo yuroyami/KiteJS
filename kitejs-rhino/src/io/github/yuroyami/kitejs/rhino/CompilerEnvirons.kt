@@ -13,6 +13,7 @@ import io.github.yuroyami.kitejs.rhino.ast.ErrorCollector
  * security-controller fields and the deprecated optimizationLevel pair are out of the
  * port's scope: there is no bytecode compiler, so interpretedMode is the only switch.
  */
+@RhinoInternals
 public class CompilerEnvirons {
 
     public var errorReporter: ErrorReporter = DefaultErrorReporter.instance

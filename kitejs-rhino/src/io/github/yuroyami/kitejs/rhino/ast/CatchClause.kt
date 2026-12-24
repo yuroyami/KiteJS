@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * One catch clause of a try statement. Node type is [Token.CATCH]. The [catchCondition] is the
  * SpiderMonkey `catch (e if cond)` extension.
  */
+@RhinoInternals
 public class CatchClause(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     init {

@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Node
 import io.github.yuroyami.kitejs.rhino.Token
 
@@ -15,6 +16,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * KMP: `getFinally`, `getContinue` and `getDefault` become `finallyTarget`,
  * `continueTarget` and `defaultTarget`, since `finally` and `continue` are Kotlin keywords.
  */
+@RhinoInternals
 public open class Jump(nodeType: Int = Token.ERROR) : AstNode() {
 
     public var target: Node? = null

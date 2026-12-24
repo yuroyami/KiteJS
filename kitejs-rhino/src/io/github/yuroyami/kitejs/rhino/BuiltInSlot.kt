@@ -16,6 +16,7 @@ package io.github.yuroyami.kitejs.rhino
  * That is a deliberate trade: the slot API does not pass the owning map's owner in, and keeping it
  * here avoids allocating anything per access.
  */
+@RhinoInternals
 public class BuiltInSlot<T : ScriptableObject> : Slot {
 
     /** Reads a built-in property. */

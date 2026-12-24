@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A function or method call. Node type is [Token.CALL]. */
+@RhinoInternals
 public open class FunctionCall(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     protected var argumentList: MutableList<AstNode>? = null

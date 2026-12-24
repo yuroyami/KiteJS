@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
@@ -19,6 +20,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * parser makes up when the class has none, each method, each field initializer and each static
  * block. The class itself only says how they hang together.
  */
+@RhinoInternals
 public class ClassNode(pos: Int) : AstNode(pos) {
 
     init {
@@ -101,6 +103,7 @@ public class ClassNode(pos: Int) : AstNode(pos) {
  * initializer. [key] is a [Name], [StringLiteral], [NumberLiteral] or [ComputedPropertyKey], and
  * null for a static block.
  */
+@RhinoInternals
 public class ClassElement(
     public val kind: Int,
     public val isStatic: Boolean,

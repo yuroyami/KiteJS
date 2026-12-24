@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A throw statement. Node type is [Token.THROW]. */
+@RhinoInternals
 public class ThrowStatement : AstNode {
 
     init {

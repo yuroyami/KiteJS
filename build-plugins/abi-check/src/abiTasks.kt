@@ -25,6 +25,7 @@ import kotlin.io.path.writeText
 @TaskAction
 fun dumpJvmAbi(
     @Input classes: CompilationArtifact,
+    excludedAnnotations: List<String>,
     @Output dumpFile: Path,
 ) {
     val classFiles = classes.artifact.walk()
@@ -33,9 +34,25 @@ fun dumpJvmAbi(
         .sortedBy { it.path }
         .toList()
     val dump = StringBuilder()
-    AbiTools.getInstance(AbiTools::class.java.classLoader).printJvmDump(dump, classFiles, AbiFilters.EMPTY)
-    dumpFile.createParentDirectories().writeText(dump)
+    AbiTools.getInstance(AbiTools::class.java.classLoader).printJvmDump(dump, classFiles, excluding(excludedAnnotations))
+    dumpFile.createParentDirectories().writeText(withoutOrphans(dump.toString()))
 }
+
+/**
+ * [dump] without the nested classes whose outer class an annotation filter left out. The filter looks at
+ * each class file alone, so the nested classes stay when only the outer one carries the annotation.
+ */
+private fun withoutOrphans(dump: String): String {
+    val className = Regex("""^[a-z ]*(?:class|interface) (\S+)""")
+    fun nameOf(block: String) = className.find(block.lineSequence().firstOrNull { !it.startsWith("@") }.orEmpty())?.groupValues?.get(1)
+    val blocks = dump.split("\n}\n\n")
+    val names = blocks.mapNotNull(::nameOf).toSet()
+    return blocks.filter { block -> nameOf(block).let { it == null || '$' !in it || it.substringBefore('$') in names } }
+        .joinToString("\n}\n\n")
+}
+
+private fun excluding(annotations: List<String>) =
+    AbiFilters(emptySet(), emptySet(), emptySet(), annotations.toSet())
 
 /** Fails when the built JVM dump differs from the committed one. Line endings are ignored. */
 @TaskAction
@@ -86,6 +103,7 @@ fun updateJvmAbi(
 fun dumpKlibAbi(
     moduleName: String,
     platforms: List<String>,
+    excludedAnnotations: List<String>,
     // A String, not an @Input Path: the build folder holds this task's own output.
     buildDir: String,
     @Output dumpFile: Path,
@@ -99,7 +117,7 @@ fun dumpKlibAbi(
             .map { Path(buildDir, "tasks", it, "$moduleName.klib") }
             .firstOrNull { it.exists() }
             ?: error("No $platform klib of $moduleName. Run `./kotlin build -p $platform` first.")
-        val dump = tools.extractKlibAbi(klib.toFile())
+        val dump = tools.extractKlibAbi(klib.toFile(), filters = excluding(excludedAnnotations))
         println("$platform: ${dump.targets}")
         merged.merge(dump)
     }

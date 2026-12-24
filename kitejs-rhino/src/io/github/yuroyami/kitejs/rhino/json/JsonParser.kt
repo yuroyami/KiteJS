@@ -4,11 +4,13 @@
 
 package io.github.yuroyami.kitejs.rhino.json
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
 import io.github.yuroyami.kitejs.rhino.Scriptable
 
 /** The strict JSON reader behind `JSON.parse`. Builds script objects and arrays as it goes. */
+@RhinoInternals
 public class JsonParser(private val cx: Context, private val scope: Scriptable) {
 
     private var pos = 0

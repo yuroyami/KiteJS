@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A regular expression literal. Node type is [Token.REGEXP]. The [value] is the pattern
  * without the delimiting slashes and [flags] are the trailing letters.
  */
+@RhinoInternals
 public class RegExpLiteral(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     /** The regexp pattern, without the enclosing slashes. */

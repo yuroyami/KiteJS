@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * An expression statement. Node type is [Token.EXPR_VOID] when the value is discarded, and
  * [Token.EXPR_RESULT] when it becomes the script result.
  */
+@RhinoInternals
 public class ExpressionStatement(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     private var expr: AstNode? = null

@@ -131,6 +131,7 @@ import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
  *
  * Continuations (`NativeContinuation`, `captureContinuation`) are not ported.
  */
+@RhinoInternals
 public class Interpreter : Evaluator {
 
     /** What [compile] hands back and the create methods take. */

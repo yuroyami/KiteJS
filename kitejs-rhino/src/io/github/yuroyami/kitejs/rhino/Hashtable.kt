@@ -15,6 +15,7 @@ import io.github.yuroyami.kitejs.api.KBigInt
  * going from where it was. A deleted node keeps its `next` pointer so any iterator sitting on it
  * can still walk forward; only the `prev` pointers are unlinked, so new iterators never see it.
  */
+@RhinoInternals
 public class Hashtable : Iterable<Hashtable.Entry> {
 
     private val map = HashMap<Entry, Entry>()

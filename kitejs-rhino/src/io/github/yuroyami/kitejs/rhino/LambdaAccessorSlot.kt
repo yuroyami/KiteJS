@@ -9,6 +9,7 @@ package io.github.yuroyami.kitejs.rhino
  * the owner's own fields. That is what makes it usable for a native property that has to behave
  * like a normal JavaScript property without reflection.
  */
+@RhinoInternals
 public class LambdaAccessorSlot : Slot {
 
     private var getter: ScriptableObject.LambdaGetterFunction? = null

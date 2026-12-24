@@ -10,6 +10,7 @@ import io.github.yuroyami.kitejs.rhino.Symbol.Kind.BUILT_IN
  * One of the two implementations of [Symbol]. This one exists so native code can use the well-known
  * symbols as plain map keys. A `NativeSymbol` built from a key compares equal to that key.
  */
+@RhinoInternals
 public class SymbolKey(private val nameOrNull: String?, override val kind: Symbol.Kind) : Symbol {
 
     /** Empty for an anonymous symbol, the kind `Symbol()` makes. */

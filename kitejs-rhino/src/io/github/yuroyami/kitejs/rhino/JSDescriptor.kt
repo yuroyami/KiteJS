@@ -12,6 +12,7 @@ package io.github.yuroyami.kitejs.rhino
  * Upstream also implements the debugger's `DebuggableScript` here. That interface is not ported;
  * the same members exist as plain methods.
  */
+@RhinoInternals
 public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
     public val code: JSCode<T>?,
     public val constructor: JSCode<T>?,

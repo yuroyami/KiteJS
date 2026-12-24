@@ -13,6 +13,7 @@ import io.github.yuroyami.kitejs.rhino.json.JsonParser
  * Upstream also serialises wrapped Java maps, collections and arrays; that is LiveConnect and is
  * not ported.
  */
+@RhinoInternals
 public class NativeJSON private constructor() : ScriptableObject() {
 
     override val className: String

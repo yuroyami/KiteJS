@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * An increment or decrement expression, prefix or postfix. The node type is [Token.INC] or
  * [Token.DEC].
  */
+@RhinoInternals
 public class UpdateExpression : AstNode {
 
     public constructor() : super()

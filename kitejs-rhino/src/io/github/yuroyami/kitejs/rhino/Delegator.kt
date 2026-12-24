@@ -10,6 +10,7 @@ import kotlin.reflect.KClass
  * Forwards every object operation to another object. Subclass it to wrap a host object: override
  * only what you want to change and the rest keeps working.
  */
+@RhinoHostApi
 public open class Delegator : Function, SymbolScriptable {
 
     /** The object every operation is forwarded to. */

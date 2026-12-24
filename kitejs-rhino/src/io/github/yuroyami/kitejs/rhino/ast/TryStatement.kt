@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A try statement with its catch clauses and optional finally block. Node type is [Token.TRY]. */
+@RhinoInternals
 public class TryStatement(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     private var catchClauseList: MutableList<CatchClause>? = null

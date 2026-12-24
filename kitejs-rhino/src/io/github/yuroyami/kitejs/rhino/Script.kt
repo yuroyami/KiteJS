@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  * The scope holds the global variables and functions the script can see. For a spec-compliant
  * script that scope has to be a global object built by `Context.initStandardObjects`.
  */
+@RhinoInternals
 public interface Script {
 
     /**

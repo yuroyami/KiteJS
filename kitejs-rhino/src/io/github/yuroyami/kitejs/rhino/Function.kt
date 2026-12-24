@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** A JavaScript function: an object that can also be called and constructed. */
+@RhinoInternals
 public interface Function : Scriptable, Callable, Constructable {
 
     override fun call(

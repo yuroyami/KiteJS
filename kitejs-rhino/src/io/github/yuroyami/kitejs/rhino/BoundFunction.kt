@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** What `Function.prototype.bind` returns. ECMAScript 5 section 15.3.4.5. */
+@RhinoInternals
 public class BoundFunction(
     cx: Context,
     scope: Scriptable,

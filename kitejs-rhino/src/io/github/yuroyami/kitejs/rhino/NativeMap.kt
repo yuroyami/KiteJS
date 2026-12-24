@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** The `Map` builtin, over the insertion-ordered [Hashtable]. */
+@RhinoInternals
 public class NativeMap : ScriptableObject() {
 
     private val entries = Hashtable()

@@ -8,6 +8,7 @@ import io.github.yuroyami.kitejs.rhino.ScriptableObject.DescriptorInfo
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeTypedArrayView
 
 /** The array methods that also work on typed arrays and other array-likes: iteration, reduce, sort. */
+@RhinoInternals
 public object ArrayLikeAbstractOperations {
 
     /** Which of the array methods that walk every element is running. */

@@ -7,6 +7,7 @@ package io.github.yuroyami.kitejs.rhino
 /**
  * A JavaScript Symbol. This is an interface so that more than one implementation can exist.
  */
+@RhinoHostApi
 public interface Symbol {
 
     /** Whether the symbol is a regular one, a built-in, or a registered one. */

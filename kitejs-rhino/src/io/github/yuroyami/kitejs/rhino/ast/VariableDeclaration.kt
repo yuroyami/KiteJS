@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A `var`, `const` or `let` declaration holding one or more [VariableInitializer] entries. The
  * node type is the declaration keyword's token, and setting it rejects anything else.
  */
+@RhinoInternals
 public class VariableDeclaration(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     private val variableList: MutableList<VariableInitializer> = mutableListOf()

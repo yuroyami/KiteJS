@@ -4,7 +4,10 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
+
 /** Base class for the entries of an object literal: [ObjectProperty] and [SpreadObjectProperty]. */
+@RhinoInternals
 public abstract class AbstractObjectProperty protected constructor(
     pos: Int = -1,
     len: Int = 1,

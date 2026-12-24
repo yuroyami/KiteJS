@@ -4,10 +4,13 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
+
 /**
  * Shared by [ArrayLiteral] and [ObjectLiteral], the two node types that can appear in a
  * destructuring position.
  */
+@RhinoInternals
 public interface DestructuringForm {
 
     /**

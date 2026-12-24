@@ -18,6 +18,7 @@ import io.github.yuroyami.kitejs.rhino.v8dtoa.DoubleConversion
  * terminator and whitespace classification, string-to-number parsing, and the error
  * message lookup. The rest of the file arrives with Phase 3.
  */
+@RhinoInternals
 public object ScriptRuntime {
 
     public val NaN: Double = Double.NaN

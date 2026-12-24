@@ -11,6 +11,7 @@ package io.github.yuroyami.kitejs.rhino
  * body; when the body hits `yield*` it hands back a [YieldStarResult] and everything from then on
  * is forwarded to the delegee until that iterator is done.
  */
+@RhinoInternals
 public class ES6Generator : ScriptableObject {
 
     private var function: JSFunction? = null

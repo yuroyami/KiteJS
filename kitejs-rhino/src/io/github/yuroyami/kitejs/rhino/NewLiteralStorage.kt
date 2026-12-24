@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * Collects the pieces of an object or array literal while the interpreter evaluates them, then
  * hands the runtime the keysField, valuesField and getter/setter flags in one go.
  */
+@RhinoInternals
 public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?, length: Int, createKeys: Boolean) {
 
     protected var keysField: Array<Any?>?

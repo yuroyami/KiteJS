@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * The base for the built-in iterators (array, string, map, set and the rest). A subclass says
  * when it is done and what the next value is; this class turns that into `{value, done}` results.
  */
+@RhinoInternals
 public abstract class ES6Iterator : ScriptableObject {
 
     protected var exhausted: Boolean = false

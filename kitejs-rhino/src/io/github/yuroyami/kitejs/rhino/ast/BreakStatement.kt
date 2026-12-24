@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
@@ -12,6 +13,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * The constructors set position and length directly instead of delegating to [Jump], which is
  * how upstream does it too.
  */
+@RhinoInternals
 public class BreakStatement(pos: Int = -1, len: Int = 1) : Jump() {
 
     private var targetNode: AstNode? = null

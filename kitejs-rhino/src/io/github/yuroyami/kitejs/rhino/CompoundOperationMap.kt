@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  *
  * Upstream also has a locking variant for thread-safe objects. This port has none.
  */
+@RhinoInternals
 public open class CompoundOperationMap(protected val owner: SlotMapOwner) : SlotMap, AutoCloseable {
 
     protected var map: SlotMap = owner.map

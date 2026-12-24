@@ -9,6 +9,7 @@ package io.github.yuroyami.kitejs.rhino
  * keys, and there is no way to ask it what it holds, which is what makes the weakness unobservable
  * from script. The values live with their keys rather than here; see [WeakEntries].
  */
+@RhinoInternals
 public class NativeWeakMap : ScriptableObject() {
 
     private var instanceOfWeakMap = false

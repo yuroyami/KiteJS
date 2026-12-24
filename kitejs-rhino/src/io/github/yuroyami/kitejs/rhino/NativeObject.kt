@@ -12,6 +12,7 @@ import io.github.yuroyami.kitejs.rhino.ScriptableObject.DescriptorInfo
  *
  * Upstream also makes every NativeObject a `java.util.Map`; that view is not ported.
  */
+@RhinoInternals
 public open class NativeObject : ScriptableObject {
 
     public constructor() : super()

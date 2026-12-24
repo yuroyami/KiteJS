@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** An if statement with an optional else part. Node type is [Token.IF]. */
+@RhinoInternals
 public class IfStatement(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     init {

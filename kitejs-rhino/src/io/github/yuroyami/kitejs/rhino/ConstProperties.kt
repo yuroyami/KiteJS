@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Implemented by objects that can hold `const` bindings. */
+@RhinoInternals
 public interface ConstProperties {
 
     public fun putConst(name: String, start: Scriptable, value: Any?)

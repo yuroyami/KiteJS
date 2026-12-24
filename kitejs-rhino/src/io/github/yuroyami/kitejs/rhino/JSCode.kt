@@ -5,11 +5,13 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Runs compiled code. */
+@RhinoInternals
 public fun interface JSCodeExec<T : ScriptOrFn<T>> {
     public fun execute(cx: Context, executableObject: T, newTarget: Any?, scope: Scriptable, thisObj: Any?, args: Array<Any?>): Any?
 }
 
 /** Resumes a suspended generator. */
+@RhinoInternals
 public fun interface JSCodeResume<T : ScriptOrFn<T>> {
     public fun resume(cx: Context, executableObject: T, state: Any?, scope: Scriptable, operation: Int, value: Any?): Any?
 
@@ -22,6 +24,7 @@ public fun interface JSCodeResume<T : ScriptOrFn<T>> {
 }
 
 /** The compiled form of a script or function. The interpreter's version is `InterpreterData`. */
+@RhinoInternals
 public abstract class JSCode<T : ScriptOrFn<T>> : JSCodeExec<T>, JSCodeResume<T> {
 
     /** Builds the code object once the descriptor around it is finished. */

@@ -18,6 +18,7 @@ import kotlin.reflect.KClass
  * slot map once something makes that impossible: a huge index, a getter, a non-array prototype.
  * Upstream also makes every array a `java.util.List`; that view is not ported.
  */
+@RhinoInternals
 public class NativeArray : ScriptableObject {
 
     public var length: Long = 0

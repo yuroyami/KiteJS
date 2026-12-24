@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * A [SlotMap] built on a hash table that holds the slots directly rather than wrapping each one in
  * another object. That saves an allocation per property, which measurably pays off.
  */
+@RhinoInternals
 public open class EmbeddedSlotMap : SlotMap {
 
     private var slots: Array<Slot?>? = null

@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Anything that can be used with `new`. */
+@RhinoHostApi
 public interface Constructable {
 
     public fun construct(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable

@@ -12,6 +12,7 @@ import kotlin.reflect.KClass
  * KMP: `getDefaultValue` takes a [KClass] rather than a `java.lang.Class`. The hint is only ever
  * compared by identity against the sentinels on [ScriptRuntime], so the mapping is exact.
  */
+@RhinoHostApi
 public interface Scriptable {
 
     /** The class name, as `Object.prototype.toString` reports it. */

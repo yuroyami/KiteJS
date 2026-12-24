@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Kit
 import io.github.yuroyami.kitejs.rhino.Node
 import io.github.yuroyami.kitejs.rhino.Token
@@ -21,6 +22,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * are absolute; adding a node to its parent rewrites them to be relative, so by the time a
  * visitor sees the tree all offsets are relative.
  */
+@RhinoInternals
 public abstract class AstNode(
     pos: Int = -1,
     len: Int = 1,

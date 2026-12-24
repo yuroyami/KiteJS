@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Node
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * Base type for [AstRoot] and [FunctionNode], which collect much of the same information.
  */
+@RhinoInternals
 public open class ScriptNode(pos: Int = -1) : Scope(pos) {
 
     /** The URI, path or descriptive text naming the origin of this script's source. */

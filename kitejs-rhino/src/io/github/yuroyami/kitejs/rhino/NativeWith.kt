@@ -7,6 +7,7 @@ package io.github.yuroyami.kitejs.rhino
 import kotlin.reflect.KClass
 
 /** The scope a `with` statement pushes: every lookup goes to the object it wraps. */
+@RhinoInternals
 public open class NativeWith : Scriptable, SymbolScriptable, IdFunctionCall {
 
     protected var prototypeField: Scriptable? = null

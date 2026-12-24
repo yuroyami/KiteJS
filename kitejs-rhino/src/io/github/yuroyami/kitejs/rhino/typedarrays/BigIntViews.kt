@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.typedarrays
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.rhino.LambdaConstructor
@@ -18,6 +19,7 @@ import io.github.yuroyami.kitejs.rhino.Undefined
  * The two 64-bit views. They hold bigints rather than doubles, which is the whole reason they wait
  * for [KBigInt]: no double can carry 64 bits of integer without losing some.
  */
+@RhinoInternals
 public abstract class NativeBigIntArrayView : NativeTypedArrayView {
 
     protected constructor() : super()
@@ -29,6 +31,7 @@ public abstract class NativeBigIntArrayView : NativeTypedArrayView {
 }
 
 /** `BigInt64Array`: eight bytes per element, read back as a signed bigint. */
+@RhinoInternals
 public class NativeBigInt64Array : NativeBigIntArrayView {
 
     public constructor() : super()
@@ -101,6 +104,7 @@ public class NativeBigInt64Array : NativeBigIntArrayView {
 }
 
 /** `BigUint64Array`: the same eight bytes, read back as a bigint that is never negative. */
+@RhinoInternals
 public class NativeBigUint64Array : NativeBigIntArrayView {
 
     public constructor() : super()

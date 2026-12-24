@@ -11,6 +11,7 @@ package io.github.yuroyami.kitejs.rhino
  * The shape of this interface is odd and its dealings with [ScriptableObject] are involved. Upstream
  * says plainly that tidier versions of it cost real performance, so it stays as it is.
  */
+@RhinoInternals
 public interface SlotMap : Iterable<Slot> {
 
     /** Decides what a key maps to, given whatever is already there. Returning null removes it. */

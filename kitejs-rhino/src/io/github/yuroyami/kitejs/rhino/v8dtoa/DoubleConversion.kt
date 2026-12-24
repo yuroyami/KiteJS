@@ -30,10 +30,12 @@
 
 package io.github.yuroyami.kitejs.rhino.v8dtoa
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import kotlin.math.ceil
 import kotlin.math.floor
 
 /** Bit-level helpers for reading a double apart, from V8's own conversion code. */
+@RhinoInternals
 public object DoubleConversion {
 
     // 0x8000000000000000, the sign bit. Kotlin cannot write that as a hex literal.

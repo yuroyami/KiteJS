@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.typedarrays
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaObjectOperations
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.Intrinsics
@@ -22,6 +23,7 @@ import io.github.yuroyami.kitejs.rhino.Undefined
  * The bytes a typed array sits on. Several views can share one buffer, and a write through any of
  * them is visible through all of them.
  */
+@RhinoInternals
 public class NativeArrayBuffer : ScriptableObject {
 
     /** The real bytes, not a copy: a write here shows up in every view. */
@@ -273,6 +275,7 @@ public class NativeArrayBuffer : ScriptableObject {
  * The parent of every view onto a [NativeArrayBuffer]. Several views may share one buffer, and a
  * write through any of them is seen by all.
  */
+@RhinoInternals
 public abstract class NativeArrayBufferView : ScriptableObject {
 
     /** The buffer this view reads and writes. */

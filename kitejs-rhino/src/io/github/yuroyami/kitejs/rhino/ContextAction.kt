@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Work to run with a [Context] entered. See [ContextFactory.call]. */
+@RhinoInternals
 public fun interface ContextAction<T> {
     public fun run(cx: Context): T
 }

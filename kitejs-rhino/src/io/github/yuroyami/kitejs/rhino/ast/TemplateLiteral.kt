@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A template literal. Node type is [Token.TEMPLATE_LITERAL]. Its elements alternate between
  * [TemplateCharacters] runs and substitution expressions.
  */
+@RhinoInternals
 public class TemplateLiteral(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     private var elementList: MutableList<AstNode>? = null

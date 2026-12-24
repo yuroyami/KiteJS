@@ -4,12 +4,15 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
+
 /**
  * Base class for loop nodes. A loop introduces a scope, so it extends [Scope].
  *
  * KMP: upstream's protected `body` field stays as [bodyField], because
  * [ArrayComprehensionLoop] overrides the accessor to report no body at all.
  */
+@RhinoInternals
 public abstract class Loop(pos: Int = -1, len: Int = 1) : Scope(pos, len) {
 
     protected var bodyField: AstNode? = null

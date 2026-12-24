@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A binary expression: `left op right`. The node type is the operator token, so a plus
  * expression has type [Token.ADD].
  */
+@RhinoInternals
 public open class InfixExpression(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     /** The left operand. Setting it copies the operand's line and column and reparents it. */

@@ -2,6 +2,7 @@ tasks:
   dump:
     action: !io.github.yuroyami.buildplugins.abi.dumpJvmAbi
       classes: ${module.classes}
+      excludedAnnotations: ${pluginSettings.excludedAnnotations}
       dumpFile: ${taskOutputDir}/jvm.api
 
   check:
@@ -19,6 +20,7 @@ tasks:
     action: !io.github.yuroyami.buildplugins.abi.dumpKlibAbi
       moduleName: ${module.name}
       platforms: ${pluginSettings.klibPlatforms}
+      excludedAnnotations: ${pluginSettings.excludedAnnotations}
       buildDir: ${project.rootDir}/build
       dumpFile: ${taskOutputDir}/klib.api
 

@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** The ES6-only runtime helpers. */
+@RhinoInternals
 public object ScriptRuntimeES6 {
 
     public fun requireObjectCoercible(cx: Context?, value: Any?, idFuncObj: IdFunctionObject): Any? {

@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  * Phase 0 shell: source-position plumbing and message composition only. Phase 3 ports
  * the full class (script stacks, interpreter integration).
  */
+@RhinoInternals
 public abstract class RhinoException : RuntimeException {
 
     /** How a script stack trace is rendered. */

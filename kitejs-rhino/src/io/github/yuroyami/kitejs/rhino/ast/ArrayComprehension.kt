@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * An array comprehension such as `[expr for (x in y) if (cond)]`. Node type is
  * [Token.ARRAYCOMP]. It introduces a scope, so it extends [Scope].
  */
+@RhinoInternals
 public class ArrayComprehension(pos: Int = -1, len: Int = 1) : Scope(pos, len) {
 
     /** The result expression. Setting it reparents the node. */

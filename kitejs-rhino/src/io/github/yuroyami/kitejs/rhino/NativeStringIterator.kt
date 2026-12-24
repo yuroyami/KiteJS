@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** The iterator behind `for (const ch of "text")`: one code point per step. */
+@RhinoInternals
 public class NativeStringIterator : ES6Iterator {
 
     private var string: String = ""

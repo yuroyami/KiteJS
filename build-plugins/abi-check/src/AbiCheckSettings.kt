@@ -17,4 +17,10 @@ interface AbiCheckSettings {
 
     /** Directory of the committed klib ABI dump, relative to the module directory. The file is `<module>.klib.api`. */
     val klibDumpDir: String get() = "api"
+
+    /**
+     * Annotations, by full name, whose declarations stay out of both dumps. For an opt-in marker that
+     * promises no compatibility.
+     */
+    val excludedAnnotations: List<String> get() = emptyList()
 }

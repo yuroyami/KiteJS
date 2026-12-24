@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A `new` expression. Node type is [Token.NEW]. The [initializer] is Rhino's non-standard
  * `new Foo() {a: 1}` object-initializer extension.
  */
+@RhinoInternals
 public class NewExpression(pos: Int = -1, len: Int = 1) : FunctionCall(pos, len) {
 
     init {

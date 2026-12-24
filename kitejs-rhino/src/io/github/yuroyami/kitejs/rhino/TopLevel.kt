@@ -15,6 +15,7 @@ package io.github.yuroyami.kitejs.rhino
  * value for any other global object, and makes a `TopLevel` when it is given no scope. A scope
  * that inherits its globals from a prototype uses the cache of the global it inherits from.
  */
+@RhinoInternals
 public open class TopLevel : ScriptableObject() {
 
     /** The built-in types worth caching. */

@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A tagged template such as ``tag`a${b}c` ``. Node type is
  * [Token.TAGGED_TEMPLATE_LITERAL].
  */
+@RhinoInternals
 public class TaggedTemplateLiteral(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     init {

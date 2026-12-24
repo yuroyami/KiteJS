@@ -12,6 +12,7 @@ package io.github.yuroyami.kitejs.rhino
  * AsyncGeneratorCompleteStep, AsyncGeneratorAwaitReturn and AsyncGeneratorDrainQueue, and runs
  * `yield*` itself, as [ES6Generator] does.
  */
+@RhinoInternals
 public class NativeAsyncGenerator : ScriptableObject {
 
     private var savedState: Any? = null

@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A labeled statement. A statement can carry several labels, as in `a: b: c: while (...) {}`.
  * Node type is [Token.EXPR_VOID].
  */
+@RhinoInternals
 public class LabeledStatement(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     /** Always holds at least one label once the parser is done. */

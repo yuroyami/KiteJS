@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * The `Symbol` wrapper object. The primitive symbol value is a [SymbolKey]; this class is only what
  * `Object(sym)` produces, and it carries the key in an internal slot.
  */
+@RhinoInternals
 public class NativeSymbol internal constructor(internal val key: SymbolKey) : ScriptableObject(), Symbol {
     /** True when the engine made this object for a symbol receiver of a call; see [PrimitiveWrapper]. */
     internal var isReceiver: Boolean = false

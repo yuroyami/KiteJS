@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * One `case` or `default` clause of a switch. Node type is [Token.CASE]; a null [expression]
  * means it is the default clause.
  */
+@RhinoInternals
 public class SwitchCase(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     private var statementList: MutableList<AstNode>? = null

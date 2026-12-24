@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A `let` expression or statement, as in `let (a = 1) expr`. Node type is [Token.LETEXPR]. It
  * introduces a scope.
  */
+@RhinoInternals
 public class LetNode(pos: Int = -1, len: Int = 1) : Scope(pos, len) {
 
     init {

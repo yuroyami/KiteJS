@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** How `decompile` should print a function. */
+@RhinoInternals
 public enum class DecompilerFlag {
     /** Omit the function header and the trailing brace. */
     ONLY_BODY,

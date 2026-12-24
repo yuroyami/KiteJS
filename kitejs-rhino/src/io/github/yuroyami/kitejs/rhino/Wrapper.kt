@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Wraps a value that came from outside the engine. */
+@RhinoInternals
 public interface Wrapper {
 
     /** The value this wrapper stands for. */

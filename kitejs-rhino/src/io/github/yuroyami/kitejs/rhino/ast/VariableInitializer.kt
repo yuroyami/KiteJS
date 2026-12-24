@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * One `name = value` entry of a [VariableDeclaration]. The target is a [Name], or an array or
  * object literal for a destructuring binding. Node type matches the declaration keyword.
  */
+@RhinoInternals
 public class VariableInitializer(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     init {

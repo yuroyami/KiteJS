@@ -8,7 +8,7 @@ package io.github.yuroyami.kitejs.rhino.config
  * The engine's tuning flags. Upstream reads them from JVM system properties and environment
  * variables; common Kotlin has neither, so every flag answers its compile-time default.
  */
-public object RhinoConfig {
+internal object RhinoConfig {
 
     public fun get(property: String, defaultValue: Boolean): Boolean = defaultValue
 

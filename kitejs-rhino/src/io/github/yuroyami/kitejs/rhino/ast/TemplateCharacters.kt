@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * The literal text between substitutions in a template literal. Node type is
  * [Token.TEMPLATE_CHARS]. [value] is the cooked text and [rawValue] the source text.
  */
+@RhinoInternals
 public class TemplateCharacters(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     /** The cooked value, with escapes resolved. Null when the escapes are invalid. */

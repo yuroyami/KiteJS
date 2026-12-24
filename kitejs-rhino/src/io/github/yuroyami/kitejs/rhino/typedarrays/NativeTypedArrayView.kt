@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.typedarrays
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.AbstractEcmaObjectOperations
 import io.github.yuroyami.kitejs.rhino.ArrayLikeAbstractOperations
 import io.github.yuroyami.kitejs.rhino.Callable
@@ -35,6 +36,7 @@ import kotlin.math.truncate
  * error, it simply reads as `undefined` and writes nowhere. That is why `get`, `put`, `has` and
  * `delete` are all overridden.
  */
+@RhinoInternals
 public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArrayData {
 
     /** The element count given at construction, or -1 for a length-tracking view. */

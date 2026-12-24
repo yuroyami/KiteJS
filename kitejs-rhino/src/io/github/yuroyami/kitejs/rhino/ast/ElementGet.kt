@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A bracketed element access such as `a[b]`. Node type is [Token.GETELEM]. */
+@RhinoInternals
 public class ElementGet : AstNode {
 
     init {

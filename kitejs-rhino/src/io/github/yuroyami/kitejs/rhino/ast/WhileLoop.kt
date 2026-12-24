@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A while loop. Node type is [Token.WHILE]. */
+@RhinoInternals
 public class WhileLoop(pos: Int = -1, len: Int = 1) : Loop(pos, len) {
 
     init {

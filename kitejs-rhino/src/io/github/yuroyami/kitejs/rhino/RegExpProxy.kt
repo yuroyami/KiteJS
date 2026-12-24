@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** What the runtime needs from a regular expression engine. The engine itself lands in phase 4. */
+@RhinoInternals
 public interface RegExpProxy {
 
     public fun register(scope: ScriptableObject, sealed: Boolean)

@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * The pre-ES6 generator object from JavaScript 1.7: `send`, `next`, `throw`, `close` and the legacy
  * `__iterator__`. Language versions at or above ES6 get [ES6Generator] instead.
  */
+@RhinoInternals
 public class NativeGenerator : IdScriptableObject {
 
     private var function: JSFunction? = null

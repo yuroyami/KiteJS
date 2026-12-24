@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Implement this to back a [ScriptableObject] with data that lives outside the engine. */
+@RhinoInternals
 public interface ExternalArrayData {
 
     /**

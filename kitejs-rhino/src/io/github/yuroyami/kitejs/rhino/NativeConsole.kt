@@ -11,6 +11,7 @@ import kotlin.time.TimeSource
  * The `console` object: `log`, `warn`, `error` and friends, plus the counters and timers. Where
  * the output goes is the embedder's choice, through a [ConsolePrinter].
  */
+@RhinoInternals
 public class NativeConsole private constructor(private val printer: ConsolePrinter) : ScriptableObject() {
 
     private val timers = HashMap<String, TimeSource.Monotonic.ValueTimeMark>()

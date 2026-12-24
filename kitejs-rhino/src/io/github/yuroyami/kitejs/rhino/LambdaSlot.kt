@@ -11,6 +11,7 @@ package io.github.yuroyami.kitejs.rhino
  *
  * This is how a native property gets implemented without reflection.
  */
+@RhinoInternals
 public class LambdaSlot : Slot {
 
     internal constructor(name: Any?, index: Int) : super(name, index, 0)

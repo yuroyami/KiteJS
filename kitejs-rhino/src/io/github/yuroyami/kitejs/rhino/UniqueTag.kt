@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * A marker value that is only ever compared by identity. Four of them exist and no more can be
  * made.
  */
+@RhinoInternals
 public class UniqueTag private constructor(private val tagId: Int) {
 
     // Overridden for readable debug output.

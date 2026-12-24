@@ -14,6 +14,7 @@ import kotlin.reflect.KClass
  * `Method`-based `defineProperty` overloads) that binds Java classes into script. That is
  * LiveConnect and this port does not have it, so those members are gone.
  */
+@RhinoHostApi
 public abstract class ScriptableObject :
     SlotMapOwner, Scriptable, SymbolScriptable, ConstProperties {
 

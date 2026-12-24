@@ -4,10 +4,12 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A single- or double-quoted string literal. Node type is [Token.STRING]. */
+@RhinoInternals
 public class StringLiteral : AstNode {
 
     /** The parsed string without the enclosing quotes. */

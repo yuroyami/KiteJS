@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** One frame of a script stack trace. */
+@RhinoInternals
 public class ScriptStackElement(public val fileName: String, public val functionName: String?, public val lineNumber: Int) {
 
     override fun toString(): String = buildString { renderMozillaStyle(this) }

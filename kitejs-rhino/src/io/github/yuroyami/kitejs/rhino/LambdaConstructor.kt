@@ -12,6 +12,7 @@ package io.github.yuroyami.kitejs.rhino
  * `IdScriptableObject` and 25% faster than the reflection-based `defineClass`, and the resulting
  * code reads much closer to the JavaScript it implements.
  */
+@RhinoInternals
 public open class LambdaConstructor : LambdaFunction {
 
     protected val targetConstructor: SerializableConstructable?

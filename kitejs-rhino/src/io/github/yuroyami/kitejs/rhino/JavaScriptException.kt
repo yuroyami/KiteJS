@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** A JavaScript `throw` that reached Kotlin: [value] is whatever the script threw. */
+@RhinoInternals
 public class JavaScriptException(
     public val value: Any?,
     sourceName: String?,

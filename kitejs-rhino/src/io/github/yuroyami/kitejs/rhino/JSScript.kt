@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** A compiled script. */
+@RhinoInternals
 public class JSScript(
     override val descriptor: JSDescriptor<JSScript>,
     override val homeObject: Scriptable?,

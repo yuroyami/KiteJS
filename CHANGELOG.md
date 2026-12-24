@@ -4,6 +4,12 @@ The notes of each release are also on the [releases page](https://github.com/yur
 
 ## Unreleased
 
+- Rhino: every class of the engine carries an opt-in marker, so an application that uses one by
+  accident gets a compile error instead of a break at the next release. `@RhinoInternals` (an error
+  without opt-in) marks the engine itself, which any release may change. `@RhinoHostApi` (a warning)
+  marks what a host object is written against: `Scriptable`, `ScriptableObject`, `SymbolScriptable`,
+  `Callable`, `Constructable`, `Delegator`, `Symbol` and `Context`. Opt in with
+  `@OptIn(RhinoInternals::class)`. The API that opens and configures an engine needs neither (#218).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
   1.12.0-rc01, up from 1.11.0.

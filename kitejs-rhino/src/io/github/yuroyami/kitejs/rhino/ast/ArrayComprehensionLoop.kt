@@ -4,10 +4,13 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
+
 /**
  * One `for` clause inside an [ArrayComprehension] or a generator expression. It carries no
  * body: the comprehension result plays that role.
  */
+@RhinoInternals
 public class ArrayComprehensionLoop(pos: Int = -1, len: Int = 1) : ForInLoop(pos, len) {
 
     override var body: AstNode?

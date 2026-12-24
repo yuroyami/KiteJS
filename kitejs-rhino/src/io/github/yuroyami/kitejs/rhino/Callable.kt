@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Anything that can be called from JavaScript. */
+@RhinoHostApi
 public interface Callable {
 
     public fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any?

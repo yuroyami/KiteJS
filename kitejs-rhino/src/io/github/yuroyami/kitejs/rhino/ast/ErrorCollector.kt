@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.EvaluatorException
 
 /**
  * An error reporter that records problems instead of throwing, for IDE-mode parsing. Only the
  * offset-and-length overloads are supported; the line-based ones throw.
  */
+@RhinoInternals
 public class ErrorCollector : IdeErrorReporter {
 
     /** Every error and warning recorded so far, in the order they arrived. */

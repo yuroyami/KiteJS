@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * A [LambdaFunction] the engine recognises by its [tag], so the interpreter and the runtime can
  * treat it specially. `Function.prototype.apply` and `call` are the two that matter most.
  */
+@RhinoInternals
 public open class KnownBuiltInFunction(
     /** What the engine identifies this function by. */
     public val tag: Any,

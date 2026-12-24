@@ -11,6 +11,7 @@ package io.github.yuroyami.kitejs.rhino
  * An embedder subclasses this to change those answers. Upstream also hangs class loaders and
  * thread-safety defaults here; neither exists in this port.
  */
+@RhinoInternals
 public open class ContextFactory {
 
     /** Told when a context is made and when it is released. */

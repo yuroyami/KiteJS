@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** One frame of a captured stack, as handed to `Error.prepareStackTrace`. */
+@RhinoInternals
 public class NativeCallSite private constructor() : IdScriptableObject() {
 
     private var element: ScriptStackElement? = null

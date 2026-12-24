@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** GetSubstitution: the `$1`, `$&`, `$<name>` patterns a replacement string can carry. */
+@RhinoInternals
 public object AbstractEcmaStringOperations {
 
     /** Compiles a replacement template into the pieces [getSubstitution] stitches together. */

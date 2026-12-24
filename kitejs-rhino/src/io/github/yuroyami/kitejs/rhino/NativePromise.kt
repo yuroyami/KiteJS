@@ -11,6 +11,7 @@ package io.github.yuroyami.kitejs.rhino
  * script's synchronous part finishes. That queue, not a thread, is what makes the ordering rules
  * work: `then` never runs before the code that registered it has returned.
  */
+@RhinoInternals
 public class NativePromise : ScriptableObject() {
 
     private enum class State { PENDING, FULFILLED, REJECTED }

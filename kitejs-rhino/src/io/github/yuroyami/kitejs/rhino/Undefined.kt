@@ -11,6 +11,7 @@ import kotlin.reflect.KClass
  *
  * There are two representations of it, so a direct identity test is not enough. Use [isUndefined].
  */
+@RhinoInternals
 public class Undefined private constructor() {
 
     override fun equals(other: Any?): Boolean = isUndefined(other) || other === this

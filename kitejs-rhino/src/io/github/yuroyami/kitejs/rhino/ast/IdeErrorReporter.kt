@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.ErrorReporter
 
 /**
@@ -11,6 +12,7 @@ import io.github.yuroyami.kitejs.rhino.ErrorReporter
  * implements this interface, these offset/length overloads are called instead of the
  * line-based [ErrorReporter] versions.
  */
+@RhinoInternals
 public interface IdeErrorReporter : ErrorReporter {
 
     /**

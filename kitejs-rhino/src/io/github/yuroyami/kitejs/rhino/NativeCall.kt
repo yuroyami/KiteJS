@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * The activation record of one function call: its parameters, its variables and its `arguments`
  * object, kept as properties so closures and `eval` can reach them.
  */
+@RhinoInternals
 public class NativeCall : IdScriptableObject {
 
     internal val function: JSFunction?

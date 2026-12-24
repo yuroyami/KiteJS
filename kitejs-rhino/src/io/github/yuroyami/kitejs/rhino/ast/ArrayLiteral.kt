@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * An array literal, which doubles as an array destructuring target. Node type is
  * [Token.ARRAYLIT].
  */
+@RhinoInternals
 public class ArrayLiteral(pos: Int = -1, len: Int = 1) : AstNode(pos, len), DestructuringForm {
 
     private var elementList: MutableList<AstNode>? = null

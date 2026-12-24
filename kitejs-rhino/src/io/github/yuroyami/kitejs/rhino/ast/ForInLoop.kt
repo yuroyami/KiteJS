@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A `for..in` or `for..of` loop, and with [isForEach] the SpiderMonkey `for each..in` form.
  * Node type is [Token.FOR].
  */
+@RhinoInternals
 public open class ForInLoop(pos: Int = -1, len: Int = 1) : Loop(pos, len) {
 
     /** The loop variable. Setting it reparents the node. */

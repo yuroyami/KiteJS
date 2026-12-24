@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A computed property key such as the `[a + b]` in `{ [a + b]: 1 }`. Node type is
  * [Token.COMPUTED_PROPERTY].
  */
+@RhinoInternals
 public class ComputedPropertyKey(pos: Int, len: Int) : AstNode(pos, len) {
 
     init {

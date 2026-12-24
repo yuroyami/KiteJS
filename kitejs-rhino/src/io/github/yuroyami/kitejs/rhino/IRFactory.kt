@@ -77,6 +77,7 @@ import io.github.yuroyami.kitejs.rhino.ast.Yield
  *
  * KMP: the E4X transforms are not ported, because E4X is out of scope.
  */
+@RhinoInternals
 public class IRFactory(
     env: CompilerEnvirons,
     sourceName: String?,

@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A with statement. Node type is [Token.WITH]. */
+@RhinoInternals
 public class WithStatement(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     init {

@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** A host exception carried through script as a JavaScript error. */
+@RhinoInternals
 public class WrappedException(public val wrappedException: Throwable) :
     EvaluatorException("Wrapped $wrappedException") {
 

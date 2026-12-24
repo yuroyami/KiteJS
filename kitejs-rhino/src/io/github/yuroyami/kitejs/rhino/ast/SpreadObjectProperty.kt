@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A `...expr` entry of an object literal. Node type is [Token.DOTDOTDOT]. */
+@RhinoInternals
 public class SpreadObjectProperty(
     public val spreadNode: Spread,
 ) : AbstractObjectProperty(spreadNode.position, spreadNode.length) {

@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A Number literal. Node type is [Token.NUMBER]. */
+@RhinoInternals
 public class NumberLiteral : AstNode {
 
     /** The node's string value: the original source token. */

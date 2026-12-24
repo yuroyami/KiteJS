@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * One `key: value` entry of an object literal, or a getter, setter or method definition. The
  * node type is [Token.COLON], [Token.GET], [Token.SET] or [Token.METHOD].
  */
+@RhinoInternals
 public class ObjectProperty(pos: Int = -1, len: Int = 1) : AbstractObjectProperty(pos, len) {
 
     private var keyNode: AstNode? = null

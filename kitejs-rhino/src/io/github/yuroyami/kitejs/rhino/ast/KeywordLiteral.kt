@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * A keyword literal: `this`, `super`, `null`, `undefined`, `true`, `false` or `debugger`. The
  * node type is the keyword's own token, and setting it rejects anything else.
  */
+@RhinoInternals
 public class KeywordLiteral : AstNode {
 
     public constructor() : super()

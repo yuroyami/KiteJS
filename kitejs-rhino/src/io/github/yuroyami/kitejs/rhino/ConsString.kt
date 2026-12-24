@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  *
  * KMP: upstream synchronizes [flatten]. Dropped under the single-thread contract.
  */
+@RhinoInternals
 public class ConsString(str1: CharSequence, str2: CharSequence) : CharSequence {
 
     private var left: CharSequence

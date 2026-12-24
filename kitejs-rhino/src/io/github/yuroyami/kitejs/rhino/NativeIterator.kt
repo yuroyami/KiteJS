@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  *
  * Upstream also wraps a `java.util.Iterator` here. That is LiveConnect and is not ported.
  */
+@RhinoInternals
 public class NativeIterator private constructor(private val objectIterator: Any?) : ScriptableObject() {
 
     /** Only for building the prototype object. */

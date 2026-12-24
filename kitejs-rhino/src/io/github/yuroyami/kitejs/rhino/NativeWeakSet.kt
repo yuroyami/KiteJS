@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** `WeakSet`: the same weak keys as [NativeWeakMap], kept the same way, with nothing stored against them. */
+@RhinoInternals
 public class NativeWeakSet : ScriptableObject() {
 
     private var instanceOfWeakSet = false

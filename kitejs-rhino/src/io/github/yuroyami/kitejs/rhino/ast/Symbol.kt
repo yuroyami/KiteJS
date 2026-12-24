@@ -4,10 +4,12 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Node
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A symbol-table entry. */
+@RhinoInternals
 public class Symbol() {
 
     /**

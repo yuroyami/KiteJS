@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.regexp
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.Function
 import io.github.yuroyami.kitejs.rhino.Initializable
@@ -19,6 +20,7 @@ import io.github.yuroyami.kitejs.rhino.Undefined
  * What `String.prototype.match`, `search`, `replace` and `split` go through, and where the legacy
  * `RegExp.$1` statics live.
  */
+@RhinoInternals
 public class RegExpImpl : RegExpProxy {
 
     /** The input string, perl's `$_`. */

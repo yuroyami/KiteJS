@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
@@ -20,6 +21,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  *
  * @param len the length including the delimiters
  */
+@RhinoInternals
 public class Comment(
     pos: Int,
     len: Int,

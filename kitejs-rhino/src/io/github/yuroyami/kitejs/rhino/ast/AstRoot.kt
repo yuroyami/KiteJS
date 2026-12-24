@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
@@ -17,6 +18,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * Common Kotlin has no sorted set, so the port keeps an insertion-sorted list with the same
  * ordering and the same drop-on-equal-position behavior a TreeSet has.
  */
+@RhinoInternals
 public class AstRoot(pos: Int = -1) : ScriptNode(pos) {
 
     private var commentList: MutableList<Comment>? = null

@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A `do ... while` loop. Node type is [Token.DO]. */
+@RhinoInternals
 public class DoLoop(pos: Int = -1, len: Int = 1) : Loop(pos, len) {
 
     init {

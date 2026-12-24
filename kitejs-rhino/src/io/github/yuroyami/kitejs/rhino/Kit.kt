@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  * Ported subset: the class-loading, listener-bag and IO helpers are JVM-only concerns
  * and are not part of the port.
  */
+@RhinoInternals
 public object Kit {
 
     /**

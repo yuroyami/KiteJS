@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * A reference to a place a value can be read from, written to or deleted, for the cases the plain
  * property protocol does not cover.
  */
+@RhinoInternals
 public abstract class Ref {
 
     public open fun has(cx: Context): Boolean = true

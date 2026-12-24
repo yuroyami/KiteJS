@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * This interface defines a protocol for the reporting of errors during JavaScript
  * translation or execution.
  */
+@RhinoInternals
 public interface ErrorReporter {
 
     /**

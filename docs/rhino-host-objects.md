@@ -3,6 +3,11 @@
 Every Rhino object implements `Scriptable`. `Reflect` and the corresponding `Object` methods
 accept those objects regardless of whether their storage comes from `ScriptableObject`.
 
+The types on this page carry the opt-in marker `@RhinoHostApi`: a release may change them, and the
+changelog then says so. Everything else in the `io.github.yuroyami.kitejs.rhino` packages carries
+`@RhinoInternals`, which promises nothing. Put `@OptIn(RhinoHostApi::class)` on the code that uses
+them, or `@OptIn(RhinoInternals::class)` where a host object has to reach further.
+
 Use `ScriptableObject` when the engine should manage properties, attributes and accessors.
 Implement `Scriptable` directly when properties live in a host data structure. The original
 `get`, `put`, `has`, `delete`, prototype and scope methods remain sufficient for a legacy host.

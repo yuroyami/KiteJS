@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.typedarrays
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.LambdaConstructor
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
@@ -17,6 +18,7 @@ import io.github.yuroyami.kitejs.rhino.Undefined
 // written, so everything else lives in NativeTypedArrayView.
 
 /** The `Int8Array` view: 1 byte per element. */
+@RhinoInternals
 public class NativeInt8Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -73,6 +75,7 @@ public class NativeInt8Array : NativeTypedArrayView {
 }
 
 /** The `Uint8Array` view: 1 byte per element. */
+@RhinoInternals
 public class NativeUint8Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -129,6 +132,7 @@ public class NativeUint8Array : NativeTypedArrayView {
 }
 
 /** The `Uint8ClampedArray` view: 1 byte per element. */
+@RhinoInternals
 public class NativeUint8ClampedArray : NativeTypedArrayView {
 
     public constructor() : super()
@@ -185,6 +189,7 @@ public class NativeUint8ClampedArray : NativeTypedArrayView {
 }
 
 /** The `Int16Array` view: 2 bytes per element. */
+@RhinoInternals
 public class NativeInt16Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -241,6 +246,7 @@ public class NativeInt16Array : NativeTypedArrayView {
 }
 
 /** The `Uint16Array` view: 2 bytes per element. */
+@RhinoInternals
 public class NativeUint16Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -297,6 +303,7 @@ public class NativeUint16Array : NativeTypedArrayView {
 }
 
 /** The `Int32Array` view: 4 bytes per element. */
+@RhinoInternals
 public class NativeInt32Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -353,6 +360,7 @@ public class NativeInt32Array : NativeTypedArrayView {
 }
 
 /** The `Uint32Array` view: 4 bytes per element. */
+@RhinoInternals
 public class NativeUint32Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -409,6 +417,7 @@ public class NativeUint32Array : NativeTypedArrayView {
 }
 
 /** The `Float16Array` view: 2 bytes per element. */
+@RhinoInternals
 public class NativeFloat16Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -465,6 +474,7 @@ public class NativeFloat16Array : NativeTypedArrayView {
 }
 
 /** The `Float32Array` view: 4 bytes per element. */
+@RhinoInternals
 public class NativeFloat32Array : NativeTypedArrayView {
 
     public constructor() : super()
@@ -521,6 +531,7 @@ public class NativeFloat32Array : NativeTypedArrayView {
 }
 
 /** The `Float64Array` view: 8 bytes per element. */
+@RhinoInternals
 public class NativeFloat64Array : NativeTypedArrayView {
 
     public constructor() : super()

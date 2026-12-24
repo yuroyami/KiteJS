@@ -27,6 +27,7 @@ package io.github.yuroyami.kitejs.rhino
  * `WeakMap` has no iteration and no size, so whether an entry was collected is unobservable. The
  * cost is memory, not behaviour. [isWeakSupported] is `false` here, which is how a host finds out.
  */
+@RhinoInternals
 public actual class WeakRef<T : Any> actual constructor(referred: T) {
 
     private var strong: T? = referred

@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.rhino.Token
 
@@ -13,6 +14,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * KMP: [bigInt] holds a [KBigInt], the digits-and-radix stand-in for BigInteger. Its
  * `toString` matches upstream only for decimal literals until Phase 5 lands real arithmetic.
  */
+@RhinoInternals
 public class BigIntLiteral : AstNode {
 
     /** The node's string value: the original source token. */

@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A switch statement. Node type is [Token.SWITCH]. It introduces a scope. */
+@RhinoInternals
 public class SwitchStatement(pos: Int = -1) : Scope() {
 
     private var caseList: MutableList<SwitchCase>? = null

@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** The iterator `Map` and `Set` hand back from `keys`, `values` and `entries`. */
+@RhinoInternals
 public class NativeCollectionIterator : ES6Iterator {
 
     private var name: String

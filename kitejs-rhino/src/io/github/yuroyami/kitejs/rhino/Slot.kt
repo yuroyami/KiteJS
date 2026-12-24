@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * One property of a [ScriptableObject]. This base class is an ordinary property holding a value;
  * the subclasses cover the ones backed by getters and setters.
  */
+@RhinoInternals
 public open class Slot {
 
     /** The property key: a string, a [Symbol], or null when the property is an index. */

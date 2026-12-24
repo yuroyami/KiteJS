@@ -22,6 +22,7 @@ import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
  * The port keeps both halves: `typeField`/`linenoField`/`columnField` are the raw
  * storage, `type`/`lineno`/`column` are the (overridable) accessors.
  */
+@RhinoInternals
 public open class Node : Iterable<Node> {
 
     internal var blockFunctionInitializers: List<Int>? = null

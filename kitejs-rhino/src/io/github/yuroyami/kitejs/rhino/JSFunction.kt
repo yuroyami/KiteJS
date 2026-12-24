@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** A function compiled from script source. Everything about it lives in its [descriptor]. */
+@RhinoInternals
 public open class JSFunction(
     cx: Context,
     scope: Scriptable,

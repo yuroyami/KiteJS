@@ -12,6 +12,7 @@ import io.github.yuroyami.kitejs.rhino.ast.Scope
 import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
 
 /** Fills a [JSDescriptor.Builder] from the IR tree. Shared by every code generator. */
+@RhinoInternals
 public object CodeGenUtils {
 
     public fun fillInForNestedFunction(builder: JSDescriptor.Builder<JSFunction>, parent: JSDescriptor.Builder<*>, fn: FunctionNode) {

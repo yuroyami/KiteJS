@@ -9,6 +9,7 @@ import io.github.yuroyami.kitejs.rhino.ScriptableObject.Companion.PERMANENT
 import io.github.yuroyami.kitejs.rhino.ScriptableObject.Companion.READONLY
 
 /** The global functions and values: `eval`, `parseInt`, `isNaN`, `NaN`, the error constructors and the rest. */
+@RhinoInternals
 public object NativeGlobal {
 
     public fun init(cx: Context, scope: Scriptable, sealed: Boolean) {

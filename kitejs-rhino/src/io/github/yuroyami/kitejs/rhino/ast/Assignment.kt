@@ -4,10 +4,13 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
+
 /**
  * An assignment expression such as `a = b` or `a += b`. The node type is the assignment
  * operator token.
  */
+@RhinoInternals
 public class Assignment : InfixExpression {
 
     public constructor() : super()

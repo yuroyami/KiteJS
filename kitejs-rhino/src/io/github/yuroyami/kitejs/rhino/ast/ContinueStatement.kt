@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
@@ -12,6 +13,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * The constructors set position and length directly instead of delegating to [Jump], which is
  * how upstream does it too. Note the single-argument form leaves the length at -1.
  */
+@RhinoInternals
 public class ContinueStatement : Jump {
 
     private var loopTarget: Loop? = null

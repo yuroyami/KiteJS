@@ -11,6 +11,7 @@ import io.github.yuroyami.kitejs.rhino.config.RhinoConfig
  *
  * It is based on the C source files jsscan.c and jsscan.h in the jsref package.
  */
+@RhinoInternals
 public object Token {
 
     /** Which kind of comment the lexer found. */

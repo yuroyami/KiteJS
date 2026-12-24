@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** Something compiled from source: a script or a function. [T] is the concrete type itself. */
+@RhinoInternals
 public interface ScriptOrFn<T : ScriptOrFn<T>> {
     public val homeObject: Scriptable?
         get() = null

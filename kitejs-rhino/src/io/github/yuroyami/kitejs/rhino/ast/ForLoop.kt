@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A C-style `for (init; cond; incr)` loop. Node type is [Token.FOR]. */
+@RhinoInternals
 public class ForLoop(pos: Int = -1, len: Int = 1) : Loop(pos, len) {
 
     init {

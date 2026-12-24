@@ -18,6 +18,7 @@ import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
  * Gone from upstream: class shutters, wrap factories, security controllers, class loaders, the
  * debugger hooks and the E4X and LiveConnect surfaces. None of them have a meaning off the JVM.
  */
+@RhinoHostApi
 public open class Context internal constructor(public val factory: ContextFactory) : AutoCloseable {
 
     public constructor() : this(ContextFactory.getGlobal())

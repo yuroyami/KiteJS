@@ -12,6 +12,7 @@ package io.github.yuroyami.kitejs.rhino
  * [EmbeddedSlotMap], and finally a [HashSlotMap] once there are enough properties for hash
  * collisions to matter.
  */
+@RhinoInternals
 public abstract class SlotMapOwner {
 
     /**

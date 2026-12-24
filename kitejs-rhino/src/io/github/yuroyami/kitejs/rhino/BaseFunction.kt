@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  *
  * See ECMA 15.3.
  */
+@RhinoInternals
 public open class BaseFunction : ScriptableObject, Function {
 
     private var prototypePropertyValue: Any? = null

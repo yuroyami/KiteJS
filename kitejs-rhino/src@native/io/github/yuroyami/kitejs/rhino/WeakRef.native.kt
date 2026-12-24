@@ -21,6 +21,7 @@ package io.github.yuroyami.kitejs.rhino
 
 import kotlin.native.ref.WeakReference
 
+@RhinoInternals
 public actual class WeakRef<T : Any> actual constructor(referred: T) {
 
     private val ref = WeakReference(referred)

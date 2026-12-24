@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** The symbol-keyed half of the property protocol, implemented alongside [Scriptable]. */
+@RhinoHostApi
 public interface SymbolScriptable {
 
     public fun get(key: Symbol, start: Scriptable): Any?

@@ -18,6 +18,7 @@ import io.github.yuroyami.kitejs.rhino.ast.ScriptNode
  * flattens block scopes into variable slots or turns them into `with` objects, depending on
  * whether the enclosing function needs an activation.
  */
+@RhinoInternals
 public open class NodeTransformer {
 
     private var loops: ArrayDeque<Node> = ArrayDeque()

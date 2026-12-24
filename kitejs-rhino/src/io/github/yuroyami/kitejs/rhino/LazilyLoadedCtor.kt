@@ -11,6 +11,7 @@ package io.github.yuroyami.kitejs.rhino
  * Upstream also has a constructor that finds an `init` method by reflection. There is no reflection
  * here, so only the lambda form exists.
  */
+@RhinoInternals
 public class LazilyLoadedCtor(
     scope: ScriptableObject,
     private val propertyName: String,

@@ -9,6 +9,7 @@ package io.github.yuroyami.kitejs.rhino
  * slot sits inside another object, but it copes far better with a lot of hash collisions, so it
  * takes over once an object has many properties.
  */
+@RhinoInternals
 public class HashSlotMap : SlotMap {
 
     private val map: LinkedHashMap<Any, Slot>

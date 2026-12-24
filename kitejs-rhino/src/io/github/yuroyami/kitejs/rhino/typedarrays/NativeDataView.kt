@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.typedarrays
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.rhino.Context
 import io.github.yuroyami.kitejs.rhino.LambdaConstructor
@@ -19,6 +20,7 @@ import io.github.yuroyami.kitejs.rhino.Undefined
  * `DataView`: reads and writes numbers at byte positions in a buffer, in either endianness, with no
  * alignment rules. The typed array views fix an element type and an endianness; this one does not.
  */
+@RhinoInternals
 public class NativeDataView : NativeArrayBufferView {
 
     public constructor() : super()

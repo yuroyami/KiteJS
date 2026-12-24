@@ -10,6 +10,7 @@ package io.github.yuroyami.kitejs.rhino
  *
  * A problem inside the engine throws a plain runtime exception instead.
  */
+@RhinoInternals
 public class EcmaError internal constructor(
     /** Which of the standard error names this is. */
     public val name: String,

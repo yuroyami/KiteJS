@@ -34,6 +34,7 @@ package io.github.yuroyami.kitejs.rhino
  * This is the engine's only expect/actual. `WeakMap` and `WeakSet` need it and there is no
  * multiplatform weak reference in the standard library.
  */
+@RhinoInternals
 public expect class WeakRef<T : Any>(referred: T) {
     /** The referent, or `null` once collected or [clear]ed. */
     public fun get(): T?

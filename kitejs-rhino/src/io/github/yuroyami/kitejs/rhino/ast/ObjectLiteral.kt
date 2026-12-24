@@ -4,12 +4,14 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
  * An object literal, which doubles as an object destructuring target. Node type is
  * [Token.OBJECTLIT].
  */
+@RhinoInternals
 public class ObjectLiteral(pos: Int = -1, len: Int = 1) : AstNode(pos, len), DestructuringForm {
 
     private var elementList: MutableList<AbstractObjectProperty>? = null

@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A parenthesized expression. Node type is [Token.LP]. */
+@RhinoInternals
 public class ParenthesizedExpression : AstNode {
 
     init {

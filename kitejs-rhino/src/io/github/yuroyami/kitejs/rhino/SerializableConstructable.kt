@@ -5,4 +5,5 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** The [Constructable] counterpart of [SerializableCallable]. */
+@RhinoInternals
 public fun interface SerializableConstructable : Constructable

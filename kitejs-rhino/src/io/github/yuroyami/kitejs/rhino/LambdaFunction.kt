@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * One JavaScript function, implemented by a single Kotlin lambda. It has the built-in `Function`
  * prototype and no parent scope; binding it into a scope is the caller's job.
  */
+@RhinoInternals
 public open class LambdaFunction : BaseFunction {
 
     protected val target: SerializableCallable?

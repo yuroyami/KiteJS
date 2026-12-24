@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 /** The `Set` builtin, including the ES2025 set algebra methods. */
+@RhinoInternals
 public class NativeSet : ScriptableObject() {
 
     private val entries = Hashtable()

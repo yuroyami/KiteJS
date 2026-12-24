@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** An empty statement, a lone semicolon. Node type is [Token.EMPTY]. */
+@RhinoInternals
 public class EmptyStatement(pos: Int = -1, len: Int = 1) : AstNode(pos, len) {
 
     init {

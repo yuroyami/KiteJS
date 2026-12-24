@@ -87,6 +87,7 @@ import io.github.yuroyami.kitejs.rhino.ast.Yield
  * `xmlInitializer`, `attributeAccess` and the XML branches of `propertyName` and `memberExprTail`
  * report "XML not available" instead of parsing E4X syntax.
  */
+@RhinoInternals
 public class Parser(
     internal val compilerEnv: CompilerEnvirons = CompilerEnvirons(),
     private val errorReporter: ErrorReporter = compilerEnv.errorReporter,

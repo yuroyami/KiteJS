@@ -13,6 +13,7 @@ package io.github.yuroyami.kitejs.rhino
  * `setInstanceIdValue`. To customise how the constructor and prototype are built it overrides
  * `fillConstructorProperties`.
  */
+@RhinoInternals
 public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
 
     private var prototypeValues: PrototypeValues? = null

@@ -4,9 +4,11 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /** A spread element `...expr`. Node type is [Token.DOTDOTDOT]. */
+@RhinoInternals
 public class Spread(pos: Int, len: Int) : AstNode(pos, len) {
 
     init {

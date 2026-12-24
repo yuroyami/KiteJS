@@ -55,6 +55,8 @@ settings:
     optIns:
       - kotlin.experimental.ExperimentalNativeApi
       - io.github.yuroyami.kitejs.api.InternalKiteJsApi
+      - io.github.yuroyami.kitejs.rhino.RhinoInternals
+      - io.github.yuroyami.kitejs.rhino.RhinoHostApi
   android:
     namespace: io.github.yuroyami.kitejs.rhino
   publishing:
@@ -65,6 +67,8 @@ plugins:
   abi-check:
     enabled: true
     klibPlatforms: [ iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs ]
+    # The engine itself promises no compatibility, so a port from upstream does not change the dumps.
+    excludedAnnotations: [ io.github.yuroyami.kitejs.rhino.RhinoInternals ]
   dokka:
     enabled: true
     moduleName: kitejs-rhino

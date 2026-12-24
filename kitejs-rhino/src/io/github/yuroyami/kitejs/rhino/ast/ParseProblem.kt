@@ -4,7 +4,10 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
+
 /** One error or warning recorded by an [ErrorCollector] during a parse. */
+@RhinoInternals
 public class ParseProblem(
     public var type: Type,
     public var message: String?,

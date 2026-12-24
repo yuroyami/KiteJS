@@ -13,6 +13,7 @@ package io.github.yuroyami.kitejs.rhino
  * `Context.trackUnhandledPromiseRejections` starts collecting them here, and it is then the
  * embedder's job to drain them, or they simply pile up.
  */
+@RhinoInternals
 public class UnhandledRejectionTracker {
 
     private var enabled = false

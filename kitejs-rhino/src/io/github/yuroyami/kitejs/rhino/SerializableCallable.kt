@@ -9,4 +9,5 @@ package io.github.yuroyami.kitejs.rhino
  * `Serializable`; there is no serialization here, so the name is kept for parity and the marker is
  * empty.
  */
+@RhinoInternals
 public fun interface SerializableCallable : Callable

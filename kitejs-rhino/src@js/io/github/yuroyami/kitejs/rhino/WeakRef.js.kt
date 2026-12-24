@@ -31,6 +31,7 @@ private fun newWeakRefOrNull(o: Any): dynamic =
 private fun derefOrNull(r: dynamic): dynamic =
     js("(function(x){ var v = x.deref(); return v === undefined ? null : v; })(r)")
 
+@RhinoInternals
 public actual class WeakRef<T : Any> actual constructor(referred: T) {
 
     private var cleared = false

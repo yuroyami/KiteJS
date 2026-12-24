@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Token
 
 /**
@@ -12,6 +13,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * Also used for a few non-identifier names that are part of the language syntax, such as the
  * "get" and "set" pseudo-keywords in object initializers.
  */
+@RhinoInternals
 public class Name : AstNode {
 
     /** The node's identifier. Setting it also updates the node length. */

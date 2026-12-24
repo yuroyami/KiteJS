@@ -8,6 +8,7 @@ package io.github.yuroyami.kitejs.rhino
  * Drives a script iterator from Kotlin: `next()` until `done`, and `return()` on close if the
  * iterator has one. Close it when done, or hand it to `use`.
  */
+@RhinoInternals
 public class IteratorLikeIterable(
     private val cx: Context,
     private val scope: Scriptable,

@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino.ast
 
+import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.Node
 import io.github.yuroyami.kitejs.rhino.Token
 
@@ -18,6 +19,7 @@ import io.github.yuroyami.kitejs.rhino.Token
  * JavaScript 1.8 also allows a "function closure" of the form `function ([params]) Expression`.
  * Such a node has no body but does have an expression.
  */
+@RhinoInternals
 public open class FunctionNode(pos: Int = -1, name: Name? = null) : ScriptNode(pos) {
 
     /** Absolute source offset, kept independently of AST reparenting for source reconstruction. */
