@@ -36,16 +36,16 @@ On QuickJS, ES2023 and most of what came after, async generators and `for await`
 
 Both engines run on every one of these.
 
-| Target | Tested |
+| Target | What the tests run on |
 |---|---|
-| JVM (bytecode 11) | yes |
-| Android | yes |
-| iOS (device and simulator) | yes |
-| macOS | yes |
-| JavaScript (browser and Node) | yes |
-| WebAssembly (browser and Node) | yes |
-| Linux (x64 and arm64) | yes |
-| Windows (x64) | yes |
+| JVM (bytecode 11) | Linux, and QuickJS on macOS and Windows too |
+| Android | A desktop JVM. The Android libraries of QuickJS are built and not run |
+| iOS (device and simulator) | The arm64 simulator |
+| macOS (arm64) | macOS |
+| JavaScript (browser and Node) | Node |
+| WebAssembly (browser and Node) | Node, and `kitejs-api` in Chrome too |
+| Linux (x64 and arm64) | x64. The arm64 build is compiled and not run |
+| Windows (x64) | Windows |
 
 ## Where to go next
 

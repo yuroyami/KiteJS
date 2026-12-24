@@ -46,6 +46,8 @@ def run(*args, env=None):
 
 
 def kotlin(*args):
+    if sys.platform == "win32":  # kotlin.bat needs the tar of Windows, not the one of Git Bash
+        os.environ["PATH"] = os.path.join(os.environ["SystemRoot"], "System32") + os.pathsep + os.environ["PATH"]
     run(ROOT / ("kotlin.bat" if sys.platform == "win32" else "kotlin"), *args)
 
 

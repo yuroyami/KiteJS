@@ -62,9 +62,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.cache/JetBrains/Kotlin
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
-      - uses: mlugg/setup-zig@v2
+          key: kotlin-toolchain-${{ runner.os }}-native-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.0
       - uses: actions/setup-node@v7
@@ -95,9 +94,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/Library/Caches/JetBrains/Kotlin
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
-      - uses: mlugg/setup-zig@v2
+          key: kotlin-toolchain-${{ runner.os }}-native-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.0
       - name: Download Kotlin/Native
@@ -123,9 +121,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/AppData/Local/JetBrains/Kotlin
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
-      - uses: mlugg/setup-zig@v2
+          key: kotlin-toolchain-${{ runner.os }}-native-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.0
       - name: Download Kotlin/Native

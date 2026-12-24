@@ -42,6 +42,11 @@ settings:
   publishing:
     pom:
       name: KiteJS API
+      # The shortest-digits code in api/dtoa keeps its MIT licence. The toolchain adds this entry to
+      # the MPL-2.0 entry of library.module-template.yaml.
+      licenses:
+        - name: The MIT License
+          url: https://opensource.org/license/mit
 
 plugins:
   abi-check:

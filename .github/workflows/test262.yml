@@ -38,8 +38,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.cache/JetBrains/Kotlin
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
+          key: kotlin-toolchain-${{ runner.os }}-jvm-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
       - name: Check artifact validation regressions
         run: python3 -B -m unittest discover -s tools -p 'test_test262_corpus.py'
       - name: Fetch test262 at the pinned commit
@@ -71,18 +70,19 @@ jobs:
     needs: parity
     # The Windows replay took 117 minutes at f8622ae.
     timeout-minutes: 180
+    # The jobs with the same system and set share one cache, so `set` names what they download.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, platform: jvm, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: ubuntu-latest, platform: android, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: ubuntu-latest, platform: js, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: ubuntu-latest, platform: wasmJs, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: ubuntu-latest, platform: linuxX64, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: macos-latest, platform: macosArm64, cache: ~/Library/Caches/JetBrains/Kotlin }
-          - { os: macos-latest, platform: iosSimulatorArm64, cache: ~/Library/Caches/JetBrains/Kotlin }
-          - { os: windows-latest, platform: mingwX64, cache: ~/AppData/Local/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: jvm, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: android, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: js, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: wasmJs, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: linuxX64, set: native, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: macos-latest, platform: macosArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
+          - { os: macos-latest, platform: iosSimulatorArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
+          - { os: windows-latest, platform: mingwX64, set: native, cache: ~/AppData/Local/JetBrains/Kotlin }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -99,8 +99,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ matrix.cache }}
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
+          key: kotlin-toolchain-${{ runner.os }}-${{ matrix.set }}-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
       - uses: actions/download-artifact@v8
         with:
           name: test262-corpus

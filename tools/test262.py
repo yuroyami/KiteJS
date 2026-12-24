@@ -15,6 +15,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable or "python3"
+if sys.platform == "win32":
+    # kotlin.bat unpacks the toolchain with the tar of Windows. In Git Bash another tar comes first,
+    # which takes C: for the name of a host.
+    os.environ["PATH"] = os.path.join(os.environ["SystemRoot"], "System32") + os.pathsep + os.environ["PATH"]
 KOTLIN = str(ROOT / ("kotlin.bat" if sys.platform == "win32" else "kotlin"))
 DEFAULT_BUNDLE = ROOT / "kitejs-rhino/build/test262/corpus"
 # The producer's heap, so a case that fits there does not run out of memory in a replay.

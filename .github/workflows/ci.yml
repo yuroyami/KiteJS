@@ -30,22 +30,26 @@ jobs:
         with:
           persist-credentials: false
       # Each published module carries LICENSE and NOTICE in resources/META-INF, so they reach its
-      # jar. The QuickJS modules also carry the MIT licence of QuickJS-ng.
+      # jar. The QuickJS modules also carry the MIT licence of QuickJS-ng, and kitejs-rhino the
+      # Apache licence of WeakRef.
       - name: Check the licence files that the jars carry
         run: |
           for m in kitejs kitejs-api kitejs-rhino kitejs-coroutines kitejs-quickjs kitejs-quickjs-android-natives; do
             cmp LICENSE "$m/resources/META-INF/LICENSE"
             cmp NOTICE "$m/resources/META-INF/NOTICE"
           done
+          cmp LICENSE-APACHE-2.0 kitejs-rhino/resources/META-INF/LICENSE-APACHE-2.0
           for m in kitejs-quickjs kitejs-quickjs-android-natives; do
             cmp kitejs-quickjs/native/quickjs/LICENSE "$m/resources/META-INF/LICENSE-quickjs-ng"
           done
+      # GitHub keeps the first copy saved under a key. The key names what the job needs, so a job
+      # without Kotlin/Native does not leave the others a copy that lacks it. There are no
+      # restore-keys, which would carry every old Kotlin version along.
       - name: Cache the Kotlin Toolchain downloads
         uses: actions/cache@v5
         with:
           path: ~/.cache/JetBrains/Kotlin
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
+          key: kotlin-toolchain-${{ runner.os }}-native-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
       - uses: actions/setup-node@v7
         with:
           # tools/regenerate.sh asks for this exact release.
@@ -85,8 +89,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/Library/Caches/JetBrains/Kotlin
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
+          key: kotlin-toolchain-${{ runner.os }}-native-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
       - name: Test (macOS and the iOS simulator)
         run: >
           ./kotlin test -m kitejs-api -m kitejs-rhino -m kitejs-coroutines -m kitejs
@@ -111,8 +114,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/AppData/Local/JetBrains/Kotlin
-          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
-          restore-keys: kotlin-toolchain-${{ runner.os }}-
+          key: kotlin-toolchain-${{ runner.os }}-native-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
       - name: Native stack limits
         run: >
           ./kotlin test -m kitejs-rhino -p mingwX64

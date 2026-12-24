@@ -54,6 +54,5 @@ against the host's actual descriptors and extensibility.
 Ordinary property writes through `Reflect.set` respect the target's descriptor and write to the
 receiver. Accessor calls receive that receiver. A host with `Callable` or `Constructable`
 capabilities remains an object and can participate in `Reflect.apply`, `Reflect.construct` and
-proxy forwarding. Primitive `this` boxing in the Rhino call protocol remains tracked in
-[#47](https://github.com/yuroyami/KiteJS/issues/47) and
-[#78](https://github.com/yuroyami/KiteJS/issues/78).
+proxy forwarding. `Callable.call` takes a `Scriptable` as its `this`, so a host object that a script
+calls on a primitive gets the wrapper object. A function bound with `method` gets the primitive.

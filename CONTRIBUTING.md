@@ -95,10 +95,18 @@ python3 -B -m unittest discover -s tools -p 'test_test262_corpus.py'
 The version of every published module is `publishing.version` in `library.module-template.yaml`.
 
 1. Set the version there and in `KiteJsVersion.kt`, which a test compares. Move the `Unreleased` notes of `CHANGELOG.md` under it, and update the version in `README.md` and `docs/`.
-2. Merge the change to `main`, and wait for the `CI` and `QuickJS` workflows to pass on that commit. The `Publish` workflow runs no tests.
+2. Merge the change to `main`, and wait for the `CI` and `QuickJS` workflows to pass on that commit. The `Publish` workflow runs no tests, and it uploads nothing without a successful run of both. If `QuickJS` did not start for that commit, run it by hand on the tag.
 3. Publish a GitHub release whose tag is the version, with or without a leading `v`. The `Publish` workflow then builds every platform on one Mac, runs the ABI checks, signs the artifacts and publishes them to Maven Central.
 
 A release on Maven Central cannot be removed, and `publishingMode: auto` releases the deployment without a manual review on the Central Portal. To test a release first, run the `Publish` workflow by hand with `dry_run` on. A dry run builds and signs into Maven Local, lists the files and uploads nothing.
+
+To repeat a release that was cancelled, run the workflow on the tag, as it uploads from nothing else:
+
+```sh
+gh workflow run publish.yml --ref v0.8.1 -f dry_run=false
+```
+
+Do not put `[skip ci]` on a commit that changes `kotlin`, `kotlin.bat`, `libs.versions.toml` or a module file. The run fills the caches that the nightly needs.
 
 The workflow reads four repository secrets:
 

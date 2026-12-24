@@ -157,6 +157,7 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Breaking: a closed `AsyncKiteJs` throws `JsEngineError`, as `KiteJs` does. It was an `IllegalStateException`, which ended a Swift app (#188).
 - `kitejs-coroutines` depends on the stable kotlinx.coroutines 1.11.0, and a release with a pre-release dependency fails (#203).
 - `AsyncKiteJs.closeAndJoin()` waits until the engine is released. `close()` works from a host function on JavaScript and Wasm, and throws when the dispatcher of the engine was closed first (#204).
+- The jars carry the full licence texts of the code that is not under the MPL, in `META-INF/NOTICE` and, for `kitejs-rhino`, `META-INF/LICENSE-APACHE-2.0`. The POM of `kitejs-api` names the MIT licence too (#215).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
@@ -178,6 +179,9 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Rhino: a rest parameter gets the arguments of `apply` and of a bound function in every kind of function.
 
 ## 0.8.0 - 2026-11-10
+
+The artifacts on Maven Central were built from commit `9397f57`, three commits after the tag `v0.8.0`. The
+commits between them change the Kotlin Toolchain and kotlinx-io 0.9.1 to 0.9.3.
 
 - Build. KiteJS now builds with the Kotlin Toolchain (`./kotlin`) instead of Gradle, with Kotlin
   2.4.21 (up from 2.4.20) and Android compileSdk 37.2 (up from 36). The group and the klib names

@@ -4,7 +4,7 @@ name: Publish
 # Central. The workflow runs when the owner publishes a GitHub release. Run it by hand for a dry
 # run, which builds and signs but uploads nothing. It never runs on a pull request.
 #
-# The job runs no tests. The CI and QuickJS workflows test the same commit on main.
+# The job runs no tests. It uploads only a tagged commit that the CI and QuickJS workflows passed.
 
 on:
   release:
@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # reads the results of CI and QuickJS
 
 concurrency:
   group: publish
@@ -59,15 +60,37 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "KiteJS $version"
 
-      # A release whose tag does not name the version would publish another version than the tag says.
+      # What is uploaded is what the release tag names, so that anyone can build it again. A run by
+      # hand uploads only from that tag: gh workflow run publish.yml --ref v0.8.1 -f dry_run=false
       - name: Check that the tag names the version
-        if: ${{ github.event_name == 'release' }}
+        if: ${{ github.event_name == 'release' || !inputs.dry_run }}
         env:
-          TAG: ${{ github.event.release.tag_name }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if [ "$TAG" != "$VERSION" ] && [ "$TAG" != "v$VERSION" ]; then
-            echo "::error::the release tag $TAG does not name version $VERSION of library.module-template.yaml"
+          if [ "$GITHUB_REF_TYPE" != tag ] || { [ "$GITHUB_REF_NAME" != "$VERSION" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; }; then
+            echo "::error::$GITHUB_REF is no tag that names version $VERSION of library.module-template.yaml"
+            exit 1
+          fi
+
+      # This workflow runs no tests, so the two that do must have passed on the same commit.
+      - name: Check that CI and QuickJS passed on this commit
+        if: ${{ github.event_name == 'release' || !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in ci.yml quickjs.yml; do
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
+            if [ "$passed" -eq 0 ]; then
+              echo "::error::$workflow has no successful run on $GITHUB_SHA"
+              exit 1
+            fi
+          done
+
+      # A library hands its dependencies to every app that uses it, so they are stable versions.
+      - name: Check that the dependencies are stable versions
+        run: |
+          if grep -nE '^kotlinx[A-Za-z]* *= *"[^"]*-' libs.versions.toml; then
+            echo "::error::a release cannot depend on a pre-release"
             exit 1
           fi
 
