@@ -187,6 +187,21 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
     }
 
     @Test
+    public fun aModuleStoppedAfterAnAwaitStaysFailed(): TestResult = test {
+        open {
+            instructionBudget = 100_000
+            moduleLoader = ModuleLoader { if (it == "slow") "await 0; for (;;);" else "import 'slow'" }
+        }.use { js ->
+            assertFailsWith<JsEngineError> { js.evaluateModule("import 'slow'") }
+            for (name in listOf("slow", "over")) {
+                val e = assertFailsWith<JsError>(name) { js.evaluateModule("import '$name'") }
+                assertEquals("The module 'slow' was stopped", e.errorMessage, name)
+            }
+            assertEquals(2, js.evaluate("1 + 1").asInt())
+        }
+    }
+
+    @Test
     public fun whatWaitedForASlowModuleCanBeImportedAgain(): TestResult = withModules(
         "c" to "await 0; export const c = 1",
         "b" to "import 'c'; export const b = 1",

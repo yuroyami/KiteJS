@@ -51,6 +51,15 @@ class RhinoOnlyTest {
     }
 
     @Test
+    fun whatIsNotAFunctionIsNamedAsAScriptPrintsIt() = KiteJs(Rhino).use { js ->
+        for ((call, name) in listOf("(void 0)()" to "undefined", "var u; u()" to "u", "(5)()" to "5", "(2.5)()" to "2.5", "null()" to "null")) {
+            val message = js.evaluate("try { $call } catch (e) { e.message }").asString()
+            assertTrue(message.startsWith("$name is not a function"), "$call: $message")
+        }
+        assertEquals("true 1", js.evaluate("var n = 0; class A { x() { n++ } } class B extends A { y() { return delete super.x() } } new B().y() + ' ' + n").asString())
+    }
+
+    @Test
     fun safeBuiltinsTakeAwayCodeFromStringsAndRhinosGlobals() {
         val ways = listOf(
             "eval('1')", "(0, eval)('1')", "Function('return 1')", "new Function()", "(function () {}).constructor('')",

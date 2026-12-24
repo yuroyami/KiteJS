@@ -105,6 +105,20 @@ public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     }
 
     @Test
+    public fun sourceThatAHostFunctionCompilesHasItsPlace(): TestResult = withEngine { js ->
+        val places = mutableListOf<String>()
+        js.global.function("load") {
+            for (compile in listOf<(String) -> Any?>({ js.evaluate(it, "in.js") }, { js.compile(it, "in.js") }, { js.evaluateModule(it, "in.js") })) {
+                val e = assertFailsWith<JsSyntaxError> { compile("1;\n  ((") }
+                places += "${e.fileName}:${e.lineNumber}"
+            }
+            null
+        }
+        for (change in listOf("Error.stackTraceLimit = 0", "Error.prepareStackTrace = () => 'x'")) js.evaluate("$change; load()")
+        assertEquals(List(6) { "in.js:2" }, places)
+    }
+
+    @Test
     public fun aStringPastTheLimitIsARangeErrorTheScriptCanCatch(): TestResult = withEngine { js ->
         assertEquals("RangeError", js.evaluate("var s = 'x'.repeat(1024), r; try { for (;;) s += s } catch (e) { r = e.name } s = null; r").asString())
     }

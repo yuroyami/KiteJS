@@ -70,6 +70,7 @@ class EvalOracleTest {
             // where upstream printed the Java object in "is not a function".
             "throws " + normalise(e.details().replace("org.mozilla.javascript.", ""))
                 .replace("Undefined@ is not a function", "undefined is not a function")
+                .replace("5.0 is not a function", "5 is not a function")
                 // Upstream reports a bad literal as an error object and other bad syntax without one (#178).
                 .removePrefix("SyntaxError: ")
         }

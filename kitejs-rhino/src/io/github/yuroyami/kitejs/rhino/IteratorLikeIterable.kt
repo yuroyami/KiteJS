@@ -58,6 +58,8 @@ public class IteratorLikeIterable(
             if (isDone) return false
             // Whatever goes wrong from here on is the iterator's own end.
             closed = true
+            // A `next` that is a built-in runs no instruction, and the iterator can be endless.
+            cx.addInstructionCount(1)
             if (direct != null) {
                 nextVal = direct.step(cx, scope)
                 isDone = nextVal === Scriptable.NOT_FOUND

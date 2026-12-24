@@ -2359,7 +2359,7 @@ public class IRFactory(
                         // Always evaluate the delete operand. See ES5 11.4.1 and bug 726121.
                         n = Node(nodeType, Node(Token.TRUE), child)
                     }
-                    if (child.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1) {
+                    if ((childType == Token.GETPROP || childType == Token.GETELEM) && child.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1) {
                         n.putIntProp(Node.SUPER_PROPERTY_ACCESS, 1)
                     }
                     if (child.getIntProp(Node.OPTIONAL_CHAINING, 0) == 1) {

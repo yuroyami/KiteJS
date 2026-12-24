@@ -306,11 +306,25 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
             "[].flat.call({length: 1e15})",
             "[].concat.call([], {length: 1e15, [Symbol.isConcatSpreadable]: true})",
             "[].values.call({length: 1e15}).drop(1e15).next()",
+            // These run no code of the script while they go on.
+            "new Set($ENDLESS)",
+            "Math.max(...$ENDLESS)",
+            "Array.from($ENDLESS)",
+            "Iterator.from($ENDLESS).every(Object)",
+            "new Set().union({ size: 1, has: Object, keys: () => ({ next: Object }) })",
+            "var r = /a/g; r.exec = Object; 'a'.match(r)",
+            "var s = /a/g; s.exec = Object; 'a'.replace(s, 'b')",
         )) {
             open { instructionBudget = 100_000 }.use { js ->
                 assertFailsWith<JsEngineError>(call) { js.evaluate(call) }
             }
         }
+    }
+
+    @Test
+    public fun noLengthKeepsStringRawGoing(): TestResult = withEngine({ instructionBudget = 100_000 }) { js ->
+        assertFails { js.evaluate("String.raw({ raw: { length: 9e15 } })") }
+        assertEquals("a1b", js.evaluate("String.raw({ raw: ['a', 'b'] }, 1)").asString())
     }
 
     @Test
@@ -334,5 +348,10 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
             val cause = if (e is JsEngineError) e.cause else e
             assertTrue(cause is IllegalStateException, "$e")
         }
+    }
+
+    private companion object {
+        /** An iterable whose `next` is a built-in function that never says it is done. */
+        const val ENDLESS = "{ [Symbol.iterator]: () => ({ next: Object }) }"
     }
 }

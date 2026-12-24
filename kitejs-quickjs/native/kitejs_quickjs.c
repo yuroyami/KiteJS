@@ -847,7 +847,9 @@ static JSValue compile_text(JSContext *ctx, JSValue text, const char *file, int 
     JS_FreeValue(ctx, text);
     if (!utf8)
         return JS_EXCEPTION;
+    JS_SetHostCompiles(JS_GetRuntime(ctx), true);
     JSValue compiled = JS_Eval(ctx, utf8, length, file, flags | JS_EVAL_FLAG_COMPILE_ONLY);
+    JS_SetHostCompiles(JS_GetRuntime(ctx), false);
     JS_FreeCString(ctx, utf8);
     return compiled;
 }

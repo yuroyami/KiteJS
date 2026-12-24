@@ -646,7 +646,7 @@ public object ScriptRuntime {
     public fun notFunctionError(value: Any?, messageHelper: Any?): RuntimeException {
         // Upstream printed undefined by the Java object's own toString, as
         // "org.mozilla.javascript.Undefined@255316f2 is not a function".
-        val msg = if (Undefined.isUndefined(messageHelper)) "undefined" else JavaNumbers.toString(messageHelper)
+        val msg = if (Undefined.isUndefined(messageHelper) || messageHelper is Number) toString(messageHelper) else JavaNumbers.toString(messageHelper)
         if (value === Scriptable.NOT_FOUND) return typeErrorById("msg.function.not.found", msg)
         return typeErrorById("msg.isnt.function", msg, typeOf(value))
     }
@@ -2797,7 +2797,13 @@ public object ScriptRuntime {
         public val thisObj: Scriptable?,
         private val nameOrIndex: Any?,
     ) {
-        public val name: String get() = nameOrIndex?.toString() ?: "null"
+        public val name: String
+            get() = when {
+                nameOrIndex == null -> "null"
+                Undefined.isUndefined(nameOrIndex) -> "undefined"
+                nameOrIndex is Number -> toString(nameOrIndex)
+                else -> nameOrIndex.toString()
+            }
         public val callable: Callable get() = result as? Callable ?: throw notFunctionError(result, name)
         public fun call(cx: Context, scope: Scriptable, args: Array<Any?>): Any? = callable.call(cx, scope, thisObj, args)
     }

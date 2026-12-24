@@ -573,6 +573,7 @@ public open class NativeRegExp : IdScriptableObject {
             val captures = ArrayList<Any?>()
             var n = 1L
             while (n <= nCaptures) {
+                cx.addInstructionCount(1)
                 var capN = ScriptRuntime.getObjectElem(result, n.toDouble(), cx, scope)
                 if (!Undefined.isUndefined(capN)) capN = ScriptRuntime.toString(capN)
                 captures.add(capN)
@@ -709,6 +710,7 @@ public open class NativeRegExp : IdScriptableObject {
                     numberOfCaptures = if (numberOfCaptures - 1 > 0) numberOfCaptures - 1 else 0L
                     var i = 1L
                     while (i <= numberOfCaptures) {
+                        cx.addInstructionCount(1)
                         a.put(a.length.toInt(), a, ScriptRuntime.getObjectIndex(z, i.toDouble(), cx, scope))
                         i += 1
                         lengthA++
@@ -940,6 +942,7 @@ public open class NativeRegExp : IdScriptableObject {
 
         /** The spec's RegExpExec: call the object's own `exec` when it has one. */
         public fun regExpExec(regexp: Scriptable, string: String, cx: Context, scope: Scriptable): Any? {
+            cx.addInstructionCount(1)
             val execMethod = ScriptRuntime.getObjectProp(regexp, "exec", cx, scope)
             return execWithMethod(regexp, string, cx, scope, execMethod)
         }

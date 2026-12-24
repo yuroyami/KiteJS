@@ -37,6 +37,7 @@ internal class OpenIterator(
         // A step that throws leaves the record done, so nothing closes the iterator (7.4.5).
         done = true
         val next = nextMethod as? Callable ?: throw ScriptRuntime.typeErrorById("msg.isnt.function", "iterator.next", ScriptRuntime.typeOf(nextMethod))
+        cx.addInstructionCount(1)
         val result = next.call(cx, scope, iterator, ScriptRuntime.emptyArgs)
         if (result !is Scriptable) throw ScriptRuntime.typeErrorById("msg.iterator.result.not.object", ScriptRuntime.toString(result))
         if (ScriptRuntime.toBoolean(read(result, ES6Iterator.DONE_PROPERTY))) return Scriptable.NOT_FOUND
@@ -78,6 +79,7 @@ internal class OpenIterator(
     fun asyncNext(cx: Context, scope: Scriptable): Any? {
         done = true
         val next = nextMethod as? Callable ?: throw ScriptRuntime.typeErrorById("msg.isnt.function", "iterator.next", ScriptRuntime.typeOf(nextMethod))
+        cx.addInstructionCount(1)
         return next.call(cx, scope, iterator, ScriptRuntime.emptyArgs)
     }
 

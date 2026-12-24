@@ -393,6 +393,7 @@ struct JSRuntime {
     uint32_t kite_out_of_memory;
     uint32_t kite_module_mark;
     bool kite_drop_source;
+    bool kite_host_compiles;
 
     JSRandomBytesFunc *random_bytes; // NULL: ask the operating system
     void *random_opaque;
@@ -623,6 +624,8 @@ struct JSContext {
     int interrupt_counter;
 
     struct list_head loaded_modules; /* list of JSModuleDef.link */
+    /* KiteJS: the newest module of a name, by the name's atom, so a long list is not searched */
+    JSModuleDef *kite_found_modules[256];
 
     /* if NULL, RegExp compilation is not supported */
     JSValue (*compile_regexp)(JSContext *ctx, JSValueConst pattern,
@@ -1540,6 +1543,7 @@ static void js_free_module_def(JSContext *ctx, JSModuleDef *m);
 static void js_unresolve_modules(JSContext *ctx, JSModuleDef *failed);
 static int js_module_attributes_equal(JSContext *ctx, JSValueConst attr1,
                                       JSValueConst attr2);
+static void js_module_stopped(JSContext *ctx, JSValueConst func);
 static void js_mark_module_def(JSRuntime *rt, JSModuleDef *m,
                                JS_MarkFunc *mark_func);
 static JSValue js_import_meta(JSContext *ctx);
@@ -9445,17 +9449,20 @@ static JSValue js_bytecode_eval(JSContext *ctx, const uint8_t *bytecode,
     JSValue obj, fun, result;
     int i;
 
+    result = JS_EXCEPTION;
     obj = JS_ReadObject(ctx, bytecode, len, JS_READ_OBJ_BYTECODE);
-    if (JS_IsException(obj))
-        return JS_EXCEPTION;
-    fun = JS_EvalFunction(ctx, obj);
-    if (JS_IsException(fun))
-        return JS_EXCEPTION;
-    assert(JS_IsFunction(ctx, fun));
-    result = JS_Call(ctx, fun, JS_UNDEFINED, argc, vc(argv));
+    if (!JS_IsException(obj)) {
+        fun = JS_EvalFunction(ctx, obj);
+        if (!JS_IsException(fun)) {
+            assert(JS_IsFunction(ctx, fun));
+            result = JS_Call(ctx, fun, JS_UNDEFINED, argc, vc(argv));
+            JS_FreeValue(ctx, fun);
+        }
+    }
     for (i = 0; i < argc; i++)
         JS_FreeValue(ctx, argv[i]);
-    JS_FreeValue(ctx, fun);
+    if (JS_IsException(result))
+        return JS_EXCEPTION;
     if (JS_SetPrototypeInternal(ctx, result, ctx->function_proto,
                                 /*throw_flag*/true) < 0) {
         JS_FreeValue(ctx, result);
@@ -22009,6 +22016,7 @@ static bool js_async_function_resume(JSContext *ctx, JSAsyncFunctionData *s)
     fail:
         if (unlikely(JS_IsUncatchableError(ctx->rt->current_exception))) {
             is_success = false;
+            js_module_stopped(ctx, s->func_state.frame.cur_func);
         } else {
             JSValue error = JS_GetException(ctx);
             ret2 = JS_Call(ctx, s->resolving_funcs[1], JS_UNDEFINED,
@@ -23104,7 +23112,7 @@ int JS_PRINTF_FORMAT_ATTR(2, 3) js_parse_error(JSParseState *s, JS_PRINTF_FORMAT
         err_col_num = (int)(s->token.ptr - s->token.line_start) + 1;
     /* KiteJS: when the host compiles, the stack is where it reads the position, so a script's
        Error.stackTraceLimit and Error.prepareStackTrace stay out of it */
-    if (!ctx->rt->current_stack_frame) {
+    if (!ctx->rt->current_stack_frame || ctx->rt->kite_host_compiles) {
         JSValue limit = ctx->error_stack_trace_limit, prepare = ctx->error_prepare_stack;
         ctx->error_stack_trace_limit = js_int32(10);
         ctx->error_prepare_stack = JS_UNDEFINED;
@@ -30863,6 +30871,7 @@ static JSModuleDef *js_new_module_def(JSContext *ctx, JSAtom name)
     m->private_value = JS_UNDEFINED;
     m->attributes = JS_UNDEFINED;
     list_add_tail(&m->link, &ctx->loaded_modules);
+    ctx->kite_found_modules[name % countof(ctx->kite_found_modules)] = NULL;
     return m;
 }
 
@@ -30899,6 +30908,9 @@ static void js_free_module_def(JSContext *ctx, JSModuleDef *m)
 {
     int i;
 
+    i = m->module_name % countof(ctx->kite_found_modules);
+    if (ctx->kite_found_modules[i] == m)
+        ctx->kite_found_modules[i] = NULL;
     JS_FreeAtom(ctx, m->module_name);
 
     for(i = 0; i < m->req_module_entries_count; i++) {
@@ -31288,9 +31300,15 @@ static JSModuleDef *js_find_loaded_module(JSContext *ctx, JSAtom name,
                                           JSValueConst attributes)
 {
     struct list_head *el;
-    JSModuleDef *m;
+    JSModuleDef *m, **found = &ctx->kite_found_modules[name % countof(ctx->kite_found_modules)];
     int eq;
 
+    m = *found;
+    if (m && m->module_name == name) {
+        eq = js_module_attributes_equal(ctx, m->attributes, attributes);
+        if (eq)
+            return eq < 0 ? NULL : m;
+    }
     /* first look at the loaded modules */
     /* KiteJS: the newest first, as a host can run another module of the same name */
     list_for_each_prev(el, &ctx->loaded_modules) {
@@ -31299,8 +31317,10 @@ static JSModuleDef *js_find_loaded_module(JSContext *ctx, JSAtom name,
             eq = js_module_attributes_equal(ctx, m->attributes, attributes);
             if (eq < 0)
                 return NULL; /* exception */
-            if (eq)
+            if (eq) {
+                *found = m;
                 return m;
+            }
         }
     }
     return NULL;
@@ -32973,6 +32993,33 @@ static JSValue js_async_module_execution_fulfilled(JSContext *ctx, JSValueConst 
     }
     js_free(ctx, exec_list->tab);
     return JS_UNDEFINED;
+}
+
+/* KiteJS: `func` was stopped after an await. When it is a module's body, nothing settles that
+   module any more, so later imports of it fail instead of going on without it. */
+static void js_module_stopped(JSContext *ctx, JSValueConst func)
+{
+    struct list_head *el;
+    JSValue stop, error, m_obj, ret;
+    char name[ATOM_GET_STR_BUF_SIZE];
+
+    list_for_each(el, &ctx->loaded_modules) {
+        JSModuleDef *m = list_entry(el, JSModuleDef, link);
+        if (m->status != JS_MODULE_STATUS_EVALUATING_ASYNC || m->eval_has_exception ||
+            JS_VALUE_GET_PTR(m->func_obj) != JS_VALUE_GET_PTR(func))
+            continue;
+        stop = JS_GetException(ctx);
+        JS_ThrowPlainError(ctx, "The module '%s' was stopped", JS_AtomGetStr(ctx, name, sizeof(name), m->module_name));
+        error = JS_GetException(ctx);
+        m_obj = JS_NewModuleValue(ctx, m);
+        ret = js_async_module_execution_rejected(ctx, JS_UNDEFINED, 1, vc(&error), 0, vc(&m_obj));
+        JS_FreeValue(ctx, ret);
+        JS_FreeValue(ctx, m_obj);
+        JS_FreeValue(ctx, error);
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        JS_Throw(ctx, stop);
+        return;
+    }
 }
 
 static int js_execute_async_module(JSContext *ctx, JSModuleDef *m)
@@ -44223,6 +44270,8 @@ static JSValue js_array_from(JSContext *ctx, JSValueConst this_val,
         if (JS_IsException(r))
             goto exception;
         for(k = 0; k < len; k++) {
+            if (js_poll_interrupts(ctx))
+                goto exception;
             v = JS_GetPropertyInt64(ctx, arrayLike, k);
             if (JS_IsException(v))
                 goto exception;
@@ -47235,6 +47284,7 @@ static JSValue js_iterator_helper_next(JSContext *ctx, JSValueConst this_val,
                     ret = JS_UNDEFINED;
                     goto done;
                 }
+                JS_FreeValue(ctx, item);
             }
             item = JS_IteratorNext(ctx, it->obj, it->next, 0, NULL, pdone);
             if (JS_IsException(item))
@@ -48098,10 +48148,13 @@ static JSValue js_string_raw(JSContext *ctx, JSValueConst this_val,
         goto exception;
 
     for (i = 0; i < n; i++) {
+        if (js_poll_interrupts(ctx))
+            goto exception;
         val = JS_ToStringFree(ctx, JS_GetPropertyInt64(ctx, raw, i));
         if (JS_IsException(val))
             goto exception;
-        string_buffer_concat_value_free(b, val);
+        if (string_buffer_concat_value_free(b, val))
+            goto exception;
         if (i < n - 1 && i + 1 < argc) {
             if (string_buffer_concat_value(b, argv[i + 1]))
                 goto exception;
@@ -58839,6 +58892,11 @@ void JS_SetDropSource(JSRuntime *rt, bool drop)
     rt->kite_drop_source = drop;
 }
 
+void JS_SetHostCompiles(JSRuntime *rt, bool compiles)
+{
+    rt->kite_host_compiles = compiles;
+}
+
 // Returns the current time in milliseconds since the Unix epoch.
 /* KiteJS: in ms, so that it reaches every time a Date can hold; ns end in the year 2262. An
    infinite time is a clock that threw, which no script can catch: then this returns -1. */
@@ -61595,6 +61653,8 @@ static JSValue js_typed_array_from(JSContext *ctx, JSValueConst this_val,
     if (JS_IsException(r))
         goto exception;
     for(k = 0; k < len; k++) {
+        if (js_poll_interrupts(ctx))
+            goto exception;
         v = JS_GetPropertyInt64(ctx, arr, k);
         if (JS_IsException(v))
             goto exception;

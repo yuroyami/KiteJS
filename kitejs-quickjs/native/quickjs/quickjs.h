@@ -877,6 +877,8 @@ JS_EXTERN bool JS_IsError(JSValueConst val);
 JS_EXTERN bool JS_IsUncatchableError(JSValueConst val);
 /* KiteJS */
 JS_EXTERN void JS_SetDropSource(JSRuntime *rt, bool drop);
+/* KiteJS: while set, a syntax error gets its place whatever a script did to Error's stack settings */
+JS_EXTERN void JS_SetHostCompiles(JSRuntime *rt, bool compiles);
 JS_EXTERN void JS_SetUncatchableError(JSContext *ctx, JSValueConst val);
 JS_EXTERN void JS_ClearUncatchableError(JSContext *ctx, JSValueConst val);
 // Shorthand for:

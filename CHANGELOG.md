@@ -148,6 +148,10 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - On QuickJS, a module that only imports one with a top-level `await` can be imported again. The second import ran nothing.
 - On QuickJS, a source nested too deep is always a `RangeError`. At some stack limits the parser answered a `SyntaxError`.
 - On Rhino, an error of the engine that a host function throws on is the same object in the script's `catch`, with what the host did to it. A `ConsolePrinter` can throw into the script.
+- The instruction budget and the interrupt hook stop a built-in that reads an endless iterator or an endless `exec` on Rhino, and `String.raw` and `Array.from` with a huge length on QuickJS.
+- On QuickJS, a module that was stopped after a top-level `await` fails when it is imported again, and `evaluateModule` no longer gets slower with every call. A syntax error in source that a host function compiles has its place whatever the script did to `Error.stackTraceLimit`.
+- On QuickJS, `Iterator.prototype.drop` and a stopped `Array.fromAsync` no longer leak.
+- On Rhino, `delete super.x()` runs the call and answers `true`.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
