@@ -96,6 +96,8 @@ public class NativeSymbol internal constructor(internal val key: SymbolKey) : Sc
 
             createStandardSymbol(ctor, "iterator", SymbolKey.ITERATOR)
             createStandardSymbol(ctor, "asyncIterator", SymbolKey.ASYNC_ITERATOR)
+            createStandardSymbol(ctor, "dispose", SymbolKey.DISPOSE)
+            createStandardSymbol(ctor, "asyncDispose", SymbolKey.ASYNC_DISPOSE)
             createStandardSymbol(ctor, "species", SymbolKey.SPECIES)
             createStandardSymbol(ctor, "toStringTag", SymbolKey.TO_STRING_TAG)
             createStandardSymbol(ctor, "hasInstance", SymbolKey.HAS_INSTANCE)

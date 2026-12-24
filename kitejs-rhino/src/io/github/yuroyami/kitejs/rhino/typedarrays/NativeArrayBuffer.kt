@@ -296,6 +296,9 @@ public abstract class NativeArrayBufferView : ScriptableObject {
     /** The buffer this view reads and writes. */
     protected val arrayBuffer: NativeArrayBuffer
 
+    /** The bytes behind this view, for the built-ins that read or write many at once. */
+    internal val backingBytes: ByteArray get() = arrayBuffer.buffer!!
+
     /** Where in the buffer the view starts, in bytes. Upstream's getByteOffset. */
     public val offset: Int
 

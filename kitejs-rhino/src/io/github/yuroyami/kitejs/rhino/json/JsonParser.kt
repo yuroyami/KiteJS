@@ -12,7 +12,17 @@ import io.github.yuroyami.kitejs.rhino.Scriptable
 
 /** The strict JSON reader behind `JSON.parse`. Builds script objects and arrays as it goes. */
 @RhinoInternals
-public class JsonParser(private val cx: Context, private val scope: Scriptable) {
+public class JsonParser internal constructor(private val cx: Context, private val scope: Scriptable, private val recording: Boolean) {
+
+    public constructor(cx: Context, scope: Scriptable) : this(cx, scope, false)
+
+    /** A value that was read and where its text is, with the records of what is in it. A reviver asks for them. */
+    internal class Record(val value: Any?, val start: Int, val end: Int, val elements: List<Record?>?, val entries: Map<String, Record?>?)
+
+    /** The record of the value read last, which after [parseValue] is the whole text. */
+    internal var record: Record? = null
+        private set
+
 
     private var pos = 0
     private var length = 0
@@ -35,8 +45,9 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
     private fun readValue(): Any? {
         consumeWhitespace()
         while (pos < length) {
+            val start = pos
             val c = src[pos++]
-            return when (c) {
+            val value = when (c) {
                 '{' -> nested { readObject() }
                 '[' -> nested { readArray() }
                 't' -> readTrue()
@@ -46,6 +57,8 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
                 '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-' -> readNumber(c)
                 else -> throw ParseException("Unexpected token: $c")
             }
+            if (recording && c != '{' && c != '[') record = Record(value, start, pos, null, null)
+            return value
         }
         throw ParseException("Empty JSON string")
     }
@@ -56,14 +69,17 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
         // handle empty object literal case early
         if (pos < length && src[pos] == '}') {
             pos += 1
+            if (recording) record = Record(obj, 0, 0, null, null)
             return obj
         }
+        val entries = if (recording) HashMap<String, Record?>() else null
         var needsComma = false
         while (pos < length) {
             val c = src[pos++]
             when (c) {
                 '}' -> {
                     if (!needsComma) throw ParseException("Unexpected comma in object literal")
+                    if (recording) record = Record(obj, 0, 0, null, entries)
                     return obj
                 }
                 ',' -> {
@@ -75,6 +91,7 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
                     val id = readString()
                     consume(':')
                     val value = readValue()
+                    if (entries != null) entries[id] = record
                     val indexObj = ScriptRuntime.toStringIdOrIndex(id)
                     val stringId = indexObj.stringId
                     if (stringId == null) {
@@ -96,8 +113,11 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
         // handle empty array literal case early
         if (pos < length && src[pos] == ']') {
             pos += 1
-            return cx.newArray(scope, 0)
+            val empty = cx.newArray(scope, 0)
+            if (recording) record = Record(empty, 0, 0, null, null)
+            return empty
         }
+        val elements = if (recording) ArrayList<Record?>() else null
         val list = ArrayList<Any?>()
         var needsComma = false
         while (pos < length) {
@@ -106,7 +126,9 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
                 ']' -> {
                     if (!needsComma) throw ParseException("Unexpected comma in array literal")
                     pos += 1
-                    return cx.newArray(scope, list.toTypedArray())
+                    val array = cx.newArray(scope, list.toTypedArray())
+                    if (recording) record = Record(array, 0, 0, elements, null)
+                    return array
                 }
                 ',' -> {
                     if (!needsComma) throw ParseException("Unexpected comma in array literal")
@@ -116,6 +138,7 @@ public class JsonParser(private val cx: Context, private val scope: Scriptable) 
                 else -> {
                     if (needsComma) throw ParseException("Missing comma in array literal")
                     list.add(readValue())
+                    elements?.add(record)
                     needsComma = true
                 }
             }

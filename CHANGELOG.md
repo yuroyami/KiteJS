@@ -93,6 +93,11 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - `indexOf`, `lastIndexOf` and `includes` no longer fail with a host exception when the start index shrinks the array, and copies and refills of long arrays keep their fast storage.
 - Iterator results are made with own properties, each built-in `next` accepts only its own kind of iterator, `Error` and the typed arrays read the new prototype before they convert their arguments, and the instruction budget and the interrupt hook reach every array method and iterator that walks a claimed length.
 - The global `global` is no longer enumerable.
+- `Map` and `WeakMap` have `getOrInsert` and `getOrInsertComputed`.
+- `Uint8Array` has `fromBase64`, `fromHex`, `setFromBase64`, `setFromHex`, `toBase64` and `toHex`.
+- `Symbol.dispose`, `Symbol.asyncDispose`, `DisposableStack`, `AsyncDisposableStack`, `SuppressedError` and the dispose methods of iterators are there. The `using` declaration is not.
+- The globals `queueMicrotask`, `atob` and `btoa` are there.
+- `Math.sumPrecise`, `JSON.rawJSON` and `JSON.isRawJSON` are there, and a reviver of `JSON.parse` gets a third argument with the `source` of the value.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

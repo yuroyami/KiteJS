@@ -49,9 +49,12 @@ Reading them gives `undefined`, so `typeof x === 'undefined'` is a safe check.
 | `fetch`, `XMLHttpRequest` | No network. Bind a function that does the request |
 | `document`, `window`, `navigator` | No DOM. Bind whatever object your host needs to expose |
 | `Intl` | Needs a full locale database. `toLocaleString` formats numbers and dates for en-US; format other locales in Kotlin |
+| `performance` | It gives a script a fine clock, so a host decides. QuickJS has it. Bind `{ now() }`, or use `Date.now()` |
 | `structuredClone` | Use `JSON.parse(JSON.stringify(x))`, or bind your own |
 
-`globalThis` is there and works.
+`globalThis` is there and works, and so are `queueMicrotask`, `atob` and `btoa`. What a callback of
+`queueMicrotask` throws reaches the host as an unhandled rejection does. `atob` and `btoa` throw an
+`Error` named `InvalidCharacterError` for text they cannot convert, as there is no `DOMException`.
 
 ## Things that work but answer differently
 
@@ -213,7 +216,10 @@ expression syntax of ES2025, with every flag: named groups, also in two alternat
 inline modifiers such as `(?i:...)`, and `RegExp.escape`.
 
 Recent library methods are there too, among them `Array.prototype.at`, `flat`, `findLast`,
-`Object.hasOwn`, `Object.groupBy`, `String.prototype.at` and `replaceAll`.
+`Object.hasOwn`, `Object.groupBy`, `String.prototype.at` and `replaceAll`. Of ECMAScript 2026 there
+are `Map.prototype.getOrInsert`, the base64 and hex methods of `Uint8Array`, `Math.sumPrecise`,
+`JSON.rawJSON`, `DisposableStack`, `AsyncDisposableStack`, `SuppressedError` and `Symbol.dispose`.
+The `using` declaration itself does not parse, so compile it away first.
 
 The iterator helpers of ECMAScript 2025 are there. Every built-in iterator and every generator
 has `map`, `filter`, `take`, `drop`, `flatMap`, `reduce`, `toArray`, `forEach`, `some`, `every`

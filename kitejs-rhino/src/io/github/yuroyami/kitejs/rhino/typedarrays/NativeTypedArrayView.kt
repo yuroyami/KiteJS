@@ -212,7 +212,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
     public val isTypedArrayOutOfBounds: Boolean get() = arrayBuffer.isDetached || outOfRange
 
     /** The spec's ValidateTypedArray, reduced to the length it hands back. */
-    private fun validateAndGetLength(): Long {
+    internal fun validateAndGetLength(): Long {
         if (isTypedArrayOutOfBounds) throw ScriptRuntime.typeErrorById("msg.typed.array.out.of.bounds")
         return length.toLong()
     }

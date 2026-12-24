@@ -66,6 +66,7 @@ internal class NativeMath private constructor() : ScriptableObject() {
             math.defineBuiltinProperty(scope, "sin", 1, SerializableCallable { cx, s, t, a -> sin(cx, s, t, a) })
             math.defineBuiltinProperty(scope, "sinh", 1, SerializableCallable { cx, s, t, a -> sinh(cx, s, t, a) })
             math.defineBuiltinProperty(scope, "sqrt", 1, SerializableCallable { cx, s, t, a -> sqrt(cx, s, t, a) })
+            math.defineBuiltinProperty(scope, "sumPrecise", 1, SerializableCallable { cx, s, _, a -> ExactSum.of(cx, s, if (a.isNotEmpty()) a[0] else Undefined.instance) })
             math.defineBuiltinProperty(scope, "tan", 1, SerializableCallable { cx, s, t, a -> tan(cx, s, t, a) })
             math.defineBuiltinProperty(scope, "tanh", 1, SerializableCallable { cx, s, t, a -> tanh(cx, s, t, a) })
             math.defineBuiltinProperty(scope, "trunc", 1, SerializableCallable { cx, s, t, a -> trunc(cx, s, t, a) })

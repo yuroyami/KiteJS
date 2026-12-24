@@ -40,6 +40,16 @@ public class NativeJSON private constructor() : ScriptableObject() {
         }
     }
 
+    /** What `JSON.rawJSON` makes: a frozen object without a prototype whose [text] is written as it is. */
+    private class RawJson(val text: String) : ScriptableObject() {
+        init {
+            defineProperty("rawJSON", text, READONLY or PERMANENT)
+            preventExtensions()
+        }
+
+        override val className: String get() = "Object"
+    }
+
     public companion object {
         private const val JSON_TAG = "JSON"
         private const val MAX_STRINGIFY_GAP_LENGTH = 10
@@ -50,6 +60,8 @@ public class NativeJSON private constructor() : ScriptableObject() {
             json.parentScope = scope
             json.defineBuiltinProperty(scope, "parse", 2, ::parse)
             json.defineBuiltinProperty(scope, "stringify", 3, ::stringify)
+            json.defineBuiltinProperty(scope, "rawJSON", 1, ::rawJSON)
+            json.defineBuiltinProperty(scope, "isRawJSON", 1, SerializableCallable { _, _, _, args -> args.firstOrNull() is RawJson })
             json.defineProperty("toSource", "JSON", DONTENUM or READONLY or PERMANENT)
             json.defineProperty(SymbolKey.TO_STRING_TAG, JSON_TAG, DONTENUM or READONLY)
             if (sealed) json.sealObject()
@@ -65,6 +77,18 @@ public class NativeJSON private constructor() : ScriptableObject() {
             }
             return parse(cx, scope, jtext)
         }
+
+        /** `JSON.rawJSON` (ECMAScript 2026, 25.5.3). */
+        private fun rawJSON(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
+            val text = ScriptRuntime.toString(if (args.isNotEmpty()) args[0] else Undefined.instance)
+            if (text.isEmpty() || isJsonSpace(text.first()) || isJsonSpace(text.last()) || text[0] == '{' || text[0] == '[') {
+                throw ScriptRuntime.constructError("SyntaxError", ScriptRuntime.getMessageById("msg.json.raw"))
+            }
+            parse(cx, scope, text)
+            return RawJson(text)
+        }
+
+        private fun isJsonSpace(c: Char): Boolean = c == '\t' || c == '\n' || c == '\r' || c == ' '
 
         private fun stringify(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             var value: Any? = Undefined.instance
@@ -82,19 +106,22 @@ public class NativeJSON private constructor() : ScriptableObject() {
             return stringify(cx, scope, value, replacer, space)
         }
 
-        private fun parse(cx: Context, scope: Scriptable, jtext: String): Any? {
+        private fun parse(cx: Context, scope: Scriptable, jtext: String): Any? = parse(JsonParser(cx, scope), jtext)
+
+        private fun parse(parser: JsonParser, jtext: String): Any? {
             try {
-                return orTooDeep { JsonParser(cx, scope).parseValue(jtext) }
+                return orTooDeep { parser.parseValue(jtext) }
             } catch (ex: JsonParser.ParseException) {
                 throw ScriptRuntime.constructError("SyntaxError", ex.message ?: "")
             }
         }
 
         public fun parse(cx: Context, scope: Scriptable, jtext: String, reviver: Callable): Any? {
-            val unfiltered = parse(cx, scope, jtext)
+            val parser = JsonParser(cx, scope, recording = true)
+            val unfiltered = parse(parser, jtext)
             val root = cx.newObject(scope)
             root.put("", root, unfiltered)
-            return orTooDeep { walk(cx, scope, reviver, root, "") }
+            return orTooDeep { walk(cx, scope, reviver, root, "", parser.record, jtext) }
         }
 
         /**
@@ -106,23 +133,29 @@ public class NativeJSON private constructor() : ScriptableObject() {
          * only, recognised only a real array, wrote back with a put that ran a setter the reviver
          * had defined and wrote into an array the reviver had frozen, deleted with a delete that
          * threw in strict code when refused, and passed array indices to the reviver as numbers
-         *.
+         *
+         * The reviver also gets a context object (ECMAScript 2026), whose `source` is the text of a
+         * primitive in [source] as long as the [record] of the parse still holds the same value.
          */
-        private fun walk(cx: Context, scope: Scriptable, reviver: Callable, holder: Scriptable, name: Any): Any? {
+        private fun walk(cx: Context, scope: Scriptable, reviver: Callable, holder: Scriptable, name: Any, record: JsonParser.Record?, source: String): Any? {
             val property = getValue(holder, name)
+            val known = record?.takeIf { AbstractEcmaObjectOperations.sameValue(it.value, property) }
+            val context = cx.newObject(scope)
             if (property is Scriptable && ScriptRuntime.isObject(property)) {
                 if (NativeArray.isArray(property)) {
                     val len = AbstractEcmaObjectOperations.lengthOfArrayLike(cx, property)
-                    for (i in 0 until len) revive(cx, scope, reviver, property, indexKey(i))
+                    for (i in 0 until len) revive(cx, scope, reviver, property, indexKey(i), if (i <= Int.MAX_VALUE) known?.elements?.getOrNull(i.toInt()) else null, source)
                 } else {
-                    for (p in property.getIds()) revive(cx, scope, reviver, property, p!!)
+                    for (p in property.getIds()) revive(cx, scope, reviver, property, p!!, known?.entries?.get(p.toString()), source)
                 }
+            } else if (known != null) {
+                defineProperty(context, "source", source.substring(known.start, known.end), EMPTY)
             }
-            return reviver.call(cx, scope, holder, arrayOf(name.toString(), property))
+            return reviver.call(cx, scope, holder, arrayOf(name.toString(), property, context))
         }
 
-        private fun revive(cx: Context, scope: Scriptable, reviver: Callable, holder: Scriptable, key: Any) {
-            val newElement = walk(cx, scope, reviver, holder, key)
+        private fun revive(cx: Context, scope: Scriptable, reviver: Callable, holder: Scriptable, key: Any, record: JsonParser.Record?, source: String) {
+            val newElement = walk(cx, scope, reviver, holder, key, record, source)
             if (holder !is ScriptableObject) {
                 if (newElement === Undefined.instance) {
                     if (key is Int) holder.delete(key) else holder.delete(key.toString())
@@ -256,6 +289,11 @@ public class NativeJSON private constructor() : ScriptableObject() {
             // A bigint is checked on its own, because it is not a Number here.
             if (value is KBigInt) {
                 throw ScriptRuntime.typeErrorById("msg.json.cant.serialize", "BigInt")
+            }
+            if (value is RawJson) {
+                state.write(prefix)
+                state.write(value.text)
+                return true
             }
             val container = value is Scriptable && value !is Callable
             if (!container && value != null && value !is Boolean && value !is CharSequence && value !is Number) return false

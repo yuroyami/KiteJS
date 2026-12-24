@@ -57,6 +57,7 @@ public open class TopLevel : ScriptableObject() {
         EvalError,
         RangeError,
         ReferenceError,
+        SuppressedError,
         SyntaxError,
         TypeError,
         URIError,

@@ -38,10 +38,10 @@ class Test262ParityTest {
      * `SharedArrayBuffer` and `Atomics` (#72), which this port implements.
      */
     private val unsupportedFeatures = setOf(
-        "IsHTMLDDA", "decorators", "explicit-resource-management",
+        "IsHTMLDDA", "decorators",
         "object-rest",
         "tail-call-optimization", "Temporal",
-        "upsert", "u180e",
+        "u180e",
     )
 
     /**
@@ -89,6 +89,11 @@ class Test262ParityTest {
         "Atomics" to "#72: Atomics runs here",
         "Atomics.waitAsync" to "#72: Atomics.waitAsync runs here",
         "Atomics.pause" to "#72: Atomics.pause runs here",
+        "upsert" to "#302: getOrInsert and getOrInsertComputed run here",
+        "uint8array-base64" to "#303: the base64 and hex methods run here",
+        "explicit-resource-management" to "#304: the library half of explicit resource management runs here",
+        "Math.sumPrecise" to "#306: Math.sumPrecise runs here",
+        "json-parse-with-source" to "#306: JSON.rawJSON and the source of a parsed value run here",
     )
 
     /**

@@ -51,6 +51,10 @@ public object NativeGlobal {
                     override fun createObject(cx: Context, scope: Scriptable): Scriptable? = null
                 }
                 target.lateBoundCtor = ctor
+            } else if (error == TopLevel.NativeErrors.SuppressedError) {
+                val target = LateBoundErrorTarget(NativeError::makeSuppressed)
+                ctor = LambdaConstructor(scope, name, 3, target)
+                target.lateBoundCtor = ctor
             } else {
                 val target = LateBoundErrorTarget(NativeError::make)
                 ctor = LambdaConstructor(scope, name, 1, target)

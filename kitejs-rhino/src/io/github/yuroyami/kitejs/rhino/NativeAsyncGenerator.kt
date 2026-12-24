@@ -355,6 +355,7 @@ public class NativeAsyncGenerator : ScriptableObject {
             proto.prototype = getObjectPrototype(top)
             val iterator = LambdaFunction(top, "[Symbol.asyncIterator]", 0, SerializableCallable { _, _, thisObj, _ -> ScriptRuntime.takeReceiver(thisObj) ?: thisObj })
             proto.defineProperty(SymbolKey.ASYNC_ITERATOR, iterator, DONTENUM)
+            proto.defineProperty(SymbolKey.ASYNC_DISPOSE, LambdaFunction(top, "[Symbol.asyncDispose]", 0, NativeDisposableStack::disposeAsyncIterator), DONTENUM)
             if (sealed) proto.sealObject()
             return top.associateValue(ASYNC_ITERATOR_PROTOTYPE_TAG, proto) as ScriptableObject
         }

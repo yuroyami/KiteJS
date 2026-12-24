@@ -238,6 +238,16 @@ internal class NativeError : IdScriptableObject() {
             return obj
         }
 
+        /** `SuppressedError(error, suppressed, message)` (ECMAScript 2026, 20.5.8.1). */
+        internal fun makeSuppressed(cx: Context, scope: Scriptable, ctorObj: Function, args: Array<Any?>): NativeError {
+            val obj = makeProto(scope, ctorObj)
+            if (args.size > 2 && !Undefined.isUndefined(args[2])) obj.defineProperty("message", ScriptRuntime.toString(args[2]), DONTENUM)
+            obj.defineProperty("error", if (args.isNotEmpty()) args[0] else Undefined.instance, DONTENUM)
+            obj.defineProperty("suppressed", if (args.size > 1) args[1] else Undefined.instance, DONTENUM)
+            obj.setStackProvider(EvaluatorException(""))
+            return obj
+        }
+
         /** The file name and the line that Firefox takes after the message, both not enumerable as there. */
         private fun installOrigin(obj: NativeError, args: Array<Any?>, start: Int) {
             obj.defineProperty("fileName", ScriptRuntime.toString(args[start]), DONTENUM)

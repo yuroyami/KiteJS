@@ -33,6 +33,12 @@ internal object IteratorHelpers {
         method(proto, scope, "some", 1) { c, s, t, a -> eager(c, s, t, a, Eager.SOME) }
         method(proto, scope, "every", 1) { c, s, t, a -> eager(c, s, t, a, Eager.EVERY) }
         method(proto, scope, "find", 1) { c, s, t, a -> eager(c, s, t, a, Eager.FIND) }
+        val dispose = LambdaFunction(scope, "[Symbol.dispose]", 0, SerializableCallable { c, s, t, _ ->
+            val receiver = ScriptRuntime.toObject(c, s, t)
+            getMethod(receiver, ES6Iterator.RETURN_METHOD)?.call(c, s, receiver, ScriptRuntime.emptyArgs)
+            Undefined.instance
+        })
+        proto.defineProperty(SymbolKey.DISPOSE, dispose, DONTENUM)
         // Both are accessors whose setter refuses to change the prototype itself (27.1.4.1, 27.1.4.14).
         proto.defineProperty(
             cx, "constructor",

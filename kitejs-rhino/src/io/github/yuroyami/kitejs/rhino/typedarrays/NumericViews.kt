@@ -119,6 +119,7 @@ public class NativeUint8Array : NativeTypedArrayView {
             NativeTypedArrayView.init(cx, scope, constructor)
             constructor.defineProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
             constructor.definePrototypeProperty("BYTES_PER_ELEMENT", 1, DONTENUM or READONLY or PERMANENT)
+            ByteText.install(constructor, scope)
 
             if (sealed) {
                 constructor.sealObject()

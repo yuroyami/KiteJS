@@ -24,6 +24,25 @@ public class NativeMap : ScriptableObject() {
         return this
     }
 
+    /** `getOrInsert` (ECMAScript 2026): the value under [k], or [v] once it is stored there. */
+    private fun js_getOrInsert(k: Any?, v: Any?): Any? {
+        val entry = entries.getEntry(k)
+        if (entry != null) return entry.value()
+        js_set(k, v)
+        return v
+    }
+
+    private fun js_getOrInsertComputed(cx: Context, scope: Scriptable, k: Any?, callback: Any?): Any? {
+        if (callback !is Callable) throw ScriptRuntime.typeErrorById("msg.isnt.function", ScriptRuntime.toString(callback), ScriptRuntime.typeOf(callback))
+        val entry = entries.getEntry(k)
+        if (entry != null) return entry.value()
+        val key = if (k is Number && k.toDouble() == 0.0) ScriptRuntime.zeroObj else k
+        val value = callback.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(key))
+        // The callback may have stored a value of its own, which this replaces.
+        js_set(key, value)
+        return value
+    }
+
     private fun js_delete(arg: Any?): Any = entries.deleteEntry(arg)
 
     private fun js_get(arg: Any?): Any? {
@@ -76,6 +95,8 @@ public class NativeMap : ScriptableObject() {
             constructor.definePrototypeMethod(scope, "delete", 1, SerializableCallable { _, _, thisObj, args -> realThis(thisObj, "delete").js_delete(key(args)) })
             constructor.definePrototypeMethod(scope, "get", 1, SerializableCallable { _, _, thisObj, args -> realThis(thisObj, "get").js_get(key(args)) })
             constructor.definePrototypeMethod(scope, "has", 1, SerializableCallable { _, _, thisObj, args -> realThis(thisObj, "has").js_has(key(args)) })
+            constructor.definePrototypeMethod(scope, "getOrInsert", 2, SerializableCallable { _, _, thisObj, args -> realThis(thisObj, "getOrInsert").js_getOrInsert(key(args), if (args.size > 1) args[1] else Undefined.instance) })
+            constructor.definePrototypeMethod(scope, "getOrInsertComputed", 2, SerializableCallable { icx, s, thisObj, args -> realThis(thisObj, "getOrInsertComputed").js_getOrInsertComputed(icx, s, key(args), if (args.size > 1) args[1] else Undefined.instance) })
             constructor.definePrototypeMethod(scope, "clear", 0, SerializableCallable { _, _, thisObj, _ -> realThis(thisObj, "clear").js_clear() })
             constructor.definePrototypeMethod(scope, "keys", 0, SerializableCallable { _, s, thisObj, _ -> realThis(thisObj, "keys").js_iterator(s, NativeCollectionIterator.Type.KEYS) })
             constructor.definePrototypeMethod(scope, "values", 0, SerializableCallable { _, s, thisObj, _ -> realThis(thisObj, "values").js_iterator(s, NativeCollectionIterator.Type.VALUES) })

@@ -44,6 +44,21 @@ public class NativeWeakMap : ScriptableObject() {
         return this
     }
 
+    /** `getOrInsert` (ECMAScript 2026), with [compute] asked for the value of a new key. */
+    private inline fun getOrInsert(key: Any?, compute: () -> Any?): Any? {
+        if (!isValidKey(key)) throw ScriptRuntime.typeErrorById("msg.arg.not.object", ScriptRuntime.typeOf(key))
+        val present = entries.get(key!!)
+        if (present != null) return if (present === NULL_VALUE) null else present
+        val value = compute()
+        js_set(key, value)
+        return value
+    }
+
+    private fun js_getOrInsertComputed(cx: Context, scope: Scriptable, key: Any?, callback: Any?): Any? {
+        if (callback !is Callable) throw ScriptRuntime.typeErrorById("msg.isnt.function", ScriptRuntime.toString(callback), ScriptRuntime.typeOf(callback))
+        return getOrInsert(key) { callback.call(cx, scope, Undefined.SCRIPTABLE_UNDEFINED, arrayOf(key)) }
+    }
+
     public companion object {
         private const val CLASS_NAME = "WeakMap"
 
@@ -69,6 +84,12 @@ public class NativeWeakMap : ScriptableObject() {
             })
             constructor.definePrototypeMethod(scope, "get", 1, SerializableCallable { _, _, thisObj, args ->
                 realThis(thisObj, "get").js_get(NativeMap.key(args))
+            })
+            constructor.definePrototypeMethod(scope, "getOrInsert", 2, SerializableCallable { _, _, thisObj, args ->
+                realThis(thisObj, "getOrInsert").getOrInsert(NativeMap.key(args)) { if (args.size > 1) args[1] else Undefined.instance }
+            })
+            constructor.definePrototypeMethod(scope, "getOrInsertComputed", 2, SerializableCallable { icx, s, thisObj, args ->
+                realThis(thisObj, "getOrInsertComputed").js_getOrInsertComputed(icx, s, NativeMap.key(args), if (args.size > 1) args[1] else Undefined.instance)
             })
             constructor.definePrototypeMethod(scope, "has", 1, SerializableCallable { _, _, thisObj, args ->
                 realThis(thisObj, "has").js_has(NativeMap.key(args))
