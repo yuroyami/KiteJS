@@ -137,6 +137,35 @@ val e = runCatching { js.evaluate("throw 42") }.exceptionOrNull() as JsError
 e.value.asInt()   // 42
 ```
 
+## Modules
+
+`evaluateModule` runs a source as an ES module, with `import`, `export` and top-level `await`. The
+answer is the module's namespace object, which has a property for each export:
+
+```kotlin
+val sources = mapOf("lib/greet.js" to "export const greet = (name) => `hi ${'$'}name`")
+
+KiteJs(Rhino) {
+    moduleLoader = ModuleLoader { name -> sources[name] }
+}.use { js ->
+    val main = js.evaluateModule("import { greet } from './lib/greet.js'; export const text = greet('you')")
+    println(main["text"].asString())   // hi you
+}
+```
+
+The engine has no files and no network, so it asks the `ModuleLoader` for each module once. `load`
+gets the name and answers the source, or null when there is no such module. `resolve` turns what the
+`import` says into that name: `./` and `../` are paths from the importing module, whose name is the
+`fileName` of `evaluateModule`, and any other specifier is the name itself. Override it to look
+names up another way. Without a loader, an `import` throws a `ReferenceError`.
+
+- What a module throws comes out of `evaluateModule` as a `JsError`. A top-level `await` that still
+  waits when the Promise reactions have run does not keep the call: it returns, the exports that have
+  no value yet throw when they are read, and a later failure goes to `onUnhandledRejection`.
+- `import(name)` works in a module and in an ordinary script, and answers a promise of the namespace.
+- `import.meta.url` is the module's name.
+- Import attributes, as in `with { type: 'json' }`, are not supported.
+
 ## Running the same script more than once
 
 `compile` parses once and gives back a `JsScript` you can run as often as you like. Parsing is

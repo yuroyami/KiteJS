@@ -98,6 +98,11 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - `Symbol.dispose`, `Symbol.asyncDispose`, `DisposableStack`, `AsyncDisposableStack`, `SuppressedError` and the dispose methods of iterators are there. The `using` declaration is not.
 - The globals `queueMicrotask`, `atob` and `btoa` are there.
 - `Math.sumPrecise`, `JSON.rawJSON` and `JSON.isRawJSON` are there, and a reviver of `JSON.parse` gets a third argument with the `source` of the value.
+- Rhino: ES modules. `KiteJs.evaluateModule` runs a source with `import`, `export` and top-level `await`, and answers its
+  namespace object. `KiteJsConfig.moduleLoader` gives the engine the modules it imports. `import()` works in scripts too, and
+  `import.meta.url` is the name of the module (#261).
+- Rhino: a `var` and a `let` or `const` pattern of one block, switch or loop head may not bind the same name, and strict code may
+  not bind `eval` or `arguments` with a pattern.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

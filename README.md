@@ -38,7 +38,7 @@ number formatting are all computed inside the engine. It runs ES5.1 and most of 
 `let` and `const`, arrow functions, destructuring, classes with private and static members,
 `Symbol`, `Map`, `Set`, generators, `Promise`, async functions, async generators and `for await`,
 iterator helpers, `Proxy`, `Reflect`, `BigInt`, `WeakRef`, typed arrays over resizable and shared
-buffers with `Atomics`, optional chaining and the full regular expression syntax. It does not run
+buffers with `Atomics`, optional chaining, the full regular expression syntax and ES
 modules.
 
 **QuickJS** is QuickJS-ng 0.17.0, the C engine, compiled in: a static library on Kotlin/Native, a

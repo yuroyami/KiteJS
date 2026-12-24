@@ -26,6 +26,9 @@ class MessageParityTest {
     private val addedByThePort = setOf(
         "msg.atob", "msg.btoa", "msg.bad.encoded.text", "msg.bad.option", "msg.stack.disposed", "msg.not.disposable",
         "msg.sum.not.number", "msg.json.raw",
+        // Modules.
+        "msg.import.attribute", "msg.import.meta", "msg.import.top", "msg.export.name", "msg.export.dup", "msg.export.undeclared",
+        "msg.module.load", "msg.module.no.export", "msg.module.ambiguous", "msg.module.stopped",
         "msg.missing.argument", "msg.typed.array.abstract.ctor", "msg.func.decl.not.in.block", "msg.define.refused",
         // Classes, private names, new.target and super.
         "msg.class.dup.ctor", "msg.class.extends", "msg.class.extends.proto", "msg.class.field.name",

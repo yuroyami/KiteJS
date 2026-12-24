@@ -43,6 +43,20 @@ public abstract class KiteJs @InternalKiteJsApi constructor() : AutoCloseable {
     @Throws(JsException::class)
     public abstract fun evaluate(source: String, fileName: String = "<eval>"): JsValue
 
+    /**
+     * Runs [source] as a module, which can `import` what [KiteJsConfig.moduleLoader] finds, and
+     * answers its namespace object: a property for each export, and `default` for the default one.
+     * [fileName] is the module's name, from which its relative imports are resolved. A module
+     * evaluated under a name that another one has takes its place for later imports.
+     *
+     * Throws what the module or one it imports threw. When a top-level `await` still waits once the
+     * Promise reactions have run, this returns with the exports as they are, some of which may have
+     * no value yet, and a later failure goes to [KiteJsConfig.onUnhandledRejection].
+     */
+    @Throws(JsException::class)
+    public open fun evaluateModule(source: String, fileName: String = "<module>"): JsObject =
+        throw JsEngineError("${engine.name} has no modules")
+
     /** Parses [source] once so it can be run many times. */
     @Throws(JsException::class)
     public abstract fun compile(source: String, fileName: String = "<script>"): JsScript

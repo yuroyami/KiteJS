@@ -24,7 +24,7 @@ public object AbstractEcmaObjectOperations {
      * symbol threw.
      */
     internal fun hasOwnPropertyKey(cx: Context, obj: Scriptable, key: Any): Boolean = when {
-        obj is NativeProxy || obj !is ScriptableObject -> obj.getOwnPropertyDescriptor(cx, key) != null
+        obj is NativeProxy || obj is ModuleNamespace || obj !is ScriptableObject -> obj.getOwnPropertyDescriptor(cx, key) != null
         key is Symbol -> (obj as? SymbolScriptable)?.has(key, obj) == true
         key is Int -> obj.has(key, obj)
         else -> obj.has(key.toString(), obj)
@@ -129,6 +129,7 @@ public object AbstractEcmaObjectOperations {
      */
     internal fun set(cx: Context, o: Scriptable, key: Any, value: Any?, receiver: Any?): Boolean = when {
         o is NativeProxy -> o.set(cx, key, value, receiver)
+        o is ModuleNamespace -> false
         o is NativeTypedArrayView && key !is Symbol -> o.set(cx, key, value, receiver) ?: ordinarySet(cx, o, key, value, receiver)
         else -> ordinarySet(cx, o, key, value, receiver)
     }
@@ -199,6 +200,7 @@ public object AbstractEcmaObjectOperations {
     /** O.[[Delete]](P) as a boolean: only an own property is looked at. */
     internal fun delete(cx: Context, o: Scriptable, key: Any): Boolean {
         if (o is NativeProxy) return o.delete(cx, key)
+        if (o is ModuleNamespace && key !is Symbol) return !o.has(key.toString(), o)
         val desc = o.getOwnPropertyDescriptor(cx, key) ?: return true
         if (!ScriptableObject.isTrue(desc.configurable)) return false
         when (key) {
@@ -238,7 +240,7 @@ public object AbstractEcmaObjectOperations {
      * own property, which tells the same without building a descriptor.
      */
     internal fun isOwnEnumerable(cx: Context, o: Scriptable, key: Any): Boolean {
-        if (o is NativeProxy) return o.getOwnPropertyDescriptor(cx, key)?.isEnumerable == true
+        if (o is NativeProxy || o is ModuleNamespace) return o.getOwnPropertyDescriptor(cx, key)?.isEnumerable == true
         if (o !is ScriptableObject) {
             return o.getOwnPropertyDescriptor(cx, key)?.isEnumerable == true
         }

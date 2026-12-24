@@ -3224,7 +3224,7 @@ public object ScriptRuntime {
             val id = ids[x.index++]
             if (x.used?.contains(id) == true) continue
             if (id is Symbol) continue
-            if (obj is NativeProxy) {
+            if (obj is NativeProxy || obj is ModuleNamespace) {
                 // EnumerateObjectProperties (ES 14.7.5.9) reads a key's attributes from [[GetOwnProperty]]
                 // as the loop reaches it: no property, and the key is skipped; one, and it hides the
                 // prototypes' key of the same name, and is handed out when it is enumerable. A check with
@@ -3394,7 +3394,7 @@ public object ScriptRuntime {
     /** Puts a declared function into the scope it belongs to. */
     public fun initFunction(cx: Context, scope: Scriptable, function: JSFunction, type: Int, fromEvalCode: Boolean) {
         if (type == FunctionNode.FUNCTION_STATEMENT) {
-            val name = function.functionName
+            val name = function.descriptor.name
             if (name.isNotEmpty()) {
                 if (!fromEvalCode) ScriptableObject.defineProperty(scope, name, function, ScriptableObject.PERMANENT)
                 else if (scope is EvalScope) scope.initializeFunction(cx, name, function)

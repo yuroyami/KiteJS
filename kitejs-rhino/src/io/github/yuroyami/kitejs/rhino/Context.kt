@@ -109,6 +109,30 @@ public open class Context internal constructor(public val factory: ContextFactor
         unhandledPromiseTracker.enable(track)
     }
 
+    /** Where the text of a module comes from. Null when the host gives none, and then every import fails. */
+    internal var moduleHost: ModuleHost? = null
+
+    /** Set for the call that makes the scope of a module, see [ModuleRecord.link]. */
+    internal var moduleBeingLinked: ModuleRecord? = null
+
+    /**
+     * Compiles a module to a script that answers its body as a function, see [Parser.parseModule].
+     * A parse error is a `SyntaxError` object for [forScript], and an [EvaluatorException] for the host.
+     */
+    internal fun compileModule(source: String, name: String, syntax: ModuleSyntax, forScript: Boolean): Script {
+        val compilerEnv = CompilerEnvirons()
+        compilerEnv.initFromContext(this)
+        val reporter = if (forScript) DefaultErrorReporter.forEval(compilerEnv.errorReporter) else compilerEnv.errorReporter
+        val ast = Parser(compilerEnv, reporter).parseModule(source, name, syntax)
+        val tree = IRFactory(compilerEnv, name, source, reporter).transformTree(ast)!!
+        if (compilerEnv.generatingSource) {
+            tree.rawSource = source
+            tree.setRawSourceBounds(0, source.length)
+        }
+        val evaluator = createInterpreter()
+        return evaluator.createScriptObject(evaluator.compile(compilerEnv, tree, source, false), null)
+    }
+
     internal var activationNames: MutableSet<String>? = null
 
     /** The interpreter's current frame, when one is running. */

@@ -198,7 +198,7 @@ public open class JSFunction(
 
     public fun hasFunctionNamed(name: String): Boolean = descriptor.hasFunctionNamed(name)
 
-    override val functionName: String get() = descriptor.name
+    override val functionName: String get() = if (descriptor.name == ModuleSyntax.DEFAULT_BINDING) "default" else descriptor.name
 
     public fun resumeGenerator(cx: Context, scope: Scriptable, operation: Int, state: Any?, value: Any?): Any? =
         descriptor.code!!.resume(cx, this, state, scope, operation, value)

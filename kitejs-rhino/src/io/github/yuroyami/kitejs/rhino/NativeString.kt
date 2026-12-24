@@ -942,7 +942,11 @@ internal class NativeString internal constructor(private val string: CharSequenc
         }
 
         private fun js_isWellFormed(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            val str = ScriptRuntime.toCharSequence(coercibleThis(cx, thisObj, "isWellFormed"))
+            return isWellFormed(ScriptRuntime.toCharSequence(coercibleThis(cx, thisObj, "isWellFormed")))
+        }
+
+        /** Whether [str] holds no lone surrogate. */
+        internal fun isWellFormed(str: CharSequence): Boolean {
             val len = str.length
             var foundLeadingSurrogate = false
             for (i in 0 until len) {

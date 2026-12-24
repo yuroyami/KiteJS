@@ -94,6 +94,12 @@ public open class KiteJsConfig @InternalKiteJsApi constructor() {
      */
     public var interruptWhen: (() -> Boolean)? = null
 
+    /**
+     * Where [KiteJs.evaluateModule] and `import()` get the modules a script imports. Null, the
+     * default, gives none, so every import fails with a `ReferenceError`.
+     */
+    public var moduleLoader: ModuleLoader? = null
+
     /** Makes the built-ins read-only, so a script cannot redefine `Array.prototype.push`. */
     public var sealBuiltins: Boolean = false
 

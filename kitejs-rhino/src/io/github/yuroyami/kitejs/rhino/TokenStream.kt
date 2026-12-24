@@ -956,7 +956,8 @@ internal class TokenStream(
 
                 '<'.code -> {
                     /* NB:treat HTML begin-comment as comment-till-eol */
-                    if (matchChar('!'.code)) {
+                    // A module has no HTML comments (ECMAScript 2015, B.1.3).
+                    if (!parser.isModule && matchChar('!'.code)) {
                         if (matchChar('-'.code)) {
                             if (matchChar('-'.code)) {
                                 tokenStartLastLineEnd = lastLineEnd
@@ -1098,7 +1099,7 @@ internal class TokenStream(
                         if (!dirtyLine) {
                             // treat HTML end-comment after possible whitespace after line
                             // start as comment-until-eol
-                            if (matchChar('>'.code)) {
+                            if (!parser.isModule && matchChar('>'.code)) {
                                 markCommentStart("--")
                                 skipLine()
                                 commentType = Token.CommentType.HTML
@@ -1857,6 +1858,25 @@ internal class TokenStream(
         if (after >= sourceEnd) return true
         val c = sourceString[after].code
         return !(c == '$'.code || c == '_'.code || c == '\\'.code || Characters.isUnicodeIdentifierPart(c))
+    }
+
+    /** Whether the next token from [from] is a `.` or a `(`, as after the `import` of an expression. */
+    internal fun dotOrParenFollows(from: Int): Boolean {
+        var i = from
+        while (i < sourceEnd) {
+            val c = sourceString[i].code
+            when {
+                ScriptRuntime.isJSLineTerminator(c) || isJSSpace(c) || isJSFormatChar(c) -> i++
+                sourceString.startsWith("//", i) -> while (i < sourceEnd && !ScriptRuntime.isJSLineTerminator(sourceString[i].code)) i++
+                sourceString.startsWith("/*", i) -> {
+                    val close = sourceString.indexOf("*/", i + 2)
+                    if (close < 0) return false
+                    i = close + 2
+                }
+                else -> return c == '.'.code || c == '('.code
+            }
+        }
+        return false
     }
 
     /** Non-consuming lookahead for contextual `let`, including comments and line terminators. */

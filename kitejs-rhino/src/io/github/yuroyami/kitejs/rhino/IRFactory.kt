@@ -33,6 +33,7 @@ import io.github.yuroyami.kitejs.rhino.ast.GeneratorExpression
 import io.github.yuroyami.kitejs.rhino.ast.GeneratorExpressionLoop
 import io.github.yuroyami.kitejs.rhino.ast.GeneratorMethodDefinition
 import io.github.yuroyami.kitejs.rhino.ast.IfStatement
+import io.github.yuroyami.kitejs.rhino.ast.ImportExpression
 import io.github.yuroyami.kitejs.rhino.ast.InfixExpression
 import io.github.yuroyami.kitejs.rhino.ast.Jump
 import io.github.yuroyami.kitejs.rhino.ast.KeywordLiteral
@@ -191,6 +192,7 @@ public class IRFactory(
             Token.WITH -> return transformWith(node as WithStatement)
             Token.YIELD, Token.YIELD_STAR -> return transformYield(node as Yield)
             Token.AWAIT -> return transformAwait(node as AwaitExpression)
+            Token.IMPORT -> return transformImport(node as ImportExpression)
         }
 
         return transformByClass(node)
@@ -1313,6 +1315,13 @@ public class IRFactory(
             node.column,
             keepsResult = completionValues != null && node.finallyBlock in completionValues!!.leftByJump,
         )
+    }
+
+    private fun transformImport(node: ImportExpression): Node {
+        val specifier = node.specifier ?: return parser.createName(ModuleSyntax.META_BINDING)
+        val result = Node(Token.IMPORT, transform(specifier), node.options?.let { transform(it) } ?: Node(Token.UNDEFINED))
+        result.setLineColumnNumber(node.lineno, node.column)
+        return result
     }
 
     private fun transformUnary(node: UnaryExpression): Node {

@@ -603,6 +603,7 @@ public open class Node : Iterable<Node> {
         Token.YIELD,
         Token.YIELD_STAR,
         Token.AWAIT,
+        Token.IMPORT,
         -> true
 
         else -> false

@@ -206,7 +206,10 @@ internal abstract class Icode {
         const val Icode_RESULT_SAVE = Icode_LINE4 - 1
         const val Icode_RESULT_RESTORE = Icode_RESULT_SAVE - 1
 
-        const val MIN_ICODE = Icode_RESULT_RESTORE
+        // import(specifier, options), with both on the stack.
+        const val Icode_DYNAMIC_IMPORT = Icode_RESULT_RESTORE - 1
+
+        const val MIN_ICODE = Icode_DYNAMIC_IMPORT
 
         // The steps of Icode_DESTRUCTURE.
         const val DESTRUCTURE_OPEN = 0
@@ -390,6 +393,7 @@ internal abstract class Icode {
             Icode_LINE4 -> "LINE4"
             Icode_RESULT_SAVE -> "RESULT_SAVE"
             Icode_RESULT_RESTORE -> "RESULT_RESTORE"
+            Icode_DYNAMIC_IMPORT -> "DYNAMIC_IMPORT"
             Icode_ENUM_CLOSE -> "ENUM_CLOSE"
                 // An icode with no name.
                 else -> throw IllegalStateException(bytecode.toString())

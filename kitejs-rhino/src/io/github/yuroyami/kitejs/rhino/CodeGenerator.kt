@@ -904,6 +904,12 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 if (type == Token.YIELD) addToken(Token.YIELD) else addIcode(Icode_YIELD_STAR)
                 addLineOperand(node.lineno)
             }
+            Token.IMPORT -> {
+                visitExpression(child!!, 0)
+                visitExpression(child.next!!, 0)
+                addIcode(Icode.Icode_DYNAMIC_IMPORT)
+                stackChange(-1)
+            }
             Token.AWAIT -> {
                 visitExpression(child!!, 0)
                 if (node.lineno >= Icode.WIDE_LINE) updateLineNumber(node)

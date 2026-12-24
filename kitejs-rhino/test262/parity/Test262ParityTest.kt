@@ -1970,7 +1970,7 @@ class Test262ParityTest {
                 skipped++
                 continue
             }
-            // Neither engine has modules. An async test runs to the end of its microtasks and
+            // Upstream has no modules, so Test262ModuleTest runs these. An async test runs to the end of its microtasks and
             // reports through $DONE on both.
             if (meta.hasFlag("module")) {
                 exclusions.append(relative).append("\tmodule\n")

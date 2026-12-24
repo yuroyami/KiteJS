@@ -1986,6 +1986,15 @@ public class Interpreter : Evaluator {
                     ScriptableObject.defineProperty(lexical.prototype!!, function.functionName, function, ScriptableObject.PERMANENT)
                     return null
                 }
+                Icode.Icode_DYNAMIC_IMPORT -> {
+                    var options = stack[state.stackTop]
+                    if (options === DBL_MRK) options = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    stack[state.stackTop--] = null
+                    var specifier = stack[state.stackTop]
+                    if (specifier === DBL_MRK) specifier = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    stack[state.stackTop] = Modules.importDynamically(cx, frame.scope!!, frame.fnOrScript.descriptor!!.sourceName, specifier, options)
+                    return null
+                }
                 Icode_RESULT_SAVE -> {
                     val local = state.indexReg + frame.idata.itsMaxVars
                     stack[local] = frame.result
@@ -2549,6 +2558,19 @@ public class Interpreter : Evaluator {
             val generatorFrame = captureFrameForGenerator(frame)
             generatorFrame.frozen = true
             val fn = generatorFrame.fnOrScript as JSFunction
+            val module = cx.moduleBeingLinked
+            if (module != null) {
+                // The body runs to the await that linking put at its start, see Parser.parseModule.
+                cx.moduleBeingLinked = null
+                val activation = cx.currentActivationCall
+                ScriptRuntime.exitActivationFunction(cx)
+                try {
+                    module.started(cx, generatorFrame, frame.scope!!)
+                } finally {
+                    ScriptRuntime.enterActivationFunction(cx, activation!!)
+                }
+                return
+            }
             if (fn.descriptor.isAsyncFunction) {
                 // The call returns the promise once the body has run to its first await.
                 val driver = AsyncFunctionDriver(generatorFrame, ScriptableObject.getTopLevelScope(frame.scope!!), fn.descriptor.isStrict, cx)

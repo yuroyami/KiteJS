@@ -23,6 +23,7 @@ import io.github.yuroyami.kitejs.api.JsUndefined
 import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.api.KiteJs
+import io.github.yuroyami.kitejs.api.ModuleLoader
 import io.github.yuroyami.kitejs.rhino.AsmReport
 import io.github.yuroyami.kitejs.rhino.Callable
 import io.github.yuroyami.kitejs.rhino.Context
@@ -33,6 +34,8 @@ import io.github.yuroyami.kitejs.rhino.Intrinsics
 import io.github.yuroyami.kitejs.rhino.JavaScriptException
 import io.github.yuroyami.kitejs.rhino.LambdaConstructor
 import io.github.yuroyami.kitejs.rhino.LambdaFunction
+import io.github.yuroyami.kitejs.rhino.ModuleHost
+import io.github.yuroyami.kitejs.rhino.ModuleRecord
 import io.github.yuroyami.kitejs.rhino.NativeArray
 import io.github.yuroyami.kitejs.rhino.NativeConsole
 import io.github.yuroyami.kitejs.rhino.NativeError
@@ -82,6 +85,25 @@ internal class RhinoKiteJs private constructor(
 
     override fun evaluate(source: String, fileName: String): JsValue =
         call(top = false) { toJs(cx.evaluateString(scope, source, fileName, 1)) }
+
+    override fun evaluateModule(source: String, fileName: String): JsObject {
+        lateinit var module: ModuleRecord
+        var failure: Any? = Scriptable.NOT_FOUND
+        var returned = false
+        call {
+            val (record, promise) = ModuleRecord.registryOf(scope).evaluate(cx, fileName, source)
+            module = record
+            // Whoever sees the failure first reports it: this call, or the hook once it is over.
+            NativePromise.await(cx, scope, promise, hostHandler {}, hostHandler {
+                if (returned) NativePromise.newIntrinsic(cx, scope).rejectFromEngine(cx, scope, it) else failure = it
+            })
+        }
+        returned = true
+        return call(drain = false) {
+            if (failure !== Scriptable.NOT_FOUND) throw module.failureCause ?: JavaScriptException(failure, null, 0)
+            RhinoObject(this, module.namespace(cx))
+        }
+    }
 
     override fun compile(source: String, fileName: String): JsScript =
         call(top = false, drain = false) { RhinoScript(this, cx.compileString(source, fileName, 1)) }
@@ -272,6 +294,11 @@ internal class RhinoKiteJs private constructor(
         throw JavaScriptException(toRhino(e.value), null, 0)
     }
 
+    private fun moduleHostOf(loader: ModuleLoader) = object : ModuleHost {
+        override fun resolve(specifier: String, referrer: String): String = host { loader.resolve(specifier, referrer) }
+        override fun load(name: String): String? = host { loader.load(name) }
+    }
+
     private fun wrongThread(): JsEngineError =
         JsEngineError("this engine belongs to the thread that opened it; use it and close it there")
 
@@ -437,7 +464,9 @@ internal class RhinoKiteJs private constructor(
                     else cx.initStandardObjects(null, config.sealBuiltins)
                 config.console?.let { NativeConsole.init(scope, config.sealBuiltins, consoleOf(it)) }
                 if (config.onUnhandledRejection != null) cx.trackUnhandledPromiseRejections(true)
-                RhinoKiteJs(factory, cx, scope, config.onUnhandledRejection)
+                val engine = RhinoKiteJs(factory, cx, scope, config.onUnhandledRejection)
+                config.moduleLoader?.let { cx.moduleHost = engine.moduleHostOf(it) }
+                engine
             } catch (e: Throwable) {
                 Context.exit()
                 throw when (e) {

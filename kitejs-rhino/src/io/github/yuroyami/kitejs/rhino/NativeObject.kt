@@ -176,7 +176,7 @@ public open class NativeObject : ScriptableObject {
             var result: Boolean
             // A proxy answers through [[GetOwnProperty]], its getOwnPropertyDescriptor trap; upstream
             // asked the has trap, which also sees inherited properties.
-            if (thisObj is NativeProxy) {
+            if (thisObj is NativeProxy || thisObj is ModuleNamespace) {
                 return ScriptRuntime.wrapBoolean(AbstractEcmaObjectOperations.isOwnEnumerable(cx, thisObj, key))
             }
             if (key is Symbol) {

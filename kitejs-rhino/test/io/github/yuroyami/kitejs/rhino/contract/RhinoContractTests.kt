@@ -11,6 +11,7 @@ import io.github.yuroyami.kitejs.testkit.ErrorsContract
 import io.github.yuroyami.kitejs.testkit.HandlesContract
 import io.github.yuroyami.kitejs.testkit.HostBindingContract
 import io.github.yuroyami.kitejs.testkit.LocaleNumbersContract
+import io.github.yuroyami.kitejs.testkit.ModulesContract
 import io.github.yuroyami.kitejs.testkit.PromisesContract
 import io.github.yuroyami.kitejs.testkit.ValuesContract
 
@@ -23,6 +24,8 @@ class RhinoHandlesTest : HandlesContract<RhinoConfig>(Rhino)
 class RhinoHostBindingTest : HostBindingContract<RhinoConfig>(Rhino)
 
 class RhinoErrorsTest : ErrorsContract<RhinoConfig>(Rhino)
+
+class RhinoModulesTest : ModulesContract<RhinoConfig>(Rhino)
 
 class RhinoPromisesTest : PromisesContract<RhinoConfig>(Rhino)
 

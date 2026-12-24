@@ -26,6 +26,7 @@ def parity(args):
     jvm_args = f"{HEAP} -Dtest262.filter={args.filter} -Dtest262.root={args.root}"
     subprocess.run([KOTLIN, "test", "-m", "kitejs-rhino", "-p", "jvm",
                     "--include-classes=io.github.yuroyami.kitejs.rhino.Test262ParityTest",
+                    "--include-classes=io.github.yuroyami.kitejs.rhino.Test262ModuleTest",
                     f"--jvm-args={jvm_args}"], cwd=ROOT, env=env, check=True)
     subprocess.run([PYTHON, str(ROOT / "tools/test262-corpus.py"), "pack", "--corpus", str(args.root)],
                    cwd=ROOT, check=True)

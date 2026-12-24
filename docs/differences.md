@@ -15,7 +15,8 @@ These are syntax errors. A script using any of them will not even parse.
 
 | Not supported | Write instead |
 |---|---|
-| `import` and `export` | Nothing. Concatenate the sources, or bind a loader function yourself |
+| `import` and `export` in a script | Run the source with `evaluateModule`, see [Modules](evaluating.md#modules) |
+| `import ... with { type: 'json' }` | Import a module that exports the value |
 | `return` outside a function | Wrap the script in a function and call it |
 
 Spread and rest work in an array literal, an object literal, an argument list and a

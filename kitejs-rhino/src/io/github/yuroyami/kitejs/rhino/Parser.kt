@@ -38,6 +38,7 @@ import io.github.yuroyami.kitejs.rhino.ast.GeneratorExpressionLoop
 import io.github.yuroyami.kitejs.rhino.ast.GeneratorMethodDefinition
 import io.github.yuroyami.kitejs.rhino.ast.IdeErrorReporter
 import io.github.yuroyami.kitejs.rhino.ast.IfStatement
+import io.github.yuroyami.kitejs.rhino.ast.ImportExpression
 import io.github.yuroyami.kitejs.rhino.ast.InfixExpression
 import io.github.yuroyami.kitejs.rhino.ast.Jump
 import io.github.yuroyami.kitejs.rhino.ast.KeywordLiteral
@@ -621,7 +622,382 @@ public class Parser(
         }
     }
 
+    /** The import and export declarations of the module being parsed, null for a script. */
+    private var module: ModuleSyntax? = null
+
+    internal val isModule: Boolean get() = module != null
+
+    /** The function the body of the module becomes. */
+    private var moduleBody: FunctionNode? = null
+
+    /** The functions declared at the top level of the module, which are lexical there (16.2.1.5). */
+    private val moduleFunctions = HashSet<String>()
+
+    /** The names the `var` patterns of the module bind. */
+    private val moduleVarPatternNames = HashSet<String>()
+
+    /** Set while the function of an `export default` is parsed, which needs no name. */
+    private var defaultExportFunction = false
+
+    /**
+     * Parses a module. The tree is a script whose one statement is an async arrow function with the
+     * body of the module, and [syntax] takes what its imports and exports say. The body starts with
+     * an `await` that is not in the source: the call that links the module stops there, with the
+     * scope made and the functions in it, and evaluating the module goes on behind it.
+     */
+    internal fun parseModule(sourceString: String, sourceURI: String?, syntax: ModuleSyntax): AstRoot {
+        module = syntax
+        return parse(sourceString, sourceURI, 1)
+    }
+
+    private fun parseModuleBody(): AstRoot {
+        val syntax = module!!
+        val root = AstRoot(0)
+        currentScriptOrFn = root
+        currentScope = root
+        root.isInStrictMode = true
+        inUseStrictDirective = true
+        val baseLineno = ts.lineno
+        val function = FunctionNode(0)
+        moduleBody = function
+        function.functionType = FunctionNode.ARROW_FUNCTION
+        function.isAsync = true
+        function.isInStrictMode = true
+        function.requiresActivation = true
+        function.setParens(0, 0)
+        function.parsingBody = true
+        val body = Block(0)
+        body.setLineColumnNumber(1, 0)
+        val start = AwaitExpression(0, 0, KeywordLiteral(0, 0, Token.NULL))
+        start.setLineColumnNumber(1, 0)
+        body.addStatement(ExpressionStatement(start, false))
+        val savedVars = PerFunctionVariables(function)
+        awaitContext = AWAIT_OPERATOR
+        try {
+            while (peekToken() > Token.EOF) {
+                val n = try {
+                    moduleItem(syntax)
+                } catch (e: ParserException) {
+                    break
+                }
+                body.addStatement(n)
+            }
+            finishBlockFunctionDeclarations(function, true)
+        } finally {
+            awaitContext = AWAIT_NAME
+            savedVars.restore()
+        }
+        finishModuleSyntax(syntax, function)
+        val end = maxOf(ts.tokenEnd, 0)
+        body.length = end
+        function.body = body
+        function.length = end
+        function.setRawSourceBounds(0, end)
+        function.sourceName = sourceURI
+        function.baseLineno = 1
+        function.endLineno = ts.lineno
+        function.setLineColumnNumber(1, 0)
+        reportErrorsIfExists(baseLineno)
+        val statement = ExpressionStatement(function, true)
+        statement.setLineColumnNumber(1, 0)
+        root.addChildToBack(statement)
+        statement.parent = root
+        root.length = end
+        root.sourceName = sourceURI
+        root.baseLineno = baseLineno
+        root.endLineno = ts.lineno
+        return root
+    }
+
+    /** ModuleItem (ECMAScript 2015, 16.2): a statement list item, an import or an export. */
+    private fun moduleItem(syntax: ModuleSyntax): AstNode {
+        val tt = peekToken()
+        if (tt == Token.FUNCTION) {
+            consumeToken()
+            return function(FunctionNode.FUNCTION_STATEMENT)
+        }
+        if (tt == Token.NAME && asyncFunctionFollows()) return asyncFunction(FunctionNode.FUNCTION_STATEMENT)
+        if (tt == Token.RESERVED && !ts.identifierEscaped) {
+            if (ts.string == "export") return exportDeclaration(syntax)
+            if (ts.string == "import" && !ts.dotOrParenFollows(ts.textEnd)) return importDeclaration(syntax)
+        }
+        return statementListItem()
+    }
+
+    private fun isContextualWord(tt: Int, word: String): Boolean = tt == Token.NAME && word == ts.string && !ts.identifierEscaped
+
+    private fun moduleSyntaxError(): Nothing {
+        reportError("msg.syntax")
+        throw ParserException()
+    }
+
+    private fun mustMatchWord(word: String) {
+        if (!isContextualWord(peekToken(), word)) moduleSyntaxError()
+        consumeToken()
+    }
+
+    /** An empty statement for a declaration that has nothing to run. */
+    private fun endOfModuleDeclaration(pos: Int): AstNode {
+        val statement = EmptyStatement(pos, ts.tokenEnd - pos)
+        statement.setLineColumnNumber(lineNumber(), columnNumber())
+        autoInsertSemicolon(statement)
+        return statement
+    }
+
+    private fun importDeclaration(syntax: ModuleSyntax): AstNode {
+        consumeToken()
+        val pos = ts.tokenBeg
+        if (peekToken() == Token.STRING) {
+            syntax.requests.add(moduleSpecifier())
+            return endOfModuleDeclaration(pos)
+        }
+        val names = ArrayList<Pair<String?, String>>() // the imported name, null for the namespace, and the local one
+        var more = true
+        if (peekToken() == Token.NAME) {
+            names.add("default" to importedBinding())
+            more = matchToken(Token.COMMA, true)
+        }
+        if (more) {
+            if (matchToken(Token.MUL, true)) {
+                mustMatchWord("as")
+                names.add(null to importedBinding())
+            } else {
+                if (!matchToken(Token.LC, true)) moduleSyntaxError()
+                while (!matchToken(Token.RC, true)) {
+                    val plain = peekToken() == Token.NAME
+                    val nameStart = ts.tokenBeg
+                    val name = moduleExportName()
+                    if (isContextualWord(peekToken(), "as")) {
+                        consumeToken()
+                        names.add(name to importedBinding())
+                    } else {
+                        if (!plain) moduleSyntaxError()
+                        checkImportedBinding(nameStart, name)
+                        names.add(name to name)
+                    }
+                    if (!matchToken(Token.COMMA, true) && peekToken() != Token.RC) moduleSyntaxError()
+                }
+            }
+        }
+        mustMatchWord("from")
+        val request = moduleSpecifier()
+        syntax.requests.add(request)
+        for ((name, local) in names) {
+            if (syntax.imports.put(local, ModuleSyntax.Binding(request, name)) != null) addError("msg.let.redecl", local)
+        }
+        return endOfModuleDeclaration(pos)
+    }
+
+    private fun importedBinding(): String {
+        if (peekToken() != Token.NAME) moduleSyntaxError()
+        consumeToken()
+        val name = ts.string!!
+        checkImportedBinding(ts.tokenBeg, name)
+        return name
+    }
+
+    private fun checkImportedBinding(pos: Int, name: String) {
+        rejectEscapedReservedWord(pos, name)
+        if (name == "eval" || name == "arguments") reportError("msg.bad.id.strict", name)
+        if (name == "undefined") undefinedMayBeShadowed = true
+    }
+
+    /** The specifier after `from`, with its import attributes, none of which is supported. */
+    private fun moduleSpecifier(): String {
+        if (peekToken() != Token.STRING) moduleSyntaxError()
+        consumeToken()
+        val specifier = createStringLiteral().value!!
+        if (matchToken(Token.WITH, true)) {
+            if (!matchToken(Token.LC, true)) moduleSyntaxError()
+            val keys = HashSet<String>()
+            while (!matchToken(Token.RC, true)) {
+                val key = moduleExportName()
+                if (!keys.add(key)) reportError("msg.syntax")
+                if (!matchToken(Token.COLON, true) || !matchToken(Token.STRING, true)) moduleSyntaxError()
+                reportError("msg.import.attribute", key)
+                if (!matchToken(Token.COMMA, true) && peekToken() != Token.RC) moduleSyntaxError()
+            }
+        }
+        return specifier
+    }
+
+    /** ModuleExportName: any identifier name, or a string without a lone surrogate. */
+    private fun moduleExportName(): String {
+        val tt = peekToken()
+        if (tt != Token.NAME && tt != Token.STRING && !isKeywordToken(tt)) moduleSyntaxError()
+        consumeToken()
+        val name = ts.string!!
+        if (tt == Token.STRING && !NativeString.isWellFormed(name)) reportError("msg.export.name")
+        return name
+    }
+
+    private fun exportDeclaration(syntax: ModuleSyntax): AstNode {
+        consumeToken()
+        val pos = ts.tokenBeg
+        val tt = peekToken()
+        when {
+            tt == Token.MUL -> {
+                consumeToken()
+                var name: String? = null
+                if (isContextualWord(peekToken(), "as")) {
+                    consumeToken()
+                    name = moduleExportName()
+                }
+                mustMatchWord("from")
+                val request = moduleSpecifier()
+                syntax.requests.add(request)
+                if (name == null) syntax.starExports.add(request) else addExport(syntax, name) { syntax.indirectExports[name] = ModuleSyntax.Binding(request, null) }
+                return endOfModuleDeclaration(pos)
+            }
+            tt == Token.LC -> return exportClause(syntax, pos)
+            tt == Token.DEFAULT -> {
+                consumeToken()
+                return exportDefault(syntax)
+            }
+            tt == Token.VAR || tt == Token.CONST || tt == Token.LET || tt == Token.CLASS || tt == Token.NAME && letDeclarationFollows(true) -> {
+                val declaration = statementListItem()
+                if (declaration !is VariableDeclaration) moduleSyntaxError()
+                val names = ArrayList<String>()
+                for (variable in declaration.variables) boundNames(variable.target, names)
+                for (name in names) addLocalExport(syntax, name, name)
+                return declaration
+            }
+            tt == Token.FUNCTION || tt == Token.NAME && asyncFunctionFollows() -> {
+                val function = moduleItem(syntax) as FunctionNode
+                function.functionName?.identifier?.let { addLocalExport(syntax, it, it) }
+                return function
+            }
+            else -> moduleSyntaxError()
+        }
+    }
+
+    private inline fun addExport(syntax: ModuleSyntax, name: String, add: () -> Unit) {
+        if (syntax.exports(name)) addError("msg.export.dup", name) else add()
+    }
+
+    private fun addLocalExport(syntax: ModuleSyntax, name: String, local: String) = addExport(syntax, name) { syntax.localExports[name] = local }
+
+    private fun exportClause(syntax: ModuleSyntax, pos: Int): AstNode {
+        consumeToken()
+        class Item(val source: String, val exported: String, val start: Int, val isName: Boolean)
+        val items = ArrayList<Item>()
+        while (!matchToken(Token.RC, true)) {
+            val isName = peekToken() == Token.NAME
+            val start = ts.tokenBeg
+            val source = moduleExportName()
+            var exported = source
+            if (isContextualWord(peekToken(), "as")) {
+                consumeToken()
+                exported = moduleExportName()
+            }
+            items.add(Item(source, exported, start, isName))
+            if (!matchToken(Token.COMMA, true) && peekToken() != Token.RC) moduleSyntaxError()
+        }
+        if (isContextualWord(peekToken(), "from")) {
+            consumeToken()
+            val request = moduleSpecifier()
+            syntax.requests.add(request)
+            for (item in items) addExport(syntax, item.exported) { syntax.indirectExports[item.exported] = ModuleSyntax.Binding(request, item.source) }
+        } else {
+            for (item in items) {
+                if (item.isName) rejectEscapedReservedWord(item.start, item.source) else reportError("msg.syntax", item.start, item.source.length)
+                addLocalExport(syntax, item.exported, item.source)
+            }
+        }
+        return endOfModuleDeclaration(pos)
+    }
+
+    private fun exportDefault(syntax: ModuleSyntax): AstNode {
+        val tt = peekToken()
+        if (tt == Token.FUNCTION || tt == Token.NAME && asyncFunctionFollows()) {
+            defaultExportFunction = true
+            val function = moduleItem(syntax) as FunctionNode
+            addLocalExport(syntax, "default", function.functionName!!.identifier!!)
+            return function
+        }
+        val pos = ts.tokenBeg
+        val value: AstNode
+        val isClass = tt == Token.CLASS
+        if (isClass) {
+            consumeToken()
+            val declaration = classDeclaration(needsName = false)
+            if (declaration is VariableDeclaration) {
+                addLocalExport(syntax, "default", (declaration.variables[0].target as Name).identifier!!)
+                return declaration
+            }
+            value = declaration
+        } else {
+            value = assignExpr()
+        }
+        addLocalExport(syntax, "default", ModuleSyntax.DEFAULT_BINDING)
+        val length = getNodeEnd(value) - pos
+        defineSymbol(Token.CONST, ModuleSyntax.DEFAULT_BINDING)
+        val declaration = VariableDeclaration(pos, length)
+        declaration.type = Token.CONST
+        declaration.isStatement = true
+        val init = VariableInitializer(pos, length)
+        val target = Name(pos, ModuleSyntax.DEFAULT_BINDING)
+        target.setLineColumnNumber(value.lineno, value.column)
+        init.target = target
+        init.initializer = value
+        init.setLineColumnNumber(value.lineno, value.column)
+        declaration.addVariable(init)
+        declaration.setLineColumnNumber(value.lineno, value.column)
+        if (!isClass) autoInsertSemicolon(declaration)
+        return declaration
+    }
+
+    /** The checks that need the whole module, and an export of an import becomes an indirect one. */
+    private fun finishModuleSyntax(syntax: ModuleSyntax, function: FunctionNode) {
+        fun isDeclared(name: String) = 
+            function.getSymbol(name) != null || name in moduleVarPatternNames || function.patternNames?.contains(name) == true
+        for (name in syntax.imports.keys) if (isDeclared(name)) addError("msg.let.redecl", name)
+        for ((exported, local) in syntax.localExports.entries.toList()) {
+            val import = syntax.imports[local]
+            if (import != null) {
+                syntax.localExports.remove(exported)
+                syntax.indirectExports[exported] = import
+            } else if (!isDeclared(local)) {
+                addError("msg.export.undeclared", local)
+            }
+        }
+    }
+
+    /** What `await` is in a function that is not async: a name in a script, and no name in a module. */
+    private val awaitOutsideAsync: Int get() = if (module == null) AWAIT_NAME else AWAIT_IN_STATIC_BLOCK
+
+    /** `import(specifier)`, `import(specifier, options)` or `import.meta`, after the `import`. */
+    private fun importExpression(): AstNode {
+        val pos = ts.tokenBeg
+        val lineno = lineNumber()
+        val column = columnNumber()
+        var specifier: AstNode? = null
+        var options: AstNode? = null
+        if (matchToken(Token.DOT, true)) {
+            if (!isContextualWord(peekToken(), "meta")) moduleSyntaxError()
+            consumeToken()
+            if (module == null) reportError("msg.import.meta")
+        } else {
+            if (!matchToken(Token.LP, true)) {
+                reportError("msg.import.top")
+                return makeErrorNode()
+            }
+            allowingIn {
+                specifier = assignExpr()
+                if (matchToken(Token.COMMA, true) && peekToken() != Token.RP) {
+                    options = assignExpr()
+                    matchToken(Token.COMMA, true)
+                }
+            }
+            mustMatchToken(Token.RP, "msg.no.paren.arg", true)
+        }
+        val node = ImportExpression(pos, ts.tokenEnd - pos, specifier, options)
+        node.setLineColumnNumber(lineno, column)
+        return node
+    }
+
     private fun parse(): AstRoot {
+        if (module != null) return parseModuleBody()
         val pos = 0
         val root = AstRoot(pos)
         currentScriptOrFn = root
@@ -1103,6 +1479,10 @@ public class Parser(
             syntheticType = FunctionNode.FUNCTION_EXPRESSION
         }
 
+        if (defaultExportFunction) {
+            defaultExportFunction = false
+            if (name == null) name = Name(functionSourceStart, ModuleSyntax.DEFAULT_BINDING)
+        }
         if (syntheticType != FunctionNode.FUNCTION_EXPRESSION && name == null) {
             reportError("msg.no.function.name")
         }
@@ -1162,11 +1542,11 @@ public class Parser(
         inClassInitializer = false
         inStaticBlock = false
         try {
-            awaitContext = if (isAsync) AWAIT_IN_PARAMS else AWAIT_NAME
+            awaitContext = if (isAsync) AWAIT_IN_PARAMS else awaitOutsideAsync
             inFunctionParameters = true
             parseFunctionParams(fnNode)
             inFunctionParameters = false
-            awaitContext = if (isAsync) AWAIT_OPERATOR else AWAIT_NAME
+            awaitContext = if (isAsync) AWAIT_OPERATOR else awaitOutsideAsync
             val body = parseFunctionBody(type, fnNode)
             fnNode.body = body
             val end = functionSourceStart + body.position + body.length
@@ -1301,7 +1681,7 @@ public class Parser(
 
             // The body of a plain arrow function takes `await` as a name even inside an async
             // function; only its parameters are the enclosing function's (ECMAScript 2017, 14.2).
-            awaitContext = if (isAsync) AWAIT_OPERATOR else AWAIT_NAME
+            awaitContext = if (isAsync) AWAIT_OPERATOR else awaitOutsideAsync
             val body = parseFunctionBody(FunctionNode.ARROW_FUNCTION, fnNode)
             fnNode.body = body
             val end =
@@ -2034,6 +2414,7 @@ public class Parser(
                 if ("await" == ts.string && !ts.identifierEscaped && awaitContext == AWAIT_OPERATOR) {
                     // `for await` belongs to async functions and async generators (ECMAScript 2018, 14.7.5).
                     isForAwait = true
+                    noteModuleAwait()
                 } else if ("each" == ts.string && compilerEnv.languageVersion < Context.VERSION_ES6) {
                     isForEach = true
                     eachPos = ts.tokenBeg - forPos
@@ -2107,6 +2488,7 @@ public class Parser(
             if (mustMatchToken(Token.RP, "msg.no.paren.for.ctrl", true)) rp = ts.tokenBeg - forPos
 
             if (isForIn || isForOf) {
+                if (init is ImportExpression) reportError("msg.bad.for.in.lhs")
                 if (init is ParenthesizedExpression && removeParens(init) is DestructuringForm) reportError("msg.bad.for.in.lhs")
                 val fis = ForInLoop(forPos)
                 if (inUseStrictDirective) {
@@ -2854,6 +3236,26 @@ public class Parser(
         (scope.patternNames ?: HashSet<String>().also { scope.patternNames = it }).addAll(names)
     }
 
+    /**
+     * Checks the names of a declared pattern against what is around it. They get their symbols only
+     * in IRFactory, after the scopes that decide this are gone.
+     */
+    private fun declarePatternNames(declType: Int, pattern: AstNode) {
+        val names = ArrayList<String>()
+        boundNames(pattern, names)
+        val scope = currentScope!!
+        for (name in names) {
+            if (declType == Token.VAR) {
+                lexicalDeclarationAround(name)?.let { addError(it, name) }
+                noteVarNameInBlocks(name)
+                if (currentScriptOrFn === moduleBody) moduleVarPatternNames.add(name)
+            } else if (scope.varNamesWithin?.contains(name) == true) {
+                addError("msg.var.redecl", name)
+            }
+        }
+        if (declType != Token.VAR) (scope.patternNames ?: HashSet<String>().also { scope.patternNames = it }).addAll(names)
+    }
+
     private fun variablesIn(declType: Int, pos: Int, isStatement: Boolean): VariableDeclaration {
         var end: Int
         val pn = VariableDeclaration(pos)
@@ -2881,7 +3283,8 @@ public class Parser(
                     reportError("msg.bad.assign.left", kidPos, end - kidPos)
                 }
                 markDestructuring(destructuring)
-                if (declType != Token.VAR) notePatternNames(currentScope!!, destructuring)
+                checkStrictTarget(destructuring)
+                declarePatternNames(declType, destructuring)
             } else {
                 // Simple variable name.
                 val matchedName = mustMatchToken(Token.NAME, "msg.bad.var", true)
@@ -3011,6 +3414,14 @@ public class Parser(
             if (declType == Token.VAR && fn.parsingBody && name != null) fn.bodyVarNames.add(name)
         }
         val scope = currentScope!!.let { it.splitInto ?: it }
+        if (moduleBody != null && currentScriptOrFn === moduleBody && (declType == Token.VAR || declType == Token.FUNCTION && scope === moduleBody)) {
+            val declared = name!! in moduleFunctions || declType == Token.FUNCTION && scope.getSymbol(name) != null
+            if (declared) {
+                addError("msg.fn.redecl", name)
+                return
+            }
+            if (declType == Token.FUNCTION) moduleFunctions.add(name)
+        }
         if (declType == Token.FUNCTION && scope !== currentScriptOrFn &&
             compilerEnv.languageVersion >= Context.VERSION_ES6
         ) {
@@ -3172,6 +3583,7 @@ public class Parser(
                 Token.LET -> return "msg.let.redecl"
                 Token.CONST -> if (s !is ScriptNode) return "msg.const.redecl"
             }
+            if (s.patternNames?.contains(name) == true) return "msg.let.redecl"
             if (s is ScriptNode) break
             if (s.functionNamesWithin?.contains(name) == true) return "msg.fn.redecl"
             s = s.parentScope
@@ -3317,6 +3729,7 @@ public class Parser(
                 reportError("msg.syntax.invalid.assignment.lhs")
             }
             checkStrictTarget(target)
+            if (target is ImportExpression) reportError("msg.bad.assign.left")
 
             pn = Assignment(tt, pn, assignExpr(), opPos)
 
@@ -3662,11 +4075,16 @@ public class Parser(
         val column = columnNumber()
         if (ts.escapedNames.contains(pos)) reportError("msg.keyword.escaped", "await")
         if (awaitContext == AWAIT_IN_PARAMS) reportError("msg.await.params")
+        noteModuleAwait()
         val operand = unaryExpr()
         val node = AwaitExpression(pos, getNodeEnd(operand) - pos, operand)
         node.setLineColumnNumber(line, column)
         setRequiresActivation()
         return node
+    }
+
+    private fun noteModuleAwait() {
+        if (currentScriptOrFn === moduleBody) module?.hasAwait = true
     }
 
     /** The default branch of [unaryExpr], split out so the XML case can fall through to it. */
@@ -3781,6 +4199,7 @@ public class Parser(
         val nx = NewExpression(pos)
 
         val target = memberExpr(false)
+        if (target is ImportExpression && target.specifier != null) reportError("msg.syntax")
         var end = getNodeEnd(target)
         nx.target = target
         nx.setLineColumnNumber(lineno, column)
@@ -4288,6 +4707,7 @@ public class Parser(
 
             Token.RESERVED -> {
                 consumeToken()
+                if (ts.string == "import" && !ts.identifierEscaped && compilerEnv.languageVersion >= Context.VERSION_ES6) return importExpression()
                 reportError("msg.reserved.id", ts.string)
             }
 
@@ -4724,11 +5144,11 @@ public class Parser(
      * 2015, 13.1.3 and 14.5.15), so it becomes `let Name = class Name { ... }`, and the class keeps
      * a binding of its own for its body.
      */
-    private fun classDeclaration(): AstNode {
+    private fun classDeclaration(needsName: Boolean = true): AstNode {
         val pos = ts.tokenBeg
         val lineno = lineNumber()
         val column = columnNumber()
-        val cls = classDefinition(true)
+        val cls = classDefinition(true, needsName)
         val name = cls.className ?: return cls
         defineSymbol(Token.LET, name.identifier)
         val decl = VariableDeclaration(pos, getNodeEnd(cls) - pos)
@@ -4751,7 +5171,7 @@ public class Parser(
      * each static block become functions of their own, and a class without a constructor gets one
      * made up for it, which the runtime knows to only pass its arguments on.
      */
-    private fun classDefinition(isStatement: Boolean): ClassNode {
+    private fun classDefinition(isStatement: Boolean, needsName: Boolean = isStatement): ClassNode {
         if (currentToken != Token.CLASS) codeBug()
         val pos = ts.tokenBeg
         val lineno = lineNumber()
@@ -4768,7 +5188,7 @@ public class Parser(
                 val id = name.identifier
                 if ("eval" == id || "arguments" == id) reportError("msg.bad.id.strict", id)
                 pn.className = name
-            } else if (isStatement) {
+            } else if (needsName) {
                 reportError("msg.class.name")
             }
             if (matchToken(Token.EXTENDS, true)) {
@@ -5176,7 +5596,7 @@ public class Parser(
         inStaticBlock = staticBlock
         // A field initializer takes `await` as a name, as V8 does, and a static block reserves
         // it (ECMAScript 2022, 15.7.1).
-        awaitContext = if (staticBlock) AWAIT_IN_STATIC_BLOCK else AWAIT_NAME
+        awaitContext = if (staticBlock) AWAIT_IN_STATIC_BLOCK else awaitOutsideAsync
         return saved
     }
 
@@ -6227,6 +6647,7 @@ public class Parser(
      * name property: unlike a named function expression's, it binds nothing inside the function.
      */
     internal fun inferNameIfMissing(left: Any?, right: Node?, prefix: String?) {
+        if (left is Name && left.identifier == ModuleSyntax.DEFAULT_BINDING) return inferNameIfMissing(Name(left.position, "default"), right, prefix)
         if (compilerEnv.languageVersion < Context.VERSION_ES6) {
             return
         }
@@ -6562,7 +6983,7 @@ public class Parser(
      * 13.3.3). Upstream rejected every parenthesized element.
      */
     private fun patternTarget(element: AstNode, variableType: Int): AstNode {
-        if (element.getIntProp(Node.OPTIONAL_CHAINING, 0) != 0) reportError("msg.bad.assign.left")
+        if (element is ImportExpression || element.getIntProp(Node.OPTIONAL_CHAINING, 0) != 0) reportError("msg.bad.assign.left")
         if (element !is ParenthesizedExpression) return element
         val inner = removeParens(element)
         if (variableType != -1 || !(inner is Name || inner.type == Token.GETPROP || inner.type == Token.GETELEM)) {
