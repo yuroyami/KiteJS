@@ -260,7 +260,7 @@ public class EnUsNumberFormat private constructor(
             val upperCurrency = currency?.uppercase() ?: ""
             val mnfdDefault: Int
             val mxfdDefault: Int
-            if (style == Style.CURRENCY) {
+            if (style == Style.CURRENCY && notation == Notation.STANDARD) {
                 val digits = EnUsNumberData.currencyDigits(upperCurrency)
                 mnfdDefault = digits
                 mxfdDefault = digits
@@ -351,7 +351,8 @@ public class EnUsNumberFormat private constructor(
                 unit = unit ?: "",
                 unitDisplay = listOf("short", "narrow", "long").indexOf(unitDisplayName),
                 notation = notation,
-                compactLong = compactDisplay == "long",
+                // CLDR has the long words for a currency only beside its name.
+                compactLong = compactDisplay == "long" && (style != Style.CURRENCY || currencyDisplayName == "name"),
                 minimumIntegerDigits = mnid,
                 minimumFractionDigits = mnfd,
                 maximumFractionDigits = mxfd,
@@ -486,7 +487,7 @@ public class EnUsNumberFormat private constructor(
             if (!reader.toBoolean(value)) return Grouping.NONE
             return when (val s = reader.toJsString(value)) {
                 "min2" -> Grouping.MIN2
-                "auto" -> Grouping.AUTO
+                "auto" -> fallback // in compact notation "auto" is "min2" as well
                 "always" -> Grouping.ALWAYS
                 "true", "false" -> fallback
                 else -> throw NumberFormatOptionError(false, "Value $s out of range for Intl.NumberFormat options property useGrouping")

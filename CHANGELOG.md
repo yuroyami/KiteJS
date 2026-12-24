@@ -28,6 +28,8 @@ The notes of each release are also on the [releases page](https://github.com/yur
 - Rhino: a BigInt with many digits is read and printed in halves, and a radix that is a power of two in linear time (#320).
 - Rhino: `toString(radix)` no longer takes the radix modulo 2^32, `toJSON` gets the BigInt itself as `this`, and `JSON.parse` and `parseFloat` use the exact number parser of the engine (#366, #374, #378).
 - `JsValue.asDouble` reads only ASCII digits after `0x`, `0o` and `0b`, as scripts do (#368).
+- `Number.prototype.toLocaleString` and `Intl.NumberFormat` print a currency in scientific, engineering and
+  compact notation with ICU's digits, and follow CLDR 48 (#370).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

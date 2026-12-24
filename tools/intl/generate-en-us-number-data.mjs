@@ -20,8 +20,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.argv[2] ?? ".";
-const pkg = "kitejs-api/src/commonMain/kotlin/io/github/yuroyami/kitejs/api/format";
-const testPkg = "kitejs-api/src/commonTest/kotlin/io/github/yuroyami/kitejs/api/format";
+const pkg = "kitejs-api/src/io/github/yuroyami/kitejs/api/format";
+const testPkg = "kitejs-api/test/io/github/yuroyami/kitejs/api/format";
 
 const nf = (o) => new Intl.NumberFormat("en-US", o);
 const HEADER = `/* This Source Code Form is subject to the terms of the Mozilla Public
@@ -286,7 +286,7 @@ const curated = [
     { style: "currency", currency: "USD", trailingZeroDisplay: "stripIfInteger" }, { roundingMode: "ceil", maximumFractionDigits: 0 },
     { roundingMode: "floor", maximumFractionDigits: 0 }, { notation: "compact", maximumFractionDigits: 2 },
     { notation: "compact", style: "currency", currency: "USD" }, { notation: "scientific", style: "percent" },
-    { useGrouping: true, notation: "compact" }, { useGrouping: "true", notation: "compact" }, { maximumFractionDigits: 20 },
+    { useGrouping: true, notation: "compact" }, { useGrouping: "true", notation: "compact" }, { useGrouping: "auto", notation: "compact" }, { maximumFractionDigits: 20 },
     { maximumSignificantDigits: 21 }, { localeMatcher: "lookup", numberingSystem: "latn" },
 ];
 const errorCases = [
@@ -325,13 +325,19 @@ function run(value, o) {
 const encodeValue = (v) => typeof v === "bigint" ? "b" + v : "n" + (Object.is(v, -0) ? "-0" : String(v));
 const cases = [];
 // Every curated option set meets a spread of values; the random ones meet a few each.
-const SPREAD = [0, -0, 1, -1, 0.5, -2.5, 1.0005, 9.995, 1234.5678, -987654.321, 999950, 1234567, 1e21, 0.000123,
+const SPREAD = [0, -0, 1, -1, 0.5, -2.5, 1.0005, 9.995, 1234.5678, -987654.321, 999950, 1234567, 4153e12, 1e21, 0.000123,
     1.5e-7, NaN, -Infinity, 123n, -123456789n];
 for (const o of curated) for (const v of SPREAD) cases.push([encodeValue(v), encodeOptions(o), run(v, o)]);
 for (const o of errorCases) cases.push(["n1", encodeOptions(o), run(1, o)]);
 let accepted = 0;
-while (accepted < 300) {
+while (accepted < 400) {
     const o = randomOptions();
+    // The last hundred are currencies in a notation, where the digits and the words differ.
+    if (accepted >= 300) {
+        o.style = "currency";
+        o.currency ??= optionPool.currency();
+        o.notation = pick(NOTATIONS.slice(1));
+    }
     if (run(1, o).startsWith("!")) continue;
     accepted++;
     for (let i = 0; i < 3; i++) {

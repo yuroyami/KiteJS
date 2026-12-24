@@ -39,7 +39,7 @@ const lines = values.map((d) => bitsOf(d).toString(16) + " " + String(d));
 const chunks = [];
 for (let i = 0; i < lines.length; i += 150) chunks.push('    "' + lines.slice(i, i + 150).join("\\n") + '\\n"');
 
-writeFileSync(join(root, "kitejs-api/src/commonTest/kotlin/io/github/yuroyami/kitejs/api/dtoa/V8NumberStrings.kt"), `/* This Source Code Form is subject to the terms of the Mozilla Public
+writeFileSync(join(root, "kitejs-api/test/io/github/yuroyami/kitejs/api/dtoa/V8NumberStrings.kt"), `/* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
