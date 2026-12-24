@@ -2175,6 +2175,23 @@ public object ScriptRuntime {
         }
     }
 
+    /**
+     * PutValue on a primitive (ECMA-262, 6.2.5.6): its prototypes are searched for a setter or a
+     * proxy, which get the primitive itself, and otherwise the write fails, in strict code with a
+     * TypeError. Answers false when [obj] is undefined or null, or before ES6.
+     */
+    private fun setOnPrimitive(cx: Context, scope: Scriptable, obj: Any?, elem: Any?, value: Any?): Boolean {
+        if (cx.languageVersion < Context.VERSION_ES6) {
+            verifyIsScriptableOrComplainWriteErrorInEs5Strict(obj, elem, value, cx)
+            return false
+        }
+        val wrapper = toObjectOrNull(cx, obj, scope) ?: return false
+        if (!AbstractEcmaObjectOperations.set(cx, wrapper, toPropertyKey(elem), value, obj) && cx.isStrictMode) {
+            throw undefWriteError(obj, elem, value)
+        }
+        return true
+    }
+
     public fun undefReadError(obj: Any?, id: Any?): RuntimeException =
         typeErrorById("msg.undef.prop.read", propertyErrorValue(obj), propertyErrorValue(id))
 
@@ -2312,7 +2329,7 @@ public object ScriptRuntime {
             ClassRuntime.privateSet(cx, toObject(cx, scope, obj), elem, value)
             return value
         }
-        verifyIsScriptableOrComplainWriteErrorInEs5Strict(obj, elem, value, cx)
+        if (obj !is Scriptable && setOnPrimitive(cx, scope, obj, elem, value)) return value
         return setObjectElem(asScriptableOrThrowUndefWriteError(cx, scope, obj, elem, value), elem, value, cx)
     }
 
@@ -2347,7 +2364,7 @@ public object ScriptRuntime {
     public fun setObjectProp(obj: Any?, property: String, value: Any?, cx: Context): Any? = setObjectProp(obj, property, value, cx, getTopCallScope(cx))
 
     public fun setObjectProp(obj: Any?, property: String, value: Any?, cx: Context, scope: Scriptable): Any? {
-        verifyIsScriptableOrComplainWriteErrorInEs5Strict(obj, property, value, cx)
+        if (obj !is Scriptable && setOnPrimitive(cx, scope, obj, property, value)) return value
         return setObjectProp(asScriptableOrThrowUndefWriteError(cx, scope, obj, property, value), property, value, cx)
     }
 
@@ -2368,7 +2385,7 @@ public object ScriptRuntime {
     public fun setObjectIndex(obj: Any?, dblIndex: Double, value: Any?, cx: Context): Any? = setObjectIndex(obj, dblIndex, value, cx, getTopCallScope(cx))
 
     public fun setObjectIndex(obj: Any?, dblIndex: Double, value: Any?, cx: Context, scope: Scriptable): Any? {
-        verifyIsScriptableOrComplainWriteErrorInEs5Strict(obj, dblIndex, value, cx)
+        if (obj !is Scriptable && setOnPrimitive(cx, scope, obj, dblIndex, value)) return value
         val sobj = asScriptableOrThrowUndefWriteError(cx, scope, obj, dblIndex, value)
         val index = dblIndex.toInt()
         if (index.toDouble() == dblIndex && index >= 0) return setObjectIndex(sobj, index, value, cx)

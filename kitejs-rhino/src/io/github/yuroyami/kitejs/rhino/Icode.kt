@@ -196,7 +196,13 @@ internal abstract class Icode {
         const val Icode_SUPER_PROP_INC_DEC = Icode_LITERAL_PROTO - 1
         const val Icode_SUPER_ELEM_INC_DEC = Icode_SUPER_PROP_INC_DEC - 1
 
-        const val MIN_ICODE = Icode_SUPER_ELEM_INC_DEC
+        // Icode_LINE with a line number of 32 bits.
+        const val Icode_LINE4 = Icode_SUPER_ELEM_INC_DEC - 1
+
+        /** In the 16 bits an instruction has for its line: the line is that of the last Icode_LINE. */
+        const val WIDE_LINE = 0xFFFF
+
+        const val MIN_ICODE = Icode_LINE4
 
         // The steps of Icode_DESTRUCTURE.
         const val DESTRUCTURE_OPEN = 0
@@ -373,6 +379,7 @@ internal abstract class Icode {
             Icode_LITERAL_PROTO -> "LITERAL_PROTO"
             Icode_SUPER_PROP_INC_DEC -> "SUPER_PROP_INC_DEC"
             Icode_SUPER_ELEM_INC_DEC -> "SUPER_ELEM_INC_DEC"
+            Icode_LINE4 -> "LINE4"
             Icode_ENUM_CLOSE -> "ENUM_CLOSE"
                 // An icode with no name.
                 else -> throw IllegalStateException(bytecode.toString())

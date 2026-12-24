@@ -173,8 +173,9 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 val fn = theFunction.getFunctionNode(i)
                 if (fn.functionType == FunctionNode.FUNCTION_STATEMENT) addIndexOp(Icode_CLOSURE_STMT, i)
             }
+            if (theFunction.baseLineno >= Icode.WIDE_LINE) updateLineNumber(theFunction.baseLineno)
             addIcode(Icode_GENERATOR)
-            addUint16(theFunction.baseLineno and 0xFFFF)
+            addLineOperand(theFunction.baseLineno)
         }
         generateICodeFromTree(theFunction.lastChild!!)
     }
@@ -275,14 +276,20 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
     }
 
     private fun updateLineNumber(node: Node) {
-        val lineno = node.lineno
-        if (lineno != lineNumber && lineno >= 0) {
-            if (itsData.firstLinePC < 0) itsData.firstLinePC = lineno
-            lineNumber = lineno
-            addIcode(Icode_LINE)
-            addUint16(lineno and 0xFFFF)
-        }
+        updateLineNumber(node.lineno)
     }
+
+    private fun updateLineNumber(lineno: Int) {
+        if (lineno == lineNumber || lineno < 0) return
+        lineNumber = lineno
+        val wide = lineno >= Icode.WIDE_LINE
+        addIcode(if (wide) Icode.Icode_LINE4 else Icode_LINE)
+        if (itsData.firstLinePC < 0) itsData.firstLinePC = iCodeTop
+        if (wide) addInt(lineno) else addUint16(lineno)
+    }
+
+    /** The line an instruction carries for the exception it may throw. */
+    private fun addLineOperand(lineno: Int) = addUint16(if (lineno in 0 until Icode.WIDE_LINE) lineno else Icode.WIDE_LINE)
 
     private fun badTree(node: Node): RuntimeException = RuntimeException(node.toString())
 
@@ -458,7 +465,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 updateLineNumber(node)
                 visitExpression(child!!, 0)
                 addToken(Token.THROW)
-                addUint16(lineNumber and 0xFFFF)
+                addLineOperand(lineNumber)
                 stackChange(-1)
             }
             Token.RETHROW -> {
@@ -470,11 +477,11 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 if (node.getIntProp(Node.GENERATOR_END_PROP, 0) != 0) {
                     if (child == null || compilerEnv.languageVersion < Context.VERSION_ES6) {
                         addIcode(Icode_GENERATOR_END)
-                        addUint16(lineNumber and 0xFFFF)
+                        addLineOperand(lineNumber)
                     } else {
                         visitExpression(child, ECF_TAIL)
                         addIcode(Icode_GENERATOR_RETURN)
-                        addUint16(lineNumber and 0xFFFF)
+                        addLineOperand(lineNumber)
                         stackChange(-1)
                     }
                 } else if (child == null) {
@@ -491,10 +498,10 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                     addToken(Token.RETURN_RESULT)
                 } else if (compilerEnv.languageVersion < Context.VERSION_ES6) {
                     addIcode(Icode_GENERATOR_END)
-                    addUint16(lineNumber and 0xFFFF)
+                    addLineOperand(lineNumber)
                 } else {
                     addIcode(Icode_GENERATOR_RETURN_RESULT)
-                    addUint16(lineNumber and 0xFFFF)
+                    addLineOperand(lineNumber)
                 }
             }
             Token.ENUM_INIT_KEYS, Token.ENUM_INIT_VALUES, Token.ENUM_INIT_ARRAY, Token.ENUM_INIT_VALUES_IN_ORDER -> {
@@ -591,7 +598,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                     addIndexOp(if (isOptionalChainingCall) Icode_CALLSPECIAL_OPTIONAL else Icode_CALLSPECIAL, argCount)
                     addUint8(callType)
                     addUint8(if (type == Token.NEW) Icode.CALLSPECIAL_NEW else 0)
-                    addUint16(lineNumber and 0xFFFF)
+                    addLineOperand(lineNumber)
                 } else if (node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1) {
                     addIndexOp(Icode_CALL_ON_SUPER, argCount)
                 } else {
@@ -885,13 +892,15 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                     addIcode(Icode_UNDEF)
                     stackChange(1)
                 }
+                if (node.lineno >= Icode.WIDE_LINE) updateLineNumber(node)
                 if (type == Token.YIELD) addToken(Token.YIELD) else addIcode(Icode_YIELD_STAR)
-                addUint16(node.lineno and 0xFFFF)
+                addLineOperand(node.lineno)
             }
             Token.AWAIT -> {
                 visitExpression(child!!, 0)
+                if (node.lineno >= Icode.WIDE_LINE) updateLineNumber(node)
                 addIcode(if (node.getIntProp(Node.AWAIT_SETTLED_PROP, 0) == 1) Icode.Icode_AWAIT_SETTLED else Icode_AWAIT)
-                addUint16(node.lineno and 0xFFFF)
+                addLineOperand(node.lineno)
             }
             Token.WITHEXPR -> {
                 val enterWith = node.firstChild!!
@@ -1278,7 +1287,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 addIndexOp(if (isOptionalChainingCall) Icode_CALLSPECIAL_OPTIONAL else Icode_CALLSPECIAL, 1)
                 addUint8(callType)
                 addUint8(Icode.CALLSPECIAL_SPREAD)
-                addUint16(lineNumber and 0xFFFF)
+                addLineOperand(lineNumber)
             } else {
                 val kind = when {
                     node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1 -> Icode.CALL_SPREAD_ON_SUPER

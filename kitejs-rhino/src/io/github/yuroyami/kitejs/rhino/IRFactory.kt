@@ -387,10 +387,9 @@ public class IRFactory(
     private fun transformAssignment(node: Assignment): Node {
         val right = node.right!!
         val originalLeft = node.left!!
-        var left = parser.removeParens(originalLeft)
+        val left = parser.removeParens(originalLeft)
         // Removing parens means the name is not inferred.
         var shouldTryToInferName = originalLeft === left
-        left = transformAssignmentLeft(node, left, right)
 
         val target: Node
         if (isDestructuring(left)) {
@@ -411,37 +410,6 @@ public class IRFactory(
         } finally {
             astNodePos.pop()
         }
-    }
-
-    private fun transformAssignmentLeft(
-        node: Assignment,
-        left: AstNode,
-        right: AstNode,
-    ): AstNode {
-        if (right.type == Token.NULL &&
-            node.type == Token.ASSIGN &&
-            left is Name &&
-            right is KeywordLiteral
-        ) {
-            val identifier = left.identifier
-            var p = node.parent
-            while (p != null) {
-                if (p is FunctionNode) {
-                    val functionName = p.functionName
-                    if (functionName != null && functionName.identifier == identifier) {
-                        val propertyGet = PropertyGet()
-                        val thisKeyword = KeywordLiteral()
-                        thisKeyword.type = Token.THIS
-                        propertyGet.left = thisKeyword
-                        propertyGet.right = left
-                        node.left = propertyGet
-                        return propertyGet
-                    }
-                }
-                p = p.parent
-            }
-        }
-        return left
     }
 
     private fun transformBigInt(node: BigIntLiteral): Node = node
@@ -1277,7 +1245,7 @@ public class IRFactory(
             val varName = cc.varName
             var catchCond: Node? = null
             var varNameNode: Node? = null
-            val catchBody = cc.body!!
+            var catchBody = cc.body!!
 
             if (varName != null) {
                 if (varName is Name) {
@@ -1310,7 +1278,14 @@ public class IRFactory(
                     tempVarNameNode.identifier = tempVarName
                     letVar.initializer = tempVarNameNode
 
-                    catchBody.addChildToFront(letStatement)
+                    // The parameter has a scope of its own around the block (ECMA-262, 14.15.2).
+                    val paramScope = Scope(catchBody.position)
+                    paramScope.top = catchBody.top
+                    paramScope.parentScope = catchBody.parentScope
+                    catchBody.parentScope = paramScope
+                    paramScope.addChildToBack(letStatement)
+                    paramScope.addChildToBack(catchBody)
+                    catchBody = paramScope
 
                     // The non-standard catch condition is rejected at parse time for a
                     // destructuring binding, so it can be forced empty here.
@@ -2470,13 +2445,10 @@ public class IRFactory(
                         if (right.type == Token.NUMBER) {
                             left.double = ld - right.double
                             return left
-                        } else if (ld == 0.0) {
-                            // 0 - x becomes -x.
-                            return Node(Token.NEG, right)
                         }
                     } else if (right.type == Token.NUMBER) {
-                        if (right.double == 0.0) {
-                            // x - 0 becomes +x. It cannot become plain x, because the result has
+                        if (right.double == 0.0 && 1 / right.double > 0) {
+                            // x - 0 becomes +x, though x - -0 does not. It cannot become plain x, because the result has
                             // to be a number.
                             return Node(Token.POS, left)
                         }

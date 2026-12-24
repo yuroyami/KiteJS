@@ -120,7 +120,7 @@ class IcodeOracleTest {
             sb.append(pad).append("exceptions=").append(code.itsExceptionTable?.joinToString(",") ?: "null").append('\n')
             sb.append(pad).append("max=").append(code.itsMaxVars).append('/').append(code.itsMaxLocals)
                 .append('/').append(code.itsMaxStack).append('/').append(code.itsMaxFrameArray)
-                .append('/').append(code.itsMaxCalleeArgs).append(" firstLine=").append(code.firstLinePC).append('\n')
+                .append('/').append(code.itsMaxCalleeArgs).append(" firstLine=").append(firstLine(code)).append('\n')
             sb.append(pad).append("longJumps=").append(code.longJumps?.toString() ?: "null").append('\n')
             sb.append(pad).append("literals=").append(renderLiterals(code.literalIds)).append('\n')
             sb.append(pad).append("templates=").append(code.itsTemplateLiterals?.joinToString("|") { (it as Array<*>).joinToString("~") } ?: "null").append('\n')
@@ -148,6 +148,9 @@ class IcodeOracleTest {
             }
         }
     }
+
+    /** Upstream keeps the first line itself in the field, and then reads it as a position in the code. */
+    private fun firstLine(code: InterpreterData<*>): Int = if (code.firstLinePC < 0) -1 else Interpreter.getIndex(code.itsICode, code.firstLinePC)
 
     private fun upstreamIcode(source: String): String {
         val script = ucx.compileString(source, "corpus.js", 1, null)

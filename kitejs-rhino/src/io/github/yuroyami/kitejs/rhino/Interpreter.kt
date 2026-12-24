@@ -168,7 +168,7 @@ public class Interpreter : Evaluator {
 
     override fun getSourcePositionFromStack(cx: Context, linep: IntArray): String? {
         val frame = cx.lastInterpreterFrame as CallFrame
-        linep[0] = if (frame.pcSourceLineStart >= 0) getIndex(frame.idata.itsICode, frame.pcSourceLineStart) else 0
+        linep[0] = currentLine(frame)
         return frame.fnOrScript.descriptor!!.sourceName
     }
 
@@ -488,6 +488,17 @@ public class Interpreter : Evaluator {
         private fun getInt(iCode: ByteArray, pc: Int): Int =
             (iCode[pc].toInt() shl 24) or ((iCode[pc + 1].toInt() and 0xFF) shl 16) or ((iCode[pc + 2].toInt() and 0xFF) shl 8) or (iCode[pc + 3].toInt() and 0xFF)
 
+        /** The line in the operand at [pc] of an Icode_LINE or Icode_LINE4. */
+        private fun lineAt(iCode: ByteArray, pc: Int): Int = if (iCode[pc - 1].toInt() == Icode.Icode_LINE4) getInt(iCode, pc) else getIndex(iCode, pc)
+
+        private fun currentLine(frame: CallFrame): Int = if (frame.pcSourceLineStart >= 0) lineAt(frame.idata.itsICode, frame.pcSourceLineStart) else 0
+
+        /** The line at [pc] that an instruction carries for its exception. */
+        private fun lineOperand(frame: CallFrame, pc: Int): Int {
+            val line = getIndex(frame.idata.itsICode, pc)
+            return if (line == Icode.WIDE_LINE) currentLine(frame) else line
+        }
+
         /** The innermost handler covering the current pc, or -1. */
         private fun getExceptionHandler(frame: CallFrame, onlyFinally: Boolean): Int {
             val exceptionTable = frame.idata.itsExceptionTable ?: return -1
@@ -629,7 +640,7 @@ public class Interpreter : Evaluator {
                     val settled = stack[first + 1]
                     if (!record.thrown) {
                         if (settled is AsyncFunctionDriver.Rejection) {
-                            val line = if (frame.pcSourceLineStart >= 0) getIndex(frame.idata.itsICode, frame.pcSourceLineStart) else 0
+                            val line = currentLine(frame)
                             throw JavaScriptException(settled.reason, frame.fnOrScript.descriptor!!.sourceName, line)
                         }
                         if (settled !is Scriptable) throw ScriptRuntime.typeErrorById("msg.iterator.result.not.object", ScriptRuntime.toString(settled))
@@ -682,6 +693,7 @@ public class Interpreter : Evaluator {
                 Icode_REG_STR4 -> return 1 + 4
                 Icode_GETVAR1, Icode_SETVAR1, Icode_SETCONSTVAR1 -> return 1 + 1
                 Icode_LINE -> return 1 + 2
+                Icode.Icode_LINE4 -> return 1 + 4
                 Icode_LITERAL_NEW_OBJECT -> return 1 + 1
                 Icode_LITERAL_NEW_ARRAY -> return 1 + 1
                 Icode_CLASS_CTOR, Icode_CLASS_ELEMENT -> return 1 + 1
@@ -715,6 +727,7 @@ public class Interpreter : Evaluator {
                     if (span != 3) throw Kit.codeBug()
                     presentLines.add(getIndex(iCode, pc + 1))
                 }
+                if (bytecode == Icode.Icode_LINE4) presentLines.add(getInt(iCode, pc + 1))
                 pc += span
             }
             return presentLines.toIntArray()
@@ -731,7 +744,7 @@ public class Interpreter : Evaluator {
                     val idata = callerFrame.idata
                     val desc = callerFrame.fnOrScript.descriptor!!
                     val pc = if (calleeFrame == null) ex.interpreterLineData else calleeFrame.parentPC
-                    val lineNumber = if (pc >= 0) getIndex(idata.itsICode, pc) else -1
+                    val lineNumber = if (pc >= 0) lineAt(idata.itsICode, pc) else -1
                     val functionName = if (desc.name.isNotEmpty()) desc.name else null
                     calleeFrame = callerFrame
                     callerFrame = callerFrame.parentFrame
@@ -1024,7 +1037,7 @@ public class Interpreter : Evaluator {
                         state.generatorState!!.completionValue = Undefined.instance
                         return NewState.BreakLoop
                     }
-                    val sourceLine = getIndex(frame.idata.itsICode, frame.pc)
+                    val sourceLine = lineOperand(frame, frame.pc)
                     state.generatorState!!.returnedException =
                         JavaScriptException(NativeIterator.getStopIterationObject(frame.scope!!), frame.fnOrScript.descriptor!!.sourceName, sourceLine)
                     return NewState.BreakLoop
@@ -1043,7 +1056,7 @@ public class Interpreter : Evaluator {
                         return NewState.BreakLoop
                     }
                     val si = NativeIterator.StopIteration(if (frame.result === DBL_MRK) frame.resultDbl else frame.result)
-                    val sourceLine = getIndex(frame.idata.itsICode, frame.pc)
+                    val sourceLine = lineOperand(frame, frame.pc)
                     state.generatorState!!.returnedException = JavaScriptException(si, frame.fnOrScript.descriptor!!.sourceName, sourceLine)
                     return NewState.BreakLoop
                 }
@@ -1055,7 +1068,7 @@ public class Interpreter : Evaluator {
                 Token.THROW -> {
                     var value = stack[state.stackTop]
                     if (value === DBL_MRK) value = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    val sourceLine = getIndex(frame.idata.itsICode, frame.pc)
+                    val sourceLine = lineOperand(frame, frame.pc)
                     state.throwable = JavaScriptException(value, frame.fnOrScript.descriptor!!.sourceName, sourceLine)
                     --state.stackTop
                     return NewState.BreakWithoutExtension
@@ -2098,6 +2111,11 @@ public class Interpreter : Evaluator {
                     frame.pc += 2
                     return null
                 }
+                Icode.Icode_LINE4 -> {
+                    frame.pcSourceLineStart = frame.pc
+                    frame.pc += 4
+                    return null
+                }
                 Icode_REG_IND_C0, Icode_REG_IND_C1, Icode_REG_IND_C2, Icode_REG_IND_C3, Icode_REG_IND_C4, Icode_REG_IND_C5 -> {
                     state.indexReg = Icode_REG_IND_C0 - op
                     return null
@@ -2311,7 +2329,7 @@ public class Interpreter : Evaluator {
             val callType = iCode[frame.pc].toInt() and 0xFF
             val isNew = iCode[frame.pc + 1].toInt() == Icode.CALLSPECIAL_NEW
             val isSpread = iCode[frame.pc + 1].toInt() == Icode.CALLSPECIAL_SPREAD
-            val sourceLine = getIndex(iCode, frame.pc + 2)
+            val sourceLine = lineOperand(frame, frame.pc + 2)
             if (isNew) {
                 state.stackTop -= state.indexReg
                 var function = stack[state.stackTop]
@@ -2571,7 +2589,7 @@ public class Interpreter : Evaluator {
 
         private fun thawGenerator(frame: CallFrame, state: InterpreterState, generatorState: GeneratorState, op: Int): Any? {
             frame.frozen = false
-            val sourceLine = getIndex(frame.idata.itsICode, frame.pc)
+            val sourceLine = lineOperand(frame, frame.pc)
             frame.pc += 2
             if (generatorState.operation == NativeGenerator.GENERATOR_THROW) {
                 if (op == Icode.Icode_AWAIT_SETTLED) {

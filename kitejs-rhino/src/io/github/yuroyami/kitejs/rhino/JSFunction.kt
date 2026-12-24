@@ -50,6 +50,9 @@ public open class JSFunction(
      */
     internal var lexicalThisBinding: ThisBinding? = null
 
+    /** Whether the function still waits for the name of the property it was written as the value of. */
+    internal var takesPropertyName: Boolean = descriptor.takesPropertyName
+
     /** For an arrow function, the primitive `this` of the strict code it was made in, or null. */
     internal var lexicalThisPrimitive: Any? = null
 

@@ -5,18 +5,20 @@
 package io.github.yuroyami.kitejs.rhino
 
 /**
- * Drives a script iterator from Kotlin: `next()` until `done`, and `return()` on close if the
- * iterator has one. Close it when done, or hand it to `use`.
+ * Drives a script iterator from Kotlin: `next()` until `done`, and `return()` on close when the
+ * walk stopped early. Close it when done, or hand it to `use`.
+ *
+ * An iterator that ended or threw by itself is not closed (ECMA-262, 7.4). Upstream reads `return`
+ * before the first step and calls it after every walk.
  */
 @RhinoInternals
 public class IteratorLikeIterable(
     private val cx: Context,
     private val scope: Scriptable,
-    target: Any?,
+    private val target: Any?,
 ) : Iterable<Any?>, AutoCloseable {
 
     private val next: Callable
-    private val returnFunc: Callable?
     private val iterator: Scriptable?
     private var closed = false
 
@@ -24,20 +26,22 @@ public class IteratorLikeIterable(
         val nextCall = ScriptRuntime.getPropAndThis(target, ES6Iterator.NEXT_METHOD, cx, scope)!!
         next = nextCall.callable
         iterator = nextCall.thisObj
-        val retObj = ScriptRuntime.getObjectPropNoWarn(target, ES6Iterator.RETURN_PROPERTY, cx, scope)
-        returnFunc =
-            if (retObj != null && !Undefined.isUndefined(retObj)) {
-                retObj as? Callable ?: throw ScriptRuntime.notFunctionError(target, retObj, ES6Iterator.RETURN_PROPERTY)
-            } else {
-                null
-            }
     }
 
     override fun close() {
-        if (!closed) {
-            closed = true
-            returnFunc?.call(cx, scope, iterator, ScriptRuntime.emptyArgs)
+        if (closed) return
+        closed = true
+        val method = ScriptRuntime.getObjectPropNoWarn(target, ES6Iterator.RETURN_PROPERTY, cx, scope)
+        if (method == null || Undefined.isUndefined(method)) return
+        if (method !is Callable) throw ScriptRuntime.notFunctionError(target, method, ES6Iterator.RETURN_PROPERTY)
+        requireObject(method.call(cx, scope, iterator, ScriptRuntime.emptyArgs))
+    }
+
+    private fun requireObject(result: Any?): Scriptable {
+        if (result !is Scriptable || !ScriptRuntime.isObject(result)) {
+            throw ScriptRuntime.typeErrorById("msg.iterator.result.not.object", ScriptRuntime.toString(result))
         }
+        return result
     }
 
     override fun iterator(): Itr = Itr()
@@ -48,14 +52,17 @@ public class IteratorLikeIterable(
 
         override fun hasNext(): Boolean {
             if (isDone) return false
-            val v = next.call(cx, scope, iterator, ScriptRuntime.emptyArgs)
-            var doneval = ScriptableObject.getProperty(ScriptableObject.ensureScriptable(v), ES6Iterator.DONE_PROPERTY)
+            // Whatever goes wrong from here on is the iterator's own end.
+            closed = true
+            val result = requireObject(next.call(cx, scope, iterator, ScriptRuntime.emptyArgs))
+            var doneval = ScriptableObject.getProperty(result, ES6Iterator.DONE_PROPERTY)
             if (doneval === Scriptable.NOT_FOUND) doneval = Undefined.instance
             if (ScriptRuntime.toBoolean(doneval)) {
                 isDone = true
                 return false
             }
-            nextVal = ScriptRuntime.getObjectPropNoWarn(v, ES6Iterator.VALUE_PROPERTY, cx, scope)
+            nextVal = ScriptRuntime.getObjectPropNoWarn(result, ES6Iterator.VALUE_PROPERTY, cx, scope)
+            closed = false
             return true
         }
 

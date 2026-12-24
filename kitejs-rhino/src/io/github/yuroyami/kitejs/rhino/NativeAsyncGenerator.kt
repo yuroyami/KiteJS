@@ -176,6 +176,12 @@ public class NativeAsyncGenerator : ScriptableObject {
                 return completed(cx, false, e.value)
             } catch (e: RhinoException) {
                 return completed(cx, true, errorValue(cx, e))
+            } catch (e: Throwable) {
+                // The host stopped the script. The body is gone, and nothing it owes can be settled.
+                state = State.COMPLETED
+                delegate = null
+                queue.clear()
+                throw e
             }
             when (result) {
                 is AsyncFunctionDriver.AwaitRequest -> {

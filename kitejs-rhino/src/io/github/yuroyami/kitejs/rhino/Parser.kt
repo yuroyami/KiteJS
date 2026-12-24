@@ -2305,8 +2305,8 @@ public class Parser(
                     popScope()
                 }
                 // The catch parameter conflicts with a let, const, class or function the block
-                // declares directly (ECMAScript 2015, 13.15.1), though not with a var (B.3.5). A
-                // pattern's names are checked when IRFactory declares them with let.
+                // declares directly (ECMAScript 2015, 13.15.1), though not with a var (B.3.5). The
+                // names of a pattern conflict with a var too.
                 if (varName is Name) {
                     val paramName = varName.identifier!!
                     val clash = when (catchScope.getSymbol(paramName)?.declType) {
@@ -2315,6 +2315,10 @@ public class Parser(
                         else -> if (catchScope.functionNamesWithin?.contains(paramName) == true) "msg.fn.redecl" else null
                     }
                     if (clash != null) addError(clash, paramName)
+                } else if (varName != null) {
+                    val names = ArrayList<String>()
+                    boundNames(varName, names)
+                    names.firstOrNull { catchScope.getSymbol(it) != null || clashesWithBlock(catchScope, it) }?.let { addError("msg.let.redecl", it) }
                 }
 
                 tryEnd = getNodeEnd(catchScope)

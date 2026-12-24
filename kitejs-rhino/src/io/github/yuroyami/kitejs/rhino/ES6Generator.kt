@@ -141,6 +141,7 @@ public class ES6Generator : ScriptableObject {
             val r = function!!.resumeGenerator(cx, scope, NativeGenerator.GENERATOR_SEND, savedState, value)
 
             if (r is YieldStarResult) delegation = r else putProperty(result, ES6Iterator.VALUE_PROPERTY, r)
+            state = State.SUSPENDED_YIELD
         } catch (gce: NativeGenerator.GeneratorClosedException) {
             // A return() whose finally block yielded ends once the block does, with its value.
             state = State.COMPLETED
@@ -163,10 +164,10 @@ public class ES6Generator : ScriptableObject {
             lineSource = re.lineSource
             throw re
         } finally {
-            if (state == State.COMPLETED) {
+            // Any other exit, such as a stop of the host, ends the body as well.
+            if (state != State.SUSPENDED_YIELD) {
+                state = State.COMPLETED
                 putProperty(result, ES6Iterator.DONE_PROPERTY, true)
-            } else {
-                state = State.SUSPENDED_YIELD
             }
         }
         return delegation?.let { delegate(cx, scope, it) } ?: result
@@ -229,7 +230,8 @@ public class ES6Generator : ScriptableObject {
             throw re
         } finally {
             // An abrupt completion always ends the generator, delegee included.
-            if (state == State.COMPLETED) {
+            if (state != State.SUSPENDED_YIELD) {
+                state = State.COMPLETED
                 delegee = null
                 putProperty(result, ES6Iterator.DONE_PROPERTY, true)
             }

@@ -5,7 +5,10 @@
 
 package io.github.yuroyami.kitejs.api
 
+import io.github.yuroyami.kitejs.rhino.Rhino
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /** Runtime semantics of statements, assignments, literals and generators, one case per answer. */
 class LanguageSemanticsTest {
@@ -186,4 +189,135 @@ class LanguageSemanticsTest {
         "eval('1; if (false) {}')" to "undefined",
         "(function () { return eval('1; for (;;) { break }') })()" to "undefined",
     )
+
+    /** #251 */
+    @Test
+    fun nullIsAssignedToTheNameItself() = assertAnswers(
+        "function poll(poll) { poll = null; return poll } poll(3)" to "null",
+        "function t() { var t = 5; t = null; return t } t()" to "null",
+        "function u() { let u = 5; u = null; return u } u()" to "null",
+        "function outer() { function inner() { outer = null } inner.call({}); return outer } outer()" to "null",
+        "'use strict'; function init() { init = null; return 1 } init() + String(init)" to "1null",
+        "var f = function g() { g = null; return typeof g }; f()" to "function",
+        "'use strict'; var f = function g() { g = null }; f()" to "throws TypeError",
+    )
+
+    /** #252 */
+    @Test
+    fun subtractionKeepsTheSignOfZero() = assertAnswers(
+        "var x = 0; 1 / (0 - x)" to "Infinity",
+        "var y = -0; [1 / (y - -0), 1 / (y - 0), 1 / (0 - y), 1 / (-0 - 0)].join()" to "Infinity,-Infinity,Infinity,-Infinity",
+        "0 - 1n" to "throws TypeError",
+        "1n - 0" to "throws TypeError",
+        "var s = '7'; [0 - s, s - 0].join()" to "-7,7",
+    )
+
+    /** #258 */
+    @Test
+    fun aCatchParameterHasItsOwnScope() = assertAnswers(
+        "var q = 'outer'; try { throw {} } catch ({ a = () => q }) { let q = 'inner'; a() }" to "outer",
+        "(function () { var q = 'outer'; try { throw {} } catch ({ a = q }) { let q = 'inner'; return a + q } })()" to "outerinner",
+        "try { throw [1, 2] } catch ([a, b]) { var c = a + b } c" to "3",
+        "(function () { var f; try { throw { x: 1 } } catch ({ x }) { f = () => x; x = 5 } return f() })()" to "5",
+        "try {} catch ({ a }) { let a }" to "throws SyntaxError",
+        "try {} catch ({ a }) { const a = 1 }" to "throws SyntaxError",
+        "try {} catch ({ a }) { var a }" to "throws SyntaxError",
+        "try {} catch ([a]) { { var a } }" to "throws SyntaxError",
+        "try {} catch ([a]) { function a() {} }" to "throws SyntaxError",
+        "try {} catch ([a, a]) { }" to "throws SyntaxError",
+        "try { throw [1] } catch ([a]) { { let a = 2 } a }" to "1",
+    )
+
+    /** #263 */
+    @Test
+    fun aSetterReachedThroughAPrimitiveGetsThePrimitive() = assertAnswers(
+        """var last; Object.defineProperty(String.prototype, 'tag', { set(v) { 'use strict'; last = typeof this + v }, configurable: true });
+           'a'.tag = 2; var r = [last];
+           (function () { 'use strict'; 'a'.tag = 3; r.push(last); 'a'['tag'] = 4; r.push(last); 'a'.tag += 1; r.push(last); ['a'.tag] = [9]; r.push(last) })(); r.join()""" to
+            "string2,string3,string4,stringNaN,string9",
+        "'use strict'; (5).__proto__ = null; 1" to "1",
+        "'use strict'; 'a'.x = 1" to "throws TypeError",
+        "'use strict'; 'a'.length = 1" to "throws TypeError",
+        "'use strict'; 'a'[0] = 1" to "throws TypeError",
+        "'use strict'; Symbol().x = 1" to "throws TypeError",
+        "'a'.x = 1; 'a'.length = 5; (5)[3] = 1; true[Symbol.iterator] = 1; 'a'.x" to "undefined",
+        "undefined.x = 1" to "throws TypeError",
+        """var seen; var P = new Proxy({}, { set(t, k, v, r) { seen = typeof r; return true } });
+           Object.setPrototypeOf(Number.prototype, P); (5).foo = 1; Object.setPrototypeOf(Number.prototype, Object.prototype); seen""" to "number",
+    )
+
+    /** #264 */
+    @Test
+    fun aStoredFunctionKeepsItsName() = assertAnswers(
+        "var list = [function () {}, () => 1]; function options(cb) { return { handler: cb } } options(list[1]); list[1].name" to "",
+        "var o = { a: function () {} }; delete o.a.name; ({ b: o.a }); o.a.name" to "",
+        "var s = Symbol(), o = { [s]: () => 1 }; ({ x: o[s] }).x.name" to "",
+        "[{ b: (0, function () {}) }.b.name, { b: 1 && function () {} }.b.name, { b: true ? function () {} : 0 }.b.name].join()" to ",,",
+        "var x = 1 && function () {}; var y = true ? function () {} : 0; x.name + y.name" to "",
+        "var k = 'c'; ({ a: function () {}, b: () => 1, [k]: class {}, d: (function () {}) }).a.name + ({ [k + 1]: () => 1 }).c1.name" to "ac1",
+    )
+
+    /** #265 */
+    @Test
+    fun onlyAnIteratorLeftEarlyIsClosed() {
+        val make = """
+            function make(step, ret) {
+              log = [];
+              return { [Symbol.iterator]() { return { next: step, get return() { log.push('read'); return ret === undefined ? () => { log.push('called'); return {} } : ret } } } };
+            }
+            var log, consumers = {
+              spread: i => [...i], args: i => Math.max(...i), from: i => Array.from(i), set: i => new Set(i), map: i => new Map(i), weak: i => new WeakSet(i),
+              entries: i => Object.fromEntries(i), group: i => Object.groupBy(i, x => x), mgroup: i => Map.groupBy(i, x => x), error: i => new AggregateError(i),
+            };
+            function run(step, ret) {
+              var out = new Set();
+              for (var name in consumers) { var i = make(step(), ret); try { consumers[name](i); } catch (e) { log.push(e && e.name ? e.name : 'threw ' + e) } out.add(log.join()) }
+              return [...out].join('|');
+            }
+        """
+        assertAnswers(
+            "$make run(() => () => ({ done: true }))" to "",
+            "$make run(() => () => ({ done: true }), 5)" to "",
+            "$make run(() => () => { throw 'N' })" to "threw N",
+            "$make run(() => () => 5)" to "TypeError",
+            "$make run(() => () => ({ get done() { throw 'D' } }))" to "threw D",
+            "$make run(() => () => ({ get value() { throw 'V' } }))" to "threw V",
+            "$make var i = make(() => ({ value: 1 })); try { new Map(i) } catch (e) { log.push(e.name) } log.join()" to "read,called,TypeError",
+            "$make var i = make(() => ({ value: 1 })); try { Array.from(i, () => { throw 'M' }) } catch (e) { log.push(e) } log.join()" to "read,called,M",
+            "$make var i = make(() => ({ value: 1 }), 5); try { Array.from(i, () => { throw 'M' }) } catch (e) { log.push(e) } log.join()" to "read,M",
+        )
+    }
+
+    /** #256 */
+    @Test
+    fun aStoppedGeneratorIsFinished() {
+        KiteJs(Rhino) { instructionBudget = 100_000 }.use { js ->
+            runCatching { js.evaluate("function* g() { yield 1; for (;;); } var i = g(); i.next(); i.next()") }
+            assertEquals("""{"done":true}""", js.evaluate("JSON.stringify(i.next())").asString())
+            assertEquals("""{"value":4,"done":true}""", js.evaluate("JSON.stringify(i.return(4))").asString())
+            runCatching { js.evaluate("function* h() { try { yield 1 } finally { for (;;); } } var j = h(); j.next(); j.return(1)") }
+            assertEquals("""{"done":true}""", js.evaluate("JSON.stringify(j.next())").asString())
+            runCatching { js.evaluate("async function* k() { yield 1; for (;;); } var a = k(); a.next(); a.next()") }
+            js.evaluate("var got; a.next().then(r => { got = r.done })")
+            assertEquals("true", js.evaluate("String(got)").asString())
+        }
+    }
+
+    /** #255 */
+    @Test
+    fun aLineAbove65535IsReported() {
+        val lines = "\n".repeat(70_000)
+        KiteJs(Rhino).use { js ->
+            for ((source, line) in listOf(
+                "null.x" to 70_001,
+                "\nthrow new Error('x')" to 70_002,
+                "function f() {\n  null.x\n}\nf()" to 70_002,
+                "function* g() {\n yield 1;\n null.x }\n[...g()]" to 70_003,
+            )) {
+                val e = assertFailsWith<JsError> { js.evaluate(lines + source, "big.js") }
+                assertEquals(line, e.scriptStack.first().lineNumber, source)
+            }
+            assertEquals("true", js.evaluate(lines + "try { null.x } catch (e) { String(/big.js:70001/.test(e.stack)) }", "big.js").asString())
+        }
+    }
 }

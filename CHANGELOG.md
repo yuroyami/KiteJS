@@ -55,6 +55,12 @@ Rhino: the initializer of `for (let ...)` runs in the scope of its variables (#2
 Rhino: only a plain `__proto__: value` in an object literal sets the prototype, two of them are a SyntaxError, and the last of an accessor and a value with the same name wins (#238, #239).
 Rhino: a script that ends in an `if`, loop, `switch` or `try` without a value answers undefined, not the value of an earlier statement (#243).
 Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
+- Rhino: `x = null` inside a function named `x` assigns to the variable, `0 - x` keeps the sign of zero, and a `catch` pattern has a scope of its own (#251, #252, #258).
+- Rhino: a line above 65,535 is reported correctly in errors and stack traces (#255).
+- Rhino: a generator whose body the budget stopped is finished, and no longer fails with an internal assertion (#256).
+- Rhino: an assignment through a primitive calls the setter or proxy of its prototype with the primitive, in strict code as well (#263).
+- Rhino: a function stored in an object literal never changes its name (#264).
+- Rhino: spread, `Array.from`, `new Set`, `new Map` and their relatives close an iterator only when they stop early (#265).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
