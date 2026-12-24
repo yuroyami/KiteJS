@@ -121,16 +121,28 @@ int32_t kite_new_bytes(KiteEngine *e, const uint8_t *bytes, int32_t length);
  * running any script. Free it with kite_bytes_free. A detached buffer views no bytes. Null when
  * the value views no bytes at all or there is no memory left for the copy. */
 const uint8_t *kite_view_bytes(KiteEngine *e, int32_t h);
+/* From here to kite_global, each answers -1 when something was thrown, which kite_exception hands
+ * over. */
 /* Appends to an array made by kite_new_array, running nothing. */
-void kite_array_push(KiteEngine *e, int32_t array, int32_t value);
+int32_t kite_array_push(KiteEngine *e, int32_t array, int32_t value);
 /* Sets a plain data property on an object made by kite_new_object, running nothing. */
-void kite_object_put(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length, int32_t value);
-/* An element of an array the engine made itself, such as Object.keys answers. */
+int32_t kite_object_put(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length, int32_t value);
 int32_t kite_array_length(KiteEngine *e, int32_t array);
+/* Reads obj[index], getters and proxies included. */
 int32_t kite_array_get(KiteEngine *e, int32_t array, int32_t index);
+/* Reads [count] elements from [start] on. Each takes two numbers of [out]: its KITE_TYPE, and the
+ * number, the boolean as 0 or 1, 0 for undefined and null, or a handle for anything else. */
+int32_t kite_array_read(KiteEngine *e, int32_t array, int32_t start, int32_t count, double *out);
 /* Reads obj[key] for a string key, getters and proxies included, without a call into script of
  * its own; -1 when the read threw. */
 int32_t kite_get(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length);
+/* obj[key] = value as sloppy code does it: a write that is refused is silent. */
+int32_t kite_set(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length, int32_t value);
+int32_t kite_set_index(KiteEngine *e, int32_t obj, int32_t index, int32_t value);
+/* `key in obj`, as 0 or 1. */
+int32_t kite_has(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length);
+/* `delete obj[key]` in sloppy code, as 0 or 1. */
+int32_t kite_delete(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length);
 int32_t kite_global(KiteEngine *e);
 
 /* ---- Running --------------------------------------------------------------------------------- */
@@ -166,6 +178,9 @@ int32_t kite_exception(KiteEngine *e);
 
 /* A host function: calling it calls the host with [fn]. */
 int32_t kite_new_function(KiteEngine *e, int32_t fn, const uint16_t *name, int32_t name_length, int32_t arity);
+/* A function (promise, onFulfilled, onRejected) that watches a promise as `then` does, but looks
+ * nothing up on it. */
+int32_t kite_new_promise_then(KiteEngine *e);
 /* A host function QuickJS has collected, so the host can forget it, or -1 when there is none. */
 int32_t kite_dead_function(KiteEngine *e);
 /* Inside a host call: `this` and the arguments, as fresh handles. */

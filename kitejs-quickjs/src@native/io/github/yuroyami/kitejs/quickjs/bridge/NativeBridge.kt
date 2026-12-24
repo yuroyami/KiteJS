@@ -11,6 +11,7 @@ import io.github.yuroyami.kitejs.quickjs.cinterop.kite_array_get
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_get
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_array_length
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_array_push
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_array_read
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_bytes_free
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_bytes_length
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_read_script
@@ -27,9 +28,11 @@ import io.github.yuroyami.kitejs.quickjs.cinterop.kite_discard_jobs
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_drain
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_dup
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_enter
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_delete
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_exception
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_free
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_global
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_has
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_identity
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_is_promise
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new
@@ -38,14 +41,17 @@ import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_bytes
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_function
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_number
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_object
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_promise_then
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_string
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_number
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_object_put
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_push_arg
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_release
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_run
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_set
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_set_budget
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_set_host
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_set_index
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_stop_reason
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_take_rejection
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_string
@@ -154,11 +160,20 @@ private object NativeBridge : QuickJsBridge {
         kite_bytes_free(engine)
         return out
     }
-    override fun arrayPush(e: Long, array: Int, value: Int) = kite_array_push(e(e), array, value)
-    override fun objectPut(e: Long, obj: Int, key: String, value: Int) = utf16(key) { kite_object_put(e(e), obj, it, key.length, value) }
+    override fun arrayPush(e: Long, array: Int, value: Int): Int = kite_array_push(e(e), array, value)
+    override fun objectPut(e: Long, obj: Int, key: String, value: Int): Int =
+        utf16(key) { kite_object_put(e(e), obj, it, key.length, value) }
     override fun arrayLength(e: Long, array: Int): Int = kite_array_length(e(e), array)
     override fun arrayGet(e: Long, array: Int, index: Int): Int = kite_array_get(e(e), array, index)
     override fun get(e: Long, obj: Int, key: String): Int = utf16(key) { kite_get(e(e), obj, it, key.length) }
+    override fun arrayRead(e: Long, array: Int, start: Int, count: Int, out: DoubleArray): Int =
+        out.usePinned { kite_array_read(e(e), array, start, count, it.addressOf(0)) }
+
+    override fun set(e: Long, obj: Int, key: String, value: Int): Int = utf16(key) { kite_set(e(e), obj, it, key.length, value) }
+    override fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int = kite_set_index(e(e), obj, index, value)
+    override fun has(e: Long, obj: Int, key: String): Int = utf16(key) { kite_has(e(e), obj, it, key.length) }
+    override fun delete(e: Long, obj: Int, key: String): Int = utf16(key) { kite_delete(e(e), obj, it, key.length) }
+    override fun newPromiseThen(e: Long): Int = kite_new_promise_then(e(e))
     override fun global(e: Long): Int = kite_global(e(e))
 
     override fun compile(e: Long, source: String, file: String): Int =

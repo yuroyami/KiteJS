@@ -6,6 +6,7 @@ package io.github.yuroyami.kitejs.quickjs.contract
 
 import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.KiteJs
+import io.github.yuroyami.kitejs.api.function
 import io.github.yuroyami.kitejs.quickjs.QuickJs
 import io.github.yuroyami.kitejs.quickjs.QuickJsConfig
 import io.github.yuroyami.kitejs.testkit.EngineContract
@@ -57,6 +58,26 @@ class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
         js.evaluate("for (var i = 0; i < 3000; i++) Error.stackTraceLimit = { big: 'x'.repeat(50000) + i }")
         js.evaluate("for (var i = 0; i < 3000; i++) { Error.prepareStackTrace = { big: 'x'.repeat(50000) + i }; try { null.x } catch (e) {} }")
         assertEquals(2, js.evaluate("1 + 1").asInt())
+    }
+
+    @Test
+    fun aStringThatCannotBeCopiedStopsTheCallBeforeTheHostRuns() = withEngine({ memoryLimit = 8L shl 20 }) { js ->
+        var length = -1
+        js.global.function("save") { args -> length = args[0].asString().length; length }
+        assertFailsWith<JsEngineError> { js.evaluate("var s = 'x'.repeat(3000000); save(s)") }
+        assertEquals(-1, length)
+        assertEquals(5, js.evaluate("save('small')").asInt())
+        assertEquals(3000000, js.evaluate("s.length").asInt())
+    }
+
+    @Test
+    fun everyEngineAfterTheFirstStartsFromTheSamePrelude() = test {
+        repeat(3) {
+            for (limit in listOf(0L, 8L shl 20)) open { memoryLimit = limit }.use { js ->
+                assertEquals("a 1", js.evaluate("['a', 1].join(' ')").asString())
+                assertEquals("1,234", js.evaluate("(1234).toLocaleString()").asString())
+            }
+        }
     }
 
     /** Without close, the dead scripts fill the limit before the host's collector takes them, near run 190. */

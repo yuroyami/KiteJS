@@ -301,4 +301,32 @@ public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         assertEquals(42.0, scalar.value.asDouble())
         assertNull(scalar.cause)
     }
+
+    @Test
+    public fun anyFileNameKeepsItsErrorsAndPositions(): TestResult = withEngine { js ->
+        for (name in listOf("", "copy (1).js", "a b(c.js", "a) (b:1:2.js", "line\nbreak.js", "tab\there.js", "nul\u0000.js", "\u2028.js", "https://x.y/z.js:80")) {
+            val syntax = assertFailsWith<JsSyntaxError>(name) { js.evaluate("var ok;\n((", name) }
+            assertEquals(name, syntax.fileName)
+            assertEquals(2, syntax.lineNumber, name)
+            assertTrue(syntax.columnNumber > 0, name)
+            val error = assertFailsWith<JsError>(name) { js.evaluate("var ok;\nnull.x", name) }
+            assertEquals("TypeError", error.name, name)
+            assertEquals(listOf(name to 2), error.scriptStack.map { it.fileName to it.lineNumber }, name)
+        }
+    }
+
+    @Test
+    public fun aStackThatAScriptMadeUpIsNotTrusted(): TestResult = withEngine { js ->
+        val e = assertFailsWith<JsError> { js.evaluate("throw { name: 'E', message: 'm', stack: 'at f (a.js:99999999999:1)' }") }
+        assertEquals("E: m", "${e.name}: ${e.errorMessage}")
+    }
+
+    @Test
+    public fun aScriptCannotChooseTheTypeOfTheException(): TestResult = withEngine { js ->
+        val made = assertFailsWith<JsError> { js.evaluate("throw { name: 'InternalError', message: 'out of memory' }") }
+        assertEquals("InternalError", made.name)
+        assertFailsWith<JsError> { js.evaluate("throw new SyntaxError('mine')") }
+        js.evaluate("SyntaxError.prototype.name = 'X'")
+        assertFailsWith<JsSyntaxError> { js.evaluate("((") }
+    }
 }

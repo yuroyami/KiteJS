@@ -17,7 +17,8 @@ import kotlin.time.Duration
 /*
  * The handles a QuickJS engine gives out. JsObject, JsArray and JsFunction are classes, so the
  * three cannot share a base here; each forwards to the functions on QuickJsHandle instead.
- * Property access goes through the prelude's helpers, which do what `o[k]` does in a script.
+ * Property access goes to C, which does what `o[k]` does in a script, and calls and descriptors
+ * to the prelude's helpers.
  */
 
 /** What every QuickJS object handle holds: its engine, its slot in the engine's table, and who it is. */
@@ -28,19 +29,12 @@ internal interface QuickJsHandle {
     /** The object's address, the same for every handle to it while any of them lives. */
     val identity: Double
 
-    fun getAt(key: Any): JsValue = engine.call(drain = false) {
-        if (key is String) engine.read(this, key) else engine.helper(Helper.GET, this, key)
-    }
-
-    fun setAt(key: Any, value: Any?) {
-        engine.call(drain = false) { engine.helper(Helper.SET, this, key, value) }
-    }
-
-    fun hasKey(name: String): Boolean = engine.call(drain = false) { engine.helper(Helper.HAS, this, name).asBoolean() }
-
-    fun deleteKey(name: String) {
-        engine.call(drain = false) { engine.helper(Helper.DELETE, this, name) }
-    }
+    fun getAt(name: String): JsValue = engine.call(drain = false) { engine.read(this, name) }
+    fun getAt(index: Int): JsValue = engine.call(drain = false) { engine.read(this, index) }
+    fun setAt(name: String, value: Any?) = engine.call(drain = false) { engine.write(this, name, value) }
+    fun setAt(index: Int, value: Any?) = engine.call(drain = false) { engine.write(this, index, value) }
+    fun hasKey(name: String): Boolean = engine.call(drain = false) { engine.has(this, name) }
+    fun deleteKey(name: String) = engine.call(drain = false) { engine.delete(this, name) }
 
     fun ownKeys(): List<String> = engine.keysOf(this)
 
@@ -123,6 +117,7 @@ internal class QuickJsArray(override val engine: QuickJsKiteJs, adopted: QuickJs
     override fun toPrimitive(hint: PrimitiveHint): JsValue = primitive(hint)
     override fun isUsableHere(): Boolean = usable()
     override fun inertText(): String = "[object Array]"
+    override fun values(): List<JsValue> = engine.elementsOf(this, size)
     override fun defineValue(name: String, value: Any?, flags: PropertyFlags) = defineData(name, value, flags)
     override fun defineAccessor(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
         defineAccessorProperty(name, read, write, flags)

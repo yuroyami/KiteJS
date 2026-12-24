@@ -1361,6 +1361,8 @@ JS_EXTERN int JS_ExecutePendingJob(JSRuntime *rt, JSContext **pctx);
 /* KiteJS additions */
 JS_EXTERN void JS_KiteDiscardPendingJobs(JSRuntime *rt);
 JS_EXTERN uint32_t JS_KiteOutOfMemoryCount(JSRuntime *rt);
+/* JS_SetProperty as sloppy code does it, where a write that is refused is silent */
+JS_EXTERN int JS_KiteSetPropertySloppy(JSContext *ctx, JSValueConst this_obj, JSAtom prop, JSValue val);
 /* the bytes an ArrayBuffer, a typed array or a DataView views, running no script; false for any
    other value, and no bytes for a detached or out-of-bounds view */
 JS_EXTERN bool JS_KiteGetViewedBytes(JSValueConst obj, uint8_t **pdata, size_t *psize);

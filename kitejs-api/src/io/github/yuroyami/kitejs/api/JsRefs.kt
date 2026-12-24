@@ -151,7 +151,7 @@ public abstract class JsArray @InternalKiteJsApi constructor() : JsObject() {
 
     /** Every element as a [JsValue], or [JsEngineError] if [length] exceeds [Int.MAX_VALUE]. */
     @Throws(JsException::class)
-    public fun values(): List<JsValue> = (0 until size).map { this[it] }
+    public open fun values(): List<JsValue> = (0 until size).map { this[it] }
 }
 
 /** A JavaScript function seen from Kotlin. */

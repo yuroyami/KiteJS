@@ -29,11 +29,17 @@ internal object JniNatives {
     @JvmStatic external fun newArray(e: Long): Int
     @JvmStatic external fun newBytes(e: Long, bytes: ByteArray): Int
     @JvmStatic external fun viewBytes(e: Long, h: Int): ByteArray?
-    @JvmStatic external fun arrayPush(e: Long, array: Int, value: Int)
-    @JvmStatic external fun objectPut(e: Long, obj: Int, key: String, value: Int)
+    @JvmStatic external fun arrayPush(e: Long, array: Int, value: Int): Int
+    @JvmStatic external fun objectPut(e: Long, obj: Int, key: String, value: Int): Int
     @JvmStatic external fun arrayLength(e: Long, array: Int): Int
     @JvmStatic external fun arrayGet(e: Long, array: Int, index: Int): Int
     @JvmStatic external fun get(e: Long, obj: Int, key: String): Int
+    @JvmStatic external fun arrayRead(e: Long, array: Int, start: Int, count: Int, out: DoubleArray): Int
+    @JvmStatic external fun set(e: Long, obj: Int, key: String, value: Int): Int
+    @JvmStatic external fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int
+    @JvmStatic external fun has(e: Long, obj: Int, key: String): Int
+    @JvmStatic external fun delete(e: Long, obj: Int, key: String): Int
+    @JvmStatic external fun newPromiseThen(e: Long): Int
     @JvmStatic external fun global(e: Long): Int
     @JvmStatic external fun compile(e: Long, source: String, file: String): Int
     @JvmStatic external fun run(e: Long, compiled: Int): Int
@@ -92,11 +98,19 @@ private object JniBridge : QuickJsBridge {
     override fun newArray(e: Long): Int = JniNatives.newArray(e)
     override fun newBytes(e: Long, bytes: ByteArray): Int = JniNatives.newBytes(e, bytes)
     override fun viewBytes(e: Long, h: Int): ByteArray? = JniNatives.viewBytes(e, h)
-    override fun arrayPush(e: Long, array: Int, value: Int) = JniNatives.arrayPush(e, array, value)
-    override fun objectPut(e: Long, obj: Int, key: String, value: Int) = JniNatives.objectPut(e, obj, key, value)
+    override fun arrayPush(e: Long, array: Int, value: Int): Int = JniNatives.arrayPush(e, array, value)
+    override fun objectPut(e: Long, obj: Int, key: String, value: Int): Int = JniNatives.objectPut(e, obj, key, value)
     override fun arrayLength(e: Long, array: Int): Int = JniNatives.arrayLength(e, array)
     override fun arrayGet(e: Long, array: Int, index: Int): Int = JniNatives.arrayGet(e, array, index)
     override fun get(e: Long, obj: Int, key: String): Int = JniNatives.get(e, obj, key)
+    override fun arrayRead(e: Long, array: Int, start: Int, count: Int, out: DoubleArray): Int =
+        JniNatives.arrayRead(e, array, start, count, out)
+
+    override fun set(e: Long, obj: Int, key: String, value: Int): Int = JniNatives.set(e, obj, key, value)
+    override fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int = JniNatives.setIndex(e, obj, index, value)
+    override fun has(e: Long, obj: Int, key: String): Int = JniNatives.has(e, obj, key)
+    override fun delete(e: Long, obj: Int, key: String): Int = JniNatives.delete(e, obj, key)
+    override fun newPromiseThen(e: Long): Int = JniNatives.newPromiseThen(e)
     override fun global(e: Long): Int = JniNatives.global(e)
     override fun compile(e: Long, source: String, file: String): Int = JniNatives.compile(e, source, file)
     override fun writeScript(e: Long, compiled: Int): ByteArray? = JniNatives.writeScript(e, compiled)

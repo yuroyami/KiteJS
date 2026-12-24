@@ -7,11 +7,13 @@ package io.github.yuroyami.kitejs.testkit
 import io.github.yuroyami.kitejs.api.JsEngine
 import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.JsError
+import io.github.yuroyami.kitejs.api.JsThrow
 import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.KiteJsConfig
 import io.github.yuroyami.kitejs.api.function
 import io.github.yuroyami.kitejs.api.isThenable
+import io.github.yuroyami.kitejs.api.newError
 import io.github.yuroyami.kitejs.api.newPromise
 import io.github.yuroyami.kitejs.api.onSettled
 import kotlin.test.Test
@@ -272,5 +274,47 @@ public abstract class PromisesContract<C : KiteJsConfig>(engine: JsEngine<C>) : 
         js.onSettled(handle.promise.value) { _, _ -> throw IllegalStateException("callback broke") }
         val e = assertFailsWith<JsEngineError> { handle.resolve(1) }
         assertTrue(e.cause is IllegalStateException, "${e.cause}")
+    }
+
+    @Test
+    public fun aJsThrowFromACallbackComesOutAsTheErrorItCarries(): TestResult = withEngine { js ->
+        val handle = js.newPromise()
+        js.onSettled(handle.promise.value) { _, _ -> throw JsThrow(js.newError("TypeError", "late").value) }
+        val e = assertFailsWith<JsError> { handle.resolve(1) }
+        assertEquals("TypeError: late", "${e.name}: ${e.errorMessage}")
+        js.onSettled(js.evaluate("Promise.reject(2)")) { _, _ -> }
+        assertEquals(3.0, js.evaluate("1 + 2").asDouble())
+    }
+
+    @Test
+    public fun aRejectionTheHookCausesWaitsForTheNextCall(): TestResult = test {
+        var calls = 0
+        lateinit var self: KiteJs
+        open {
+            instructionBudget = 1_000_000
+            onUnhandledRejection = {
+                calls++
+                self.evaluate("Promise.reject(new Error('from the hook'))")
+            }
+        }.use { js ->
+            self = js
+            js.evaluate("Promise.reject(1); Promise.reject(2); 'ok'")
+            assertEquals(2, calls)
+            js.evaluate("1")
+            assertEquals(4, calls)
+        }
+    }
+
+    @Test
+    public fun whatAScriptMadeOfPromiseDoesNotReachTheHost(): TestResult = withEngine { js ->
+        js.evaluate("var made = Promise.resolve(7); Promise.prototype.constructor = 5; Promise.reject = null; Promise.prototype.then = null; Promise = 5")
+        var outcome = ""
+        js.onSettled(js.evaluate("made")) { value, _ -> outcome += "made $value;" }
+        js.onSettled(js.evaluate("({ then: function (ok) { ok(8) } })")) { value, _ -> outcome += "thenable $value;" }
+        js.onSettled(js.evaluate("({ get then() { throw 9 } })")) { _, error -> outcome += "getter $error;" }
+        val handle = js.newPromise()
+        js.onSettled(handle.promise.value) { value, _ -> outcome += "own $value;" }
+        handle.resolve(10)
+        assertEquals("made 7;thenable 8;getter 9;own 10;", outcome)
     }
 }

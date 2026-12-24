@@ -373,4 +373,42 @@ public abstract class HandlesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
         assertFailsWith<JsEngineError> { js.evaluatePausing("for (;;) {}") }
         assertEquals(2.0, js.evaluatePausing("1 + 1").asDouble())
     }
+
+    @Test
+    public fun anArrayIsReadInBlocksAsItIsOneByOne(): TestResult = withEngine { js ->
+        val array = js.evaluate(
+            "var a = []; for (var i = 0; i < 300; i++) a.push([i, 'n' + i, { i: i }, i % 2 === 0, null, undefined, 10n][i % 7]);" +
+                "a.length = 310; Object.defineProperty(a, 5, { get: function () { return 'got' } }); a",
+        ).asArray()
+        val values = array.values()
+        assertEquals(310, values.size)
+        assertEquals((0 until 310).map { array[it].toString() }, values.map { it.toString() })
+        assertEquals("got", values[5].asString())
+        assertEquals(2.0, values[2].asObject()["i"].asDouble())
+        js.evaluate("Object.defineProperty(a, 200, { get: function () { throw new RangeError('no') } })")
+        assertEquals("RangeError", assertFailsWith<JsError> { array.values() }.name)
+        assertEquals("RangeError", assertFailsWith<JsError> { array.toList() }.name)
+    }
+
+    @Test
+    public fun aWriteThatIsRefusedIsSilentAndASetterThatThrowsIsNot(): TestResult = withEngine { js ->
+        val o = js.evaluate("Object.freeze({ a: 1, 0: 'zero' })").asObject()
+        o["a"] = 2
+        o[0] = 2
+        o[-1] = 2
+        o["b"] = 2
+        o.delete("a")
+        assertEquals("""{"0":"zero","a":1}""", js.evaluate("JSON.stringify").asFunction()(o).asString())
+        val throwing = js.evaluate("({ set a(v) { throw new RangeError(v) } })").asObject()
+        assertEquals("5", assertFailsWith<JsError> { throwing["a"] = 5 }.errorMessage)
+        val proxy = js.evaluate("new Proxy({}, { has: function (t, k) { return k === 'x' }, deleteProperty: function () { throw new TypeError('kept') } })").asObject()
+        assertTrue(proxy.has("x"))
+        assertFalse(proxy.has("y"))
+        assertFailsWith<JsError> { proxy.delete("x") }
+        val array = js.newArray(1, 2)
+        array[3] = "three"
+        array[-1] = "minus"
+        assertEquals("1,2,,three minus", js.evaluate("(function (a) { return a.join() + ' ' + a[-1] })").asFunction()(array).asString())
+        assertEquals("minus", array[-1].asString())
+    }
 }

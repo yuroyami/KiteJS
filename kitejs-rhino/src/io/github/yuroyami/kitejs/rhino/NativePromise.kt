@@ -472,7 +472,7 @@ public class NativePromise : ScriptableObject() {
 
         /**
          * The spec's Await, for the host: attaches [onFulfilled] and [onRejected] to [value] the
-         * way `await value` resumes. A promise is observed without calling its `then`. Any other
+         * way `await value` resumes. A promise is observed without reading anything off it. Any other
          * thenable has its `then` read once and called from a microtask, and whatever it resolves
          * with is followed to the end, so neither handler is ever handed a thenable. Exactly one
          * of them runs, once, from the microtask queue. Returns false, attaching nothing, when
@@ -488,10 +488,9 @@ public class NativePromise : ScriptableObject() {
             val top = getTopLevelScope(scope)
             val promise: NativePromise
             if (value is NativePromise) {
-                // PromiseResolve(%Promise%, value): the promise itself, unless its constructor
-                // was changed, in which case a new one that adopts it.
-                val ctor = TopLevel.getBuiltinCtor(cx, top, TopLevel.Builtins.Promise)
-                promise = resolveInternal(cx, top, ctor, value) as NativePromise
+                // Without the look at its constructor that PromiseResolve takes, so that a script
+                // which changed that cannot keep the host from the outcome.
+                promise = value
             } else {
                 if (!ScriptRuntime.isObject(value)) return false
                 promise = NativePromise()
@@ -527,6 +526,13 @@ public class NativePromise : ScriptableObject() {
             promise.parentScope = top
             promise.prototype = TopLevel.getBuiltinPrototype(top, TopLevel.Builtins.Promise)
             return promise
+        }
+
+        /** [newIntrinsic] with the two functions that settle it, as the constructor would pass them. */
+        internal fun newWithFunctions(cx: Context, scope: Scriptable): Triple<NativePromise, Callable, Callable> {
+            val promise = newIntrinsic(cx, scope)
+            val functions = ResolvingFunctions(getTopLevelScope(scope), promise)
+            return Triple(promise, functions.resolve, functions.reject)
         }
 
         /**

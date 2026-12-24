@@ -241,6 +241,17 @@ public abstract class HostBindingContract<C : KiteJsConfig>(engine: JsEngine<C>)
         assertEquals(3.0, js.evaluate("evalInside('1 + 2')").asDouble())
     }
 
+    @Test
+    public fun whatAScriptPutsOnObjectPrototypeBreaksNoBinding(): TestResult = withEngine { js ->
+        js.evaluate("for (var k of ['get', 'set', 'value', 'writable', 'enumerable', 'configurable', 'apply', 'has']) Object.prototype[k] = 1")
+        js.global.function("f") { 1 }
+        js.global.getter("g") { 2 }
+        js.global.property("p", 3)
+        js.global.constructor("C") { self, _ -> self["x"] = 4 }
+        assertEquals("1 2 3 4", js.evaluate("[f(), g, p, new C().x].join(' ')").asString())
+        assertEquals("1,234", js.evaluate("(1234).toLocaleString()").asString())
+    }
+
     private class Counter {
         var value: Int = 0
         var label: Any? = "counter"

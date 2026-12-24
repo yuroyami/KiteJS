@@ -11265,6 +11265,12 @@ static int JS_SetPropertyInternal(JSContext *ctx, JSValueConst obj, JSAtom prop,
     return JS_SetPropertyInternal2(ctx, obj, prop, val, obj, flags);
 }
 
+/* KiteJS: JS_SetProperty as sloppy code does it, where a write that is refused is silent */
+int JS_KiteSetPropertySloppy(JSContext *ctx, JSValueConst this_obj, JSAtom prop, JSValue val)
+{
+    return JS_SetPropertyInternal(ctx, this_obj, prop, val, 0);
+}
+
 int JS_SetProperty(JSContext *ctx, JSValueConst this_obj, JSAtom prop, JSValue val)
 {
     return JS_SetPropertyInternal(ctx, this_obj, prop, val, JS_PROP_THROW);

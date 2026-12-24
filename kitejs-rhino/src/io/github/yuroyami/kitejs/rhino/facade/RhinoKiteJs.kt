@@ -14,6 +14,7 @@ import io.github.yuroyami.kitejs.api.JsError
 import io.github.yuroyami.kitejs.api.JsException
 import io.github.yuroyami.kitejs.api.JsFunction
 import io.github.yuroyami.kitejs.api.JsObject
+import io.github.yuroyami.kitejs.api.JsPromiseHandle
 import io.github.yuroyami.kitejs.api.JsScript
 import io.github.yuroyami.kitejs.api.JsStackFrame
 import io.github.yuroyami.kitejs.api.JsSymbol
@@ -166,9 +167,14 @@ internal class RhinoKiteJs private constructor(
             cx,
             scope,
             toRhino(value),
-            hostHandler { onSettled(toJs(it), null) },
-            hostHandler { onSettled(JsValue.undefined, toJs(it)) },
+            hostHandler { host { onSettled(toJs(it), null) } },
+            hostHandler { host { onSettled(JsValue.undefined, toJs(it)) } },
         )
+    }
+
+    override fun newIntrinsicPromise(): JsPromiseHandle = call(drain = false) {
+        val (promise, resolve, reject) = NativePromise.newWithFunctions(cx, scope)
+        JsPromiseHandle(toJs(promise).asObject(), toJs(resolve).asFunction(), toJs(reject).asFunction())
     }
 
     // ---- Calls from the host ------------------------------------------------------------------

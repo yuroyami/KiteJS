@@ -58,6 +58,11 @@ abstract fun interface io.github.yuroyami.kitejs.api/ConsolePrinter { // io.gith
     abstract fun print(io.github.yuroyami.kitejs.api/ConsoleLevel, kotlin/String) // io.github.yuroyami.kitejs.api/ConsolePrinter.print|print(io.github.yuroyami.kitejs.api.ConsoleLevel;kotlin.String){}[0]
 }
 
+abstract fun interface io.github.yuroyami.kitejs.api/ModuleLoader { // io.github.yuroyami.kitejs.api/ModuleLoader|null[0]
+    abstract fun load(kotlin/String): kotlin/String? // io.github.yuroyami.kitejs.api/ModuleLoader.load|load(kotlin.String){}[0]
+    open fun resolve(kotlin/String, kotlin/String): kotlin/String // io.github.yuroyami.kitejs.api/ModuleLoader.resolve|resolve(kotlin.String;kotlin.String){}[0]
+}
+
 abstract interface <#A: io.github.yuroyami.kitejs.api/KiteJsConfig> io.github.yuroyami.kitejs.api/JsEngine { // io.github.yuroyami.kitejs.api/JsEngine|null[0]
     abstract val name // io.github.yuroyami.kitejs.api/JsEngine.name|{}name[0]
         abstract fun <get-name>(): kotlin/String // io.github.yuroyami.kitejs.api/JsEngine.name.<get-name>|<get-name>(){}[0]
@@ -90,7 +95,7 @@ abstract class io.github.yuroyami.kitejs.api/JsArray : io.github.yuroyami.kitejs
 
     final fun add(kotlin/Any?) // io.github.yuroyami.kitejs.api/JsArray.add|add(kotlin.Any?){}[0]
     final fun toList(): kotlin.collections/List<kotlin/Any?> // io.github.yuroyami.kitejs.api/JsArray.toList|toList(){}[0]
-    final fun values(): kotlin.collections/List<io.github.yuroyami.kitejs.api/JsValue> // io.github.yuroyami.kitejs.api/JsArray.values|values(){}[0]
+    open fun values(): kotlin.collections/List<io.github.yuroyami.kitejs.api/JsValue> // io.github.yuroyami.kitejs.api/JsArray.values|values(){}[0]
 }
 
 abstract class io.github.yuroyami.kitejs.api/JsFunction : io.github.yuroyami.kitejs.api/JsObject { // io.github.yuroyami.kitejs.api/JsFunction|null[0]
@@ -174,11 +179,13 @@ abstract class io.github.yuroyami.kitejs.api/KiteJs : kotlin/AutoCloseable { // 
     abstract fun newArray(kotlin/Array<out kotlin/Any?>...): io.github.yuroyami.kitejs.api/JsArray // io.github.yuroyami.kitejs.api/KiteJs.newArray|newArray(kotlin.Array<out|kotlin.Any?>...){}[0]
     abstract fun newConstructor(kotlin/String, kotlin/Int, kotlin/Function2<io.github.yuroyami.kitejs.api/JsObject, kotlin.collections/List<io.github.yuroyami.kitejs.api/JsValue>, kotlin/Unit>): io.github.yuroyami.kitejs.api/JsFunction // io.github.yuroyami.kitejs.api/KiteJs.newConstructor|newConstructor(kotlin.String;kotlin.Int;kotlin.Function2<io.github.yuroyami.kitejs.api.JsObject,kotlin.collections.List<io.github.yuroyami.kitejs.api.JsValue>,kotlin.Unit>){}[0]
     abstract fun newFunction(kotlin/String, kotlin/Int, kotlin/Function2<io.github.yuroyami.kitejs.api/JsValue, kotlin.collections/List<io.github.yuroyami.kitejs.api/JsValue>, kotlin/Any?>): io.github.yuroyami.kitejs.api/JsFunction // io.github.yuroyami.kitejs.api/KiteJs.newFunction|newFunction(kotlin.String;kotlin.Int;kotlin.Function2<io.github.yuroyami.kitejs.api.JsValue,kotlin.collections.List<io.github.yuroyami.kitejs.api.JsValue>,kotlin.Any?>){}[0]
+    abstract fun newIntrinsicPromise(): io.github.yuroyami.kitejs.api/JsPromiseHandle // io.github.yuroyami.kitejs.api/KiteJs.newIntrinsicPromise|newIntrinsicPromise(){}[0]
     abstract fun newObject(): io.github.yuroyami.kitejs.api/JsObject // io.github.yuroyami.kitejs.api/KiteJs.newObject|newObject(){}[0]
     abstract fun runMicrotasks() // io.github.yuroyami.kitejs.api/KiteJs.runMicrotasks|runMicrotasks(){}[0]
     abstract fun thenableCheck(io.github.yuroyami.kitejs.api/JsObject): kotlin/Boolean // io.github.yuroyami.kitejs.api/KiteJs.thenableCheck|thenableCheck(io.github.yuroyami.kitejs.api.JsObject){}[0]
     abstract fun valueOf(kotlin/Any?): io.github.yuroyami.kitejs.api/JsValue // io.github.yuroyami.kitejs.api/KiteJs.valueOf|valueOf(kotlin.Any?){}[0]
     abstract fun watchSettlement(io.github.yuroyami.kitejs.api/JsValue, kotlin/Function2<io.github.yuroyami.kitejs.api/JsValue, io.github.yuroyami.kitejs.api/JsValue?, kotlin/Unit>): kotlin/Boolean // io.github.yuroyami.kitejs.api/KiteJs.watchSettlement|watchSettlement(io.github.yuroyami.kitejs.api.JsValue;kotlin.Function2<io.github.yuroyami.kitejs.api.JsValue,io.github.yuroyami.kitejs.api.JsValue?,kotlin.Unit>){}[0]
+    open fun evaluateModule(kotlin/String, kotlin/String = ...): io.github.yuroyami.kitejs.api/JsObject // io.github.yuroyami.kitejs.api/KiteJs.evaluateModule|evaluateModule(kotlin.String;kotlin.String){}[0]
     open fun loadBytecode(kotlin/ByteArray): io.github.yuroyami.kitejs.api/JsScript // io.github.yuroyami.kitejs.api/KiteJs.loadBytecode|loadBytecode(kotlin.ByteArray){}[0]
     open suspend fun evaluatePausing(kotlin/String, kotlin/String = ..., kotlin.time/Duration = ...): io.github.yuroyami.kitejs.api/JsValue // io.github.yuroyami.kitejs.api/KiteJs.evaluatePausing|evaluatePausing(kotlin.String;kotlin.String;kotlin.time.Duration){}[0]
 }
@@ -440,6 +447,9 @@ open class io.github.yuroyami.kitejs.api/KiteJsConfig { // io.github.yuroyami.ki
     final var interruptWhen // io.github.yuroyami.kitejs.api/KiteJsConfig.interruptWhen|{}interruptWhen[0]
         final fun <get-interruptWhen>(): kotlin/Function0<kotlin/Boolean>? // io.github.yuroyami.kitejs.api/KiteJsConfig.interruptWhen.<get-interruptWhen>|<get-interruptWhen>(){}[0]
         final fun <set-interruptWhen>(kotlin/Function0<kotlin/Boolean>?) // io.github.yuroyami.kitejs.api/KiteJsConfig.interruptWhen.<set-interruptWhen>|<set-interruptWhen>(kotlin.Function0<kotlin.Boolean>?){}[0]
+    final var moduleLoader // io.github.yuroyami.kitejs.api/KiteJsConfig.moduleLoader|{}moduleLoader[0]
+        final fun <get-moduleLoader>(): io.github.yuroyami.kitejs.api/ModuleLoader? // io.github.yuroyami.kitejs.api/KiteJsConfig.moduleLoader.<get-moduleLoader>|<get-moduleLoader>(){}[0]
+        final fun <set-moduleLoader>(io.github.yuroyami.kitejs.api/ModuleLoader?) // io.github.yuroyami.kitejs.api/KiteJsConfig.moduleLoader.<set-moduleLoader>|<set-moduleLoader>(io.github.yuroyami.kitejs.api.ModuleLoader?){}[0]
     final var onUnhandledRejection // io.github.yuroyami.kitejs.api/KiteJsConfig.onUnhandledRejection|{}onUnhandledRejection[0]
         final fun <get-onUnhandledRejection>(): kotlin/Function1<io.github.yuroyami.kitejs.api/JsValue, kotlin/Unit>? // io.github.yuroyami.kitejs.api/KiteJsConfig.onUnhandledRejection.<get-onUnhandledRejection>|<get-onUnhandledRejection>(){}[0]
         final fun <set-onUnhandledRejection>(kotlin/Function1<io.github.yuroyami.kitejs.api/JsValue, kotlin/Unit>?) // io.github.yuroyami.kitejs.api/KiteJsConfig.onUnhandledRejection.<set-onUnhandledRejection>|<set-onUnhandledRejection>(kotlin.Function1<io.github.yuroyami.kitejs.api.JsValue,kotlin.Unit>?){}[0]

@@ -111,6 +111,13 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - QuickJS: the engine is QuickJS-ng 0.19.0, commit 1be9d97, up from 0.17.0. It fixes the leaks through `Error.stackTraceLimit` and `Error.prepareStackTrace`, `Function.prototype.toString` of a revoked proxy, Date setters with a non-finite argument, template literals that called `String.prototype.concat`, `Iterator.prototype.drop`, and the `length` of a function whose rest parameter is a pattern (#170 to #176).
 - QuickJS: a local time around a daylight saving change is the right instant, and offsets before standard time have their seconds (#183, #376).
 - QuickJS: `{...'abc'}` copies the characters (#169), a negative BigInt compares by value with a negative fraction (#367), `'a'.link()` takes `undefined` as text (#379), and labels that jump to each other compile (#222).
+- QuickJS: element reads and property writes go straight to C, and `values()`, `toList()` and `toKotlin()` fetch arrays in blocks, which is several times faster (#211). Every engine after the first loads its prelude from bytecode, so it opens in a third of the time (#210).
+- QuickJS: a file name that is empty, or has a parenthesis or a line break, keeps its errors, frames and positions (#177).
+- QuickJS: what a script puts on `Object.prototype`, `Promise.prototype` or an error's `name` no longer breaks a host binding or changes the type of the exception the host gets. On both engines `newPromise` and `onSettled` work whatever a script made of `Promise` (#185).
+- QuickJS: on arm64 Android, handles of different objects are no longer equal, and `toKotlin` converts nested objects (#193).
+- QuickJS: a rejection that the `onUnhandledRejection` hook causes waits for the next call, as on Rhino (#201).
+- A `JsThrow` from an `onSettled` callback comes out as the `JsError` it carries, on both engines (#202).
+- QuickJS: a string that cannot be copied for lack of memory ends the call before the host function runs, and the C glue reports every failure (#212, #223).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

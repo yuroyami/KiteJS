@@ -8,10 +8,10 @@ package io.github.yuroyami.kitejs.quickjs.facade
 internal const val PRELUDE_FILE = "kitejs:prelude"
 
 /*
- * What the facade does in JavaScript rather than in C: property access with the semantics a
- * script's own `o[k]` has, the promise watching `onSettled` needs, the console, and sealing the
+ * What the facade does in JavaScript rather than in C: calls of a method by name, the promise watching `onSettled` needs, the console, and sealing the
  * built-ins. It runs once, before any script, and keeps the built-ins it relies on, so a script
  * that later replaces `Object.defineProperty` or `Promise.prototype.then` changes nothing here.
+ * For the same reason each descriptor has no prototype, where a script could have put a `get`.
  *
  * Its own frames are left out of the stacks the host sees.
  *
@@ -20,7 +20,7 @@ internal const val PRELUDE_FILE = "kitejs:prelude"
  * formatter Rhino uses too.
  */
 internal const val PRELUDE: String = """
-(function (print, monotonic, formatNumber, sealBuiltins) {
+(function (print, monotonic, formatNumber, sealBuiltins, promiseThen) {
     var apply = Reflect.apply;
     var slice = Function.prototype.call.bind(Array.prototype.slice);
     var push = Function.prototype.call.bind(Array.prototype.push);
@@ -31,10 +31,12 @@ internal const val PRELUDE: String = """
     var freeze = Object.freeze;
     var keys = Object.keys;
     var bindFn = Function.prototype.bind;
-    var then = Promise.prototype.then;
     var Promise_ = Promise;
     var resolved = Promise.resolve(undefined);
-    var rejectWith = function (reason) { return Promise_.reject(reason); };
+    var rejectWith = function (reason) { return new Promise_(function (res, rej) { rej(reason); }); };
+    var syntaxErrorPrototype = SyntaxError.prototype;
+    var stackOf = getOwnPropertyDescriptor(Error.prototype, 'stack').get;
+    var substring = Function.prototype.call.bind(String.prototype.substring);
     var BigInt_ = BigInt;
     var String_ = String;
     var Number_ = Number;
@@ -68,10 +70,6 @@ internal const val PRELUDE: String = """
     }
 
     var helpers = {
-        get: function (o, k) { return o[k]; },
-        set: function (o, k, v) { o[k] = v; },
-        has: function (o, k) { return k in o; },
-        del: function (o, k) { delete o[k]; },
         keys: function (o) { return keys(o); },
         callMethod: function (o, k) {
             var f = o[k];
@@ -82,15 +80,15 @@ internal const val PRELUDE: String = """
         toStringPrimitive: function (o) { return primitive(o, 'string'); },
         toNumberPrimitive: function (o) { return primitive(o, 'number'); },
         defineValue: function (o, k, v, w, e, c) {
-            defineProperty(o, k, { value: v, writable: w, enumerable: e, configurable: c });
+            defineProperty(o, k, { __proto__: null, value: v, writable: w, enumerable: e, configurable: c });
         },
         defineAccessor: function (o, k, g, s, e, c) {
-            defineProperty(o, k, { get: g, set: s, enumerable: e, configurable: c });
+            defineProperty(o, k, { __proto__: null, get: g, set: s, enumerable: e, configurable: c });
         },
         thenable: function (o) { return typeof o.then === 'function'; },
         watch: function (v, ok, fail, isPromise) {
             if (isPromise) {
-                apply(then, v, [ok, fail]);
+                promiseThen(v, ok, fail);
                 return true;
             }
             if (v === null || (typeof v !== 'object' && typeof v !== 'function')) return false;
@@ -98,37 +96,40 @@ internal const val PRELUDE: String = """
             try {
                 t = v.then;
             } catch (e) {
-                apply(then, rejectWith(e), [ok, fail]);
+                promiseThen(rejectWith(e), ok, fail);
                 return true;
             }
             if (typeof t !== 'function') return false;
             // As the Promise resolve functions do with a thenable: `then` is read once, here, and
             // called from a job, and what it resolves with is followed to the end.
             var p = new Promise_(function (res, rej) {
-                apply(then, resolved, [function () {
+                promiseThen(resolved, function () {
                     try { apply(t, v, [res, rej]); } catch (e) { rej(e); }
-                }]);
+                });
             });
-            apply(then, p, [ok, fail]);
+            promiseThen(p, ok, fail);
             return true;
         },
         bigint: function (s) { return BigInt_(s); },
         description: function (s) { return s.description; },
-        stack: function (e) {
-            try {
-                var s = (e !== null && typeof e === 'object') ? e.stack : undefined;
-                return typeof s === 'string' ? s : undefined;
-            } catch (x) {
-                return undefined;
-            }
+        // The message and the stack of a SyntaxError of the engine's own, whatever a script made of its name.
+        syntaxError: function (e) {
+            if (e === null || typeof e !== 'object' || getPrototypeOf(e) !== syntaxErrorPrototype) return undefined;
+            var message = getOwnPropertyDescriptor(e, 'message');
+            return [message ? message.value : undefined, apply(stackOf, e, [])];
+        },
+        newPromise: function () {
+            var resolve, reject;
+            var promise = new Promise_(function (res, rej) { resolve = res; reject = rej; });
+            return [promise, resolve, reject];
         },
         makeConstructor: function (name, arity, build) {
             var F = function () {
                 if (new.target === undefined) throw new TypeError_('Constructor ' + name + " requires 'new'");
                 apply(build, this, slice(arguments));
             };
-            defineProperty(F, 'name', { value: name, configurable: true });
-            defineProperty(F, 'length', { value: arity, configurable: true });
+            defineProperty(F, 'name', { __proto__: null, value: name, configurable: true });
+            defineProperty(F, 'length', { __proto__: null, value: arity, configurable: true });
             return F;
         },
     };
@@ -137,7 +138,6 @@ internal const val PRELUDE: String = """
 
     var formatString = function (v) {
         if (typeof v === 'bigint') return String_(v) + 'n';
-        if (typeof v === 'symbol') return v.toString();
         return String_(v);
     };
     var formatInt = function (v) {
@@ -182,7 +182,7 @@ internal const val PRELUDE: String = """
             var m;
             i = 1;
             while ((m = regexpExec(spec, msg)) !== null) {
-                out += msg.substring(last, m.index);
+                out += substring(msg, last, m.index);
                 last = m.index + 2;
                 var p = m[0];
                 if (p === '%%') {
@@ -198,7 +198,7 @@ internal const val PRELUDE: String = """
                     else if (p === '%o' || p === '%O') out += formatObj(v);
                 }
             }
-            out += msg.substring(last);
+            out += substring(msg, last);
         }
         for (; i < args.length; i++) {
             if (out.length > 0) out += ' ';
@@ -220,9 +220,9 @@ internal const val PRELUDE: String = """
         var labelOf = function (args) { return args.length > 0 ? String_(args[0]) : 'default'; };
         var console = {};
         var method = function (name, length, body) {
-            defineProperty(body, 'name', { value: name, configurable: true });
-            defineProperty(body, 'length', { value: length, configurable: true });
-            defineProperty(console, name, { value: body, writable: false, enumerable: false, configurable: true });
+            defineProperty(body, 'name', { __proto__: null, value: name, configurable: true });
+            defineProperty(body, 'length', { __proto__: null, value: length, configurable: true });
+            defineProperty(console, name, { __proto__: null, value: body, writable: false, enumerable: false, configurable: true });
         };
         var level = function (name, lvl) {
             method(name, 1, function () { print(lvl, format(slice(arguments))); });
@@ -290,7 +290,7 @@ internal const val PRELUDE: String = """
             print(INFO, msg);
         });
         if (sealBuiltins) freeze(console);
-        defineProperty(globalThis, 'console', { value: console, writable: true, enumerable: false, configurable: true });
+        defineProperty(globalThis, 'console', { __proto__: null, value: console, writable: true, enumerable: false, configurable: true });
     }
 
     // ---- toLocaleString of Number and BigInt ------------------------------------------------
@@ -305,6 +305,7 @@ internal const val PRELUDE: String = """
     var Object_ = Object;
     var localeMethod = function (thisValue) {
         return new Proxy_(formatNumber, {
+            __proto__: null,
             apply: function (target, self, args) {
                 var x = thisValue(self);
                 var options = args[1];
@@ -317,8 +318,8 @@ internal const val PRELUDE: String = """
             },
         });
     };
-    defineProperty(Number.prototype, 'toLocaleString', { value: localeMethod(numberValue), writable: true, configurable: true });
-    defineProperty(BigInt.prototype, 'toLocaleString', { value: localeMethod(bigintValue), writable: true, configurable: true });
+    defineProperty(Number.prototype, 'toLocaleString', { __proto__: null, value: localeMethod(numberValue), writable: true, configurable: true });
+    defineProperty(BigInt.prototype, 'toLocaleString', { __proto__: null, value: localeMethod(bigintValue), writable: true, configurable: true });
 
     // ---- Sealing the built-ins --------------------------------------------------------------
 
@@ -333,11 +334,11 @@ internal const val PRELUDE: String = """
             var d = getOwnPropertyDescriptor(holder, name);
             if (!d || !('value' in d) || !d.configurable) return;
             var value = d.value;
-            defineProperty(holder, name, {
+            defineProperty(holder, name, { __proto__: null,
                 get: function () { return value; },
                 set: function (v) {
                     if (this === holder) throw new TypeError_("Cannot assign to read only property '" + name + "'");
-                    defineProperty(this, name, { value: v, writable: true, enumerable: true, configurable: true });
+                    defineProperty(this, name, { __proto__: null, value: v, writable: true, enumerable: true, configurable: true });
                 },
                 enumerable: d.enumerable,
                 configurable: false,
@@ -384,8 +385,8 @@ internal const val PRELUDE: String = """
     }
 
     // In the order the facade's Helper enum lists them.
-    return [helpers.get, helpers.set, helpers.has, helpers.del, helpers.keys, helpers.callMethod, helpers.bind,
-        helpers.toStringPrimitive, helpers.toNumberPrimitive, helpers.defineValue, helpers.defineAccessor,
-        helpers.thenable, helpers.watch, helpers.bigint, helpers.description, helpers.stack, helpers.makeConstructor];
+    return [helpers.keys, helpers.callMethod, helpers.bind, helpers.toStringPrimitive, helpers.toNumberPrimitive,
+        helpers.defineValue, helpers.defineAccessor, helpers.thenable, helpers.watch, helpers.bigint,
+        helpers.description, helpers.syntaxError, helpers.newPromise, helpers.makeConstructor];
 })
 """

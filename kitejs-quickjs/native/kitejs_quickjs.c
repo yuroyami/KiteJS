@@ -35,6 +35,7 @@ struct KiteEngine {
     JSValue *args;
     int32_t argc;
     int32_t args_capacity;
+    int args_lost;      /* whether one did not fit in memory */
 
     /* The host call in progress, for kite_cb_this and kite_cb_arg. */
     JSValueConst cb_this;
@@ -129,11 +130,12 @@ static int grow(KiteEngine *e)
     return 0;
 }
 
-/* Takes [v] over and answers its handle, or -1 when there is no memory left for one. */
+/* Takes [v] over and answers its handle, or -1 with an out-of-memory error pending. */
 static int32_t keep(KiteEngine *e, JSValue v)
 {
     if (e->free_head < 0 && grow(e) < 0) {
         JS_FreeValue(e->ctx, v);
+        JS_ThrowOutOfMemory(e->ctx);
         return -1;
     }
     int32_t h = e->free_head;
@@ -146,6 +148,14 @@ static int32_t keep(KiteEngine *e, JSValue v)
 static JSValueConst at(KiteEngine *e, int32_t h)
 {
     return e->slots[h];
+}
+
+/* [keep], or -1 with what [v], the answer of a call into the engine, left pending. */
+static int32_t answer(KiteEngine *e, JSValue v)
+{
+    if (JS_IsException(v))
+        return -1;
+    return keep(e, v);
 }
 
 void kite_release(KiteEngine *e, int32_t h)
@@ -546,9 +556,8 @@ int32_t kite_stop_reason(KiteEngine *e)
 
 /* ---- Values -------------------------------------------------------------------------------- */
 
-int32_t kite_type(KiteEngine *e, int32_t h)
+static int32_t type_of(KiteEngine *e, JSValueConst v)
 {
-    JSValueConst v = at(e, h);
     switch (JS_VALUE_GET_NORM_TAG(v)) {
     case JS_TAG_UNDEFINED:
         return KITE_TYPE_UNDEFINED;
@@ -584,6 +593,11 @@ int32_t kite_type(KiteEngine *e, int32_t h)
         /* What a script cannot see, such as the bytecode kite_compile makes. */
         return KITE_TYPE_OBJECT;
     }
+}
+
+int32_t kite_type(KiteEngine *e, int32_t h)
+{
+    return type_of(e, at(e, h));
 }
 
 double kite_number(KiteEngine *e, int32_t h)
@@ -624,7 +638,9 @@ double kite_identity(KiteEngine *e, int32_t h)
     JSValueConst v = at(e, h);
     if (!JS_VALUE_HAS_REF_COUNT(v))
         return 0;
-    return (double)(uintptr_t)JS_VALUE_GET_PTR(v);
+    /* Android on arm64 puts a tag in the top byte of a heap pointer. Without that byte an address
+     * takes 56 bits at most, of which a double keeps every one, as the low bits are zero (#193). */
+    return (double)((uint64_t)(uintptr_t)JS_VALUE_GET_PTR(v) & 0x00ffffffffffffffull);
 }
 
 int32_t kite_is_promise(KiteEngine *e, int32_t h)
@@ -647,15 +663,13 @@ int32_t kite_new_string(KiteEngine *e, const uint16_t *chars, int32_t length)
 
 int32_t kite_new_object(KiteEngine *e)
 {
-    return keep(e, JS_NewObject(e->ctx));
+    return answer(e, JS_NewObject(e->ctx));
 }
 
 int32_t kite_new_array(KiteEngine *e)
 {
-    return keep(e, JS_NewArray(e->ctx));
+    return answer(e, JS_NewArray(e->ctx));
 }
-
-static int32_t answer(KiteEngine *e, JSValue v);
 
 int32_t kite_new_bytes(KiteEngine *e, const uint8_t *bytes, int32_t length)
 {
@@ -684,44 +698,83 @@ const uint8_t *kite_view_bytes(KiteEngine *e, int32_t h)
     return copy;
 }
 
-void kite_array_push(KiteEngine *e, int32_t array, int32_t value)
+int32_t kite_array_push(KiteEngine *e, int32_t array, int32_t value)
 {
     int64_t length = 0;
-    JS_GetLength(e->ctx, at(e, array), &length);
-    JS_DefinePropertyValueUint32(e->ctx, at(e, array), (uint32_t)length,
-                                JS_DupValue(e->ctx, at(e, value)), JS_PROP_C_W_E);
+    if (JS_GetLength(e->ctx, at(e, array), &length) < 0)
+        return -1;
+    return JS_DefinePropertyValueUint32(e->ctx, at(e, array), (uint32_t)length,
+                                        JS_DupValue(e->ctx, at(e, value)), JS_PROP_C_W_E) < 0 ? -1 : 0;
 }
 
-void kite_object_put(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length, int32_t value)
+/* The atom of a property name, or JS_ATOM_NULL when it threw. */
+static JSAtom atom_of(KiteEngine *e, const uint16_t *key, int32_t key_length)
 {
     JSValue name = JS_NewStringUTF16(e->ctx, key, key_length);
+    if (JS_IsException(name))
+        return JS_ATOM_NULL;
     JSAtom atom = JS_ValueToAtom(e->ctx, name);
     JS_FreeValue(e->ctx, name);
-    JS_DefinePropertyValue(e->ctx, at(e, obj), atom, JS_DupValue(e->ctx, at(e, value)), JS_PROP_C_W_E);
+    return atom;
+}
+
+int32_t kite_object_put(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length, int32_t value)
+{
+    JSAtom atom = atom_of(e, key, key_length);
+    if (atom == JS_ATOM_NULL)
+        return -1;
+    int r = JS_DefinePropertyValue(e->ctx, at(e, obj), atom, JS_DupValue(e->ctx, at(e, value)), JS_PROP_C_W_E);
     JS_FreeAtom(e->ctx, atom);
+    return r < 0 ? -1 : 0;
 }
 
 int32_t kite_array_length(KiteEngine *e, int32_t array)
 {
     int64_t length = 0;
-    JS_GetLength(e->ctx, at(e, array), &length);
+    if (JS_GetLength(e->ctx, at(e, array), &length) < 0)
+        return -1;
+    if (length > INT32_MAX) {
+        JS_ThrowRangeError(e->ctx, "the array is too long");
+        return -1;
+    }
     return (int32_t)length;
 }
 
 int32_t kite_array_get(KiteEngine *e, int32_t array, int32_t index)
 {
-    return keep(e, JS_GetPropertyUint32(e->ctx, at(e, array), (uint32_t)index));
+    return answer(e, JS_GetPropertyUint32(e->ctx, at(e, array), (uint32_t)index));
 }
 
-static int32_t answer(KiteEngine *e, JSValue v);
+int32_t kite_array_read(KiteEngine *e, int32_t array, int32_t start, int32_t count, double *out)
+{
+    for (int32_t i = 0; i < count; i++) {
+        JSValue v = JS_GetPropertyUint32(e->ctx, at(e, array), (uint32_t)start + (uint32_t)i);
+        int32_t type = JS_IsException(v) ? -1 : type_of(e, v);
+        double held = 0;
+        if (type == KITE_TYPE_NUMBER) {
+            JS_ToFloat64(e->ctx, &held, v);
+        } else if (type == KITE_TYPE_BOOLEAN) {
+            held = JS_VALUE_GET_BOOL(v) ? 1 : 0;
+        } else if (type != KITE_TYPE_UNDEFINED && type != KITE_TYPE_NULL) {
+            int32_t h = answer(e, v);
+            if (h < 0) {
+                while (i-- > 0) {
+                    if (out[2 * i] >= KITE_TYPE_BIGINT)
+                        kite_release(e, (int32_t)out[2 * i + 1]);
+                }
+                return -1;
+            }
+            held = h;
+        }
+        out[2 * i] = type;
+        out[2 * i + 1] = held;
+    }
+    return count;
+}
 
 int32_t kite_get(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length)
 {
-    JSValue name = JS_NewStringUTF16(e->ctx, key, key_length);
-    if (JS_IsException(name))
-        return -1;
-    JSAtom atom = JS_ValueToAtom(e->ctx, name);
-    JS_FreeValue(e->ctx, name);
+    JSAtom atom = atom_of(e, key, key_length);
     if (atom == JS_ATOM_NULL)
         return -1;
     JSValue v = JS_GetProperty(e->ctx, at(e, obj), atom);
@@ -729,19 +782,51 @@ int32_t kite_get(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_le
     return answer(e, v);
 }
 
+static int32_t set_atom(KiteEngine *e, int32_t obj, JSAtom atom, int32_t value)
+{
+    if (atom == JS_ATOM_NULL)
+        return -1;
+    int r = JS_KiteSetPropertySloppy(e->ctx, at(e, obj), atom, JS_DupValue(e->ctx, at(e, value)));
+    JS_FreeAtom(e->ctx, atom);
+    return r < 0 ? -1 : 0;
+}
+
+int32_t kite_set(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length, int32_t value)
+{
+    return set_atom(e, obj, atom_of(e, key, key_length), value);
+}
+
+int32_t kite_set_index(KiteEngine *e, int32_t obj, int32_t index, int32_t value)
+{
+    return set_atom(e, obj, JS_NewAtomUInt32(e->ctx, (uint32_t)index), value);
+}
+
+int32_t kite_has(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length)
+{
+    JSAtom atom = atom_of(e, key, key_length);
+    if (atom == JS_ATOM_NULL)
+        return -1;
+    int r = JS_HasProperty(e->ctx, at(e, obj), atom);
+    JS_FreeAtom(e->ctx, atom);
+    return r;
+}
+
+int32_t kite_delete(KiteEngine *e, int32_t obj, const uint16_t *key, int32_t key_length)
+{
+    JSAtom atom = atom_of(e, key, key_length);
+    if (atom == JS_ATOM_NULL)
+        return -1;
+    int r = JS_DeleteProperty(e->ctx, at(e, obj), atom, 0);
+    JS_FreeAtom(e->ctx, atom);
+    return r;
+}
+
 int32_t kite_global(KiteEngine *e)
 {
-    return keep(e, JS_GetGlobalObject(e->ctx));
+    return answer(e, JS_GetGlobalObject(e->ctx));
 }
 
 /* ---- Running ------------------------------------------------------------------------------- */
-
-static int32_t answer(KiteEngine *e, JSValue v)
-{
-    if (JS_IsException(v))
-        return -1;
-    return keep(e, v);
-}
 
 int32_t kite_compile(KiteEngine *e, const uint16_t *source, int32_t length,
                      const uint16_t *file, int32_t file_length)
@@ -830,26 +915,35 @@ void kite_push_arg(KiteEngine *e, int32_t h)
     if (e->argc == e->args_capacity) {
         int32_t capacity = e->args_capacity ? e->args_capacity * 2 : 8;
         JSValue *args = realloc(e->args, sizeof(JSValue) * capacity);
-        if (!args)
+        if (!args) {
+            /* The call these arguments are for then fails, rather than run with one missing. */
+            e->args_lost = 1;
             return;
+        }
         e->args = args;
         e->args_capacity = capacity;
     }
     e->args[e->argc++] = JS_DupValue(e->ctx, at(e, h));
 }
 
-/* Takes the pushed arguments, leaving the list empty for a call they might make. */
+/* Takes the pushed arguments, leaving the list empty for a call they might make, or answers -1
+ * when they do not fit in memory. */
 static int32_t take_args(KiteEngine *e, JSValue **argv)
 {
     int32_t argc = e->argc;
+    int lost = e->args_lost;
     *argv = NULL;
-    if (argc > 0) {
-        *argv = malloc(sizeof(JSValue) * argc);
-        if (!*argv)
-            return -1;
-        memcpy(*argv, e->args, sizeof(JSValue) * argc);
-    }
     e->argc = 0;
+    e->args_lost = 0;
+    if (argc > 0 && !lost)
+        *argv = malloc(sizeof(JSValue) * argc);
+    if (lost || (argc > 0 && !*argv)) {
+        for (int32_t i = 0; i < argc; i++)
+            JS_FreeValue(e->ctx, e->args[i]);
+        return -1;
+    }
+    if (argc > 0)
+        memcpy(*argv, e->args, sizeof(JSValue) * argc);
     return argc;
 }
 
@@ -914,7 +1008,10 @@ int32_t kite_take_rejection(KiteEngine *e)
     memmove(&e->rejected[0], &e->rejected[1], sizeof(JSValue) * rest);
     memmove(&e->reasons[0], &e->reasons[1], sizeof(JSValue) * rest);
     e->rejected_count--;
-    return keep(e, reason);
+    int32_t h = keep(e, reason);
+    if (h < 0)
+        JS_FreeValue(e->ctx, JS_GetException(e->ctx));
+    return h;
 }
 
 int32_t kite_exception(KiteEngine *e)
@@ -922,7 +1019,28 @@ int32_t kite_exception(KiteEngine *e)
     JSValue error = JS_GetException(e->ctx);
     /* The host has it now; a script that sees it again may catch it. */
     JS_ClearUncatchableError(e->ctx, error);
-    return keep(e, error);
+    int32_t h = keep(e, error);
+    if (h >= 0)
+        return h;
+    /* No room for it: the stop reason says so, and nothing may stay pending. */
+    JS_FreeValue(e->ctx, JS_GetException(e->ctx));
+    return KITE_UNDEFINED;
+}
+
+/* What the prelude watches a promise with: the reactions of `then`, without what `then` looks up
+ * on the promise, which a script can change. */
+static JSValue promise_then(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    JSValue promise = JS_PromiseThen(ctx, argv[0], argv[1], argv[2]);
+    if (JS_IsException(promise))
+        return promise;
+    JS_FreeValue(ctx, promise);
+    return JS_UNDEFINED;
+}
+
+int32_t kite_new_promise_then(KiteEngine *e)
+{
+    return answer(e, JS_NewCFunction(e->ctx, promise_then, "", 3));
 }
 
 int32_t kite_new_function(KiteEngine *e, int32_t fn, const uint16_t *name, int32_t name_length, int32_t arity)

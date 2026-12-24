@@ -14,6 +14,8 @@
 #include "../kitejs_quickjs.h"
 
 #define NATIVE(name) Java_io_github_yuroyami_kitejs_quickjs_bridge_JniNatives_##name
+/* The most elements one arrayRead answers, QuickJsBridge.READ_BLOCK. */
+#define KITE_READ_BLOCK 64
 #define ENGINE(e) ((KiteEngine *)(intptr_t)(e))
 
 static JavaVM *vm;
@@ -225,17 +227,18 @@ JNIEXPORT jbyteArray JNICALL NATIVE(viewBytes)(JNIEnv *env, jclass cls, jlong e,
     return out;
 }
 
-JNIEXPORT void JNICALL NATIVE(arrayPush)(JNIEnv *env, jclass cls, jlong e, jint array, jint value)
+JNIEXPORT jint JNICALL NATIVE(arrayPush)(JNIEnv *env, jclass cls, jlong e, jint array, jint value)
 {
-    kite_array_push(ENGINE(e), array, value);
+    return kite_array_push(ENGINE(e), array, value);
 }
 
-JNIEXPORT void JNICALL NATIVE(objectPut)(JNIEnv *env, jclass cls, jlong e, jint obj, jstring key, jint value)
+JNIEXPORT jint JNICALL NATIVE(objectPut)(JNIEnv *env, jclass cls, jlong e, jint obj, jstring key, jint value)
 {
     jsize length = (*env)->GetStringLength(env, key);
     const jchar *chars = (*env)->GetStringChars(env, key, NULL);
-    kite_object_put(ENGINE(e), obj, (const uint16_t *)chars, length, value);
+    jint r = kite_object_put(ENGINE(e), obj, (const uint16_t *)chars, length, value);
     (*env)->ReleaseStringChars(env, key, chars);
+    return r;
 }
 
 JNIEXPORT jint JNICALL NATIVE(arrayLength)(JNIEnv *env, jclass cls, jlong e, jint array)
@@ -255,6 +258,56 @@ JNIEXPORT jint JNICALL NATIVE(get)(JNIEnv *env, jclass cls, jlong e, jint obj, j
     jint h = kite_get(ENGINE(e), obj, (const uint16_t *)chars, length);
     (*env)->ReleaseStringChars(env, key, chars);
     return h;
+}
+
+/* Up to KITE_READ_BLOCK elements, two numbers each. */
+JNIEXPORT jint JNICALL NATIVE(arrayRead)(JNIEnv *env, jclass cls, jlong e, jint array, jint start, jint count,
+                                         jdoubleArray out)
+{
+    double block[KITE_READ_BLOCK * 2];
+    if (count > KITE_READ_BLOCK)
+        count = KITE_READ_BLOCK;
+    jint r = kite_array_read(ENGINE(e), array, start, count, block);
+    if (r > 0)
+        (*env)->SetDoubleArrayRegion(env, out, 0, r * 2, block);
+    return r;
+}
+
+JNIEXPORT jint JNICALL NATIVE(set)(JNIEnv *env, jclass cls, jlong e, jint obj, jstring key, jint value)
+{
+    jsize length = (*env)->GetStringLength(env, key);
+    const jchar *chars = (*env)->GetStringChars(env, key, NULL);
+    jint r = kite_set(ENGINE(e), obj, (const uint16_t *)chars, length, value);
+    (*env)->ReleaseStringChars(env, key, chars);
+    return r;
+}
+
+JNIEXPORT jint JNICALL NATIVE(setIndex)(JNIEnv *env, jclass cls, jlong e, jint obj, jint index, jint value)
+{
+    return kite_set_index(ENGINE(e), obj, index, value);
+}
+
+JNIEXPORT jint JNICALL NATIVE(has)(JNIEnv *env, jclass cls, jlong e, jint obj, jstring key)
+{
+    jsize length = (*env)->GetStringLength(env, key);
+    const jchar *chars = (*env)->GetStringChars(env, key, NULL);
+    jint r = kite_has(ENGINE(e), obj, (const uint16_t *)chars, length);
+    (*env)->ReleaseStringChars(env, key, chars);
+    return r;
+}
+
+JNIEXPORT jint JNICALL NATIVE(delete)(JNIEnv *env, jclass cls, jlong e, jint obj, jstring key)
+{
+    jsize length = (*env)->GetStringLength(env, key);
+    const jchar *chars = (*env)->GetStringChars(env, key, NULL);
+    jint r = kite_delete(ENGINE(e), obj, (const uint16_t *)chars, length);
+    (*env)->ReleaseStringChars(env, key, chars);
+    return r;
+}
+
+JNIEXPORT jint JNICALL NATIVE(newPromiseThen)(JNIEnv *env, jclass cls, jlong e)
+{
+    return kite_new_promise_then(ENGINE(e));
 }
 
 JNIEXPORT jint JNICALL NATIVE(global)(JNIEnv *env, jclass cls, jlong e)

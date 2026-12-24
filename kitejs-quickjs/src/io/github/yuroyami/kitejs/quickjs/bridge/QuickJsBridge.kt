@@ -41,11 +41,28 @@ internal interface QuickJsBridge {
 
     /** A copy of the bytes [h], of [TYPE_BYTES], views, or null when copying threw. */
     fun viewBytes(e: Long, h: Int): ByteArray?
-    fun arrayPush(e: Long, array: Int, value: Int)
-    fun objectPut(e: Long, obj: Int, key: String, value: Int)
+
+    /** These, down to [delete], answer -1 when something was thrown. */
+    fun arrayPush(e: Long, array: Int, value: Int): Int
+    fun objectPut(e: Long, obj: Int, key: String, value: Int): Int
     fun arrayLength(e: Long, array: Int): Int
     fun arrayGet(e: Long, array: Int, index: Int): Int
+
+    /**
+     * Reads [count] elements, [READ_BLOCK] at most, from [start] on. Each fills two places of
+     * [out]: its type, and the number, the boolean as 0 or 1, 0 for undefined and null, or a
+     * handle for anything else.
+     */
+    fun arrayRead(e: Long, array: Int, start: Int, count: Int, out: DoubleArray): Int
     fun get(e: Long, obj: Int, key: String): Int
+
+    /** `obj[key] = value` as sloppy code does it: a write that is refused is silent. */
+    fun set(e: Long, obj: Int, key: String, value: Int): Int
+    fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int
+
+    /** 1 or 0. */
+    fun has(e: Long, obj: Int, key: String): Int
+    fun delete(e: Long, obj: Int, key: String): Int
     fun global(e: Long): Int
 
     fun compile(e: Long, source: String, file: String): Int
@@ -76,6 +93,9 @@ internal interface QuickJsBridge {
     fun exception(e: Long): Int
 
     fun newFunction(e: Long, fn: Int, name: String, arity: Int): Int
+
+    /** A function (promise, onFulfilled, onRejected) that watches a promise and looks nothing up on it. */
+    fun newPromiseThen(e: Long): Int
     fun deadFunction(e: Long): Int
     fun cbThis(e: Long): Int
     fun cbArg(e: Long, index: Int): Int
@@ -105,6 +125,9 @@ internal interface QuickJsBridge {
 
         /** What the interrupt hook answers to have the script pause, as KITE_INTERRUPT_PAUSE. */
         const val INTERRUPT_PAUSE = 3
+
+        /** The most elements one [arrayRead] answers. */
+        const val READ_BLOCK = 64
 
         const val OPT_CLOCK = 1
         const val OPT_TIME_ZONE = 2

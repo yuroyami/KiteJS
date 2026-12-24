@@ -23,18 +23,9 @@ public class JsPromiseHandle(
     }
 }
 
-private const val PROMISE_MAKER =
-    "(function () { var r, j; var p = new Promise(function (res, rej) { r = res; j = rej });" +
-        " return { promise: p, resolve: r, reject: j } })"
-
 /** A promise the host settles later. */
 @Throws(JsException::class)
-public fun KiteJs.newPromise(): JsPromiseHandle {
-    // Parsed once per engine: a parse cost several times the call (#154).
-    val maker = promiseMaker ?: evaluate(PROMISE_MAKER, "<promise>").asFunction().also { promiseMaker = it }
-    val parts = maker().asObject()
-    return JsPromiseHandle(parts["promise"].asObject(), parts["resolve"].asFunction(), parts["reject"].asFunction())
-}
+public fun KiteJs.newPromise(): JsPromiseHandle = newIntrinsicPromise()
 
 /**
  * True when this value is thenable, which is what `await` looks for: an object, an array or a

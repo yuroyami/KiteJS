@@ -153,6 +153,8 @@ public abstract class KiteJs @InternalKiteJsApi constructor() : AutoCloseable {
     @Throws(JsException::class)
     public abstract fun watchSettlement(value: JsValue, onSettled: (JsValue, JsValue?) -> Unit): Boolean
 
-    /** The function behind [newPromise], compiled on the first call and kept for the engine's life. */
-    internal var promiseMaker: JsFunction? = null
+    /** What [newPromise] answers: a promise of the engine's own class, whatever a script made of `Promise`. */
+    @InternalKiteJsApi
+    @Throws(JsException::class)
+    public abstract fun newIntrinsicPromise(): JsPromiseHandle
 }

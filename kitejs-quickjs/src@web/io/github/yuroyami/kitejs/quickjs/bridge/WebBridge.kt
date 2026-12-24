@@ -42,11 +42,19 @@ internal external interface KiteGlue : JsAny {
     /** The bytes go in, and come out, as a string with one code unit for each byte. */
     fun newBytes(e: Int, bytes: String): Int
     fun viewBytes(e: Int, h: Int): String?
-    fun arrayPush(e: Int, array: Int, value: Int)
-    fun objectPut(e: Int, obj: Int, key: String, value: Int)
+    fun arrayPush(e: Int, array: Int, value: Int): Int
+    fun objectPut(e: Int, obj: Int, key: String, value: Int): Int
     fun arrayLength(e: Int, array: Int): Int
     fun arrayGet(e: Int, array: Int, index: Int): Int
     fun get(e: Int, obj: Int, key: String): Int
+    /** Reads elements, for [readItem] to hand over one number at a time until the next read. */
+    fun arrayRead(e: Int, array: Int, start: Int, count: Int): Int
+    fun readItem(index: Int): Double
+    fun set(e: Int, obj: Int, key: String, value: Int): Int
+    fun setIndex(e: Int, obj: Int, index: Int, value: Int): Int
+    fun has(e: Int, obj: Int, key: String): Int
+    fun delete(e: Int, obj: Int, key: String): Int
+    fun newPromiseThen(e: Int): Int
     fun global(e: Int): Int
     fun compile(e: Int, source: String, file: String): Int
     fun run(e: Int, compiled: Int): Int
@@ -107,11 +115,22 @@ private object WebBridge : QuickJsBridge {
     override fun newArray(e: Long): Int = glue.newArray(e.toInt())
     override fun newBytes(e: Long, bytes: ByteArray): Int = glue.newBytes(e.toInt(), latin1(bytes))
     override fun viewBytes(e: Long, h: Int): ByteArray? = glue.viewBytes(e.toInt(), h)?.let(::bytesOf)
-    override fun arrayPush(e: Long, array: Int, value: Int) = glue.arrayPush(e.toInt(), array, value)
-    override fun objectPut(e: Long, obj: Int, key: String, value: Int) = glue.objectPut(e.toInt(), obj, key, value)
+    override fun arrayPush(e: Long, array: Int, value: Int): Int = glue.arrayPush(e.toInt(), array, value)
+    override fun objectPut(e: Long, obj: Int, key: String, value: Int): Int = glue.objectPut(e.toInt(), obj, key, value)
     override fun arrayLength(e: Long, array: Int): Int = glue.arrayLength(e.toInt(), array)
     override fun arrayGet(e: Long, array: Int, index: Int): Int = glue.arrayGet(e.toInt(), array, index)
     override fun get(e: Long, obj: Int, key: String): Int = glue.get(e.toInt(), obj, key)
+    override fun arrayRead(e: Long, array: Int, start: Int, count: Int, out: DoubleArray): Int {
+        val read = glue.arrayRead(e.toInt(), array, start, count)
+        for (i in 0 until read * 2) out[i] = glue.readItem(i)
+        return read
+    }
+
+    override fun set(e: Long, obj: Int, key: String, value: Int): Int = glue.set(e.toInt(), obj, key, value)
+    override fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int = glue.setIndex(e.toInt(), obj, index, value)
+    override fun has(e: Long, obj: Int, key: String): Int = glue.has(e.toInt(), obj, key)
+    override fun delete(e: Long, obj: Int, key: String): Int = glue.delete(e.toInt(), obj, key)
+    override fun newPromiseThen(e: Long): Int = glue.newPromiseThen(e.toInt())
     override fun global(e: Long): Int = glue.global(e.toInt())
     override fun compile(e: Long, source: String, file: String): Int = glue.compile(e.toInt(), source, file)
     override fun run(e: Long, compiled: Int): Int = glue.run(e.toInt(), compiled)

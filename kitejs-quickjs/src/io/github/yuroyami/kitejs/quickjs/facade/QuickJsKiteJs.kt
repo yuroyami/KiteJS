@@ -12,6 +12,7 @@ import io.github.yuroyami.kitejs.api.JsError
 import io.github.yuroyami.kitejs.api.JsException
 import io.github.yuroyami.kitejs.api.JsFunction
 import io.github.yuroyami.kitejs.api.JsObject
+import io.github.yuroyami.kitejs.api.JsPromiseHandle
 import io.github.yuroyami.kitejs.api.JsScript
 import io.github.yuroyami.kitejs.api.JsStackFrame
 import io.github.yuroyami.kitejs.api.JsSymbol
@@ -44,8 +45,8 @@ import kotlin.time.TimeSource
 
 /** The prelude's helpers, in the order it hands them back. */
 internal enum class Helper {
-    GET, SET, HAS, DELETE, KEYS, CALL_METHOD, BIND, TO_STRING_PRIMITIVE, TO_NUMBER_PRIMITIVE, DEFINE_VALUE,
-    DEFINE_ACCESSOR, THENABLE, WATCH, BIGINT, DESCRIPTION, STACK, MAKE_CONSTRUCTOR,
+    KEYS, CALL_METHOD, BIND, TO_STRING_PRIMITIVE, TO_NUMBER_PRIMITIVE, DEFINE_VALUE, DEFINE_ACCESSOR, THENABLE,
+    WATCH, BIGINT, DESCRIPTION, SYNTAX_ERROR, NEW_PROMISE, MAKE_CONSTRUCTOR,
 }
 
 /**
@@ -210,7 +211,7 @@ internal class QuickJsKiteJs private constructor(
 
     override fun valueOf(value: Any?): JsValue = call(drain = false) { toJs(toHandle(value)) }
 
-    override fun newObject(): JsObject = call(drain = false) { toJs(bridge.newObject(ptr)).asObject() }
+    override fun newObject(): JsObject = call(drain = false) { toJs(check(bridge.newObject(ptr))).asObject() }
 
     override fun newArray(vararg elements: Any?): JsArray = call(drain = false) { toJs(toHandle(elements)).asArray() }
 
@@ -239,9 +240,27 @@ internal class QuickJsKiteJs private constructor(
     override fun watchSettlement(value: JsValue, onSettled: (JsValue, JsValue?) -> Unit): Boolean = call {
         val target = value.raw
         val isPromise = target is QuickJsHandle && target.engine === this && bridge.isPromise(ptr, target.handle)
-        val ok = hostFunction("", 1) { _, args -> onSettled(args.firstOrNull() ?: JsValue.undefined, null) }
-        val fail = hostFunction("", 1) { _, args -> onSettled(JsValue.undefined, args.firstOrNull() ?: JsValue.undefined) }
+        // No script calls these, so a value they throw has no catch to go to and leaves as a JsError.
+        val ok = hostFunction("", 1) { _, args ->
+            try {
+                onSettled(args.firstOrNull() ?: JsValue.undefined, null)
+            } catch (thrown: JsThrow) {
+                throw errorOf(thrown.value)
+            }
+        }
+        val fail = hostFunction("", 1) { _, args ->
+            try {
+                onSettled(JsValue.undefined, args.firstOrNull() ?: JsValue.undefined)
+            } catch (thrown: JsThrow) {
+                throw errorOf(thrown.value)
+            }
+        }
         helper(Helper.WATCH, value, ok, fail, isPromise).asBoolean()
+    }
+
+    override fun newIntrinsicPromise(): JsPromiseHandle = call(drain = false) {
+        val (promise, resolve, reject) = helper(Helper.NEW_PROMISE).asArray().values()
+        JsPromiseHandle(promise.asObject(), resolve.asFunction(), reject.asFunction())
     }
 
     // ---- Calls from the host ----------------------------------------------------------------
@@ -315,9 +334,14 @@ internal class QuickJsKiteJs private constructor(
      */
     private fun reportRejections() {
         val hook = config.onUnhandledRejection ?: return
+        // All of them first: a rejection that the hook causes waits for the next outermost call.
+        val reasons = ArrayList<Int>()
         while (true) {
             val h = bridge.takeRejection(ptr)
-            if (h < 0) return
+            if (h < 0) break
+            reasons += h
+        }
+        for (h in reasons) {
             try {
                 hook(toJs(h))
             } catch (e: Throwable) {
@@ -382,9 +406,6 @@ internal class QuickJsKiteJs private constructor(
 
     private fun readError(value: JsValue): JsException {
         val base = JsError.from(value)
-        if (base.name == "InternalError" && base.errorMessage == "out of memory") {
-            return JsEngineError("the engine ran out of memory")
-        }
         return JsError(value, base.name, base.errorMessage, framesOf(value), null)
     }
 
@@ -400,27 +421,56 @@ internal class QuickJsKiteJs private constructor(
     }
 
     private fun compileHandle(source: String, fileName: String): Int {
-        // QuickJS takes the file name as a C string, which would end at a NUL.
-        val h = bridge.compile(ptr, source, fileName.replace('\u0000', '\uFFFD'))
+        val h = bridge.compile(ptr, source, engineName(fileName))
         if (h >= 0) return h
         val thrown = bridge.exception(ptr)
-        val value = toJs(thrown)
-        val base = JsError.from(value)
         hostFailure?.let { failure ->
             hostFailure = null
+            bridge.release(ptr, thrown)
             throw failure
         }
-        if (base.name != "SyntaxError") throw errorOf(value)
-        val where = helper(Helper.STACK, value).takeIf { !it.isUndefined }?.asString()
-            ?.lineSequence()?.firstNotNullOfOrNull { LOCATION.find(it) }
+        stopError()?.let { error ->
+            bridge.release(ptr, thrown)
+            throw error
+        }
+        val value = toJs(thrown)
+        val parts = helper(Helper.SYNTAX_ERROR, value)
+        if (parts.isUndefined) throw errorOf(value)
+        val (message, stack) = parts.asArray().values()
+        val where = (stack.raw as? String)?.lineSequence()?.firstOrNull()?.let { LOCATION.find(it) }
         throw JsSyntaxError(
-            base.errorMessage,
-            where?.groupValues?.get(1) ?: fileName,
-            where?.groupValues?.get(2)?.toInt() ?: 0,
-            where?.groupValues?.get(3)?.toInt() ?: 0,
+            message.raw as? String ?: "",
+            fileName,
+            where?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+            where?.groupValues?.get(2)?.toIntOrNull() ?: 0,
             null,
             null,
         )
+    }
+
+    /** The file names that [engineName] changed, by what it made of them. */
+    private val oddNames = HashMap<String, String>()
+
+    /**
+     * [fileName] as QuickJS gets it: without a NUL, where its C string would end, and without a
+     * line break, where a line of a stack would.
+     */
+    private fun engineName(fileName: String): String {
+        if (fileName.none { it in NAME_BREAKS }) return fileName
+        val name = fileName.map { if (it in NAME_BREAKS) '\uFFFD' else it }.joinToString("")
+        oddNames[name] = fileName
+        return name
+    }
+
+    private fun frameOf(line: String): JsStackFrame? {
+        val g = (FRAME.matchEntire(line) ?: return null).groups
+        val inFunction = g[2] != null
+        val file = (if (inFunction) g[2] else g[5])?.value ?: return null
+        if (file == PRELUDE_FILE) return null
+        // A script can set any text as a stack, so the number may not fit.
+        val lineNumber = (if (inFunction) g[3] else g[6])?.value?.toIntOrNull() ?: return null
+        val function = g[1]?.value?.takeIf { it.isNotEmpty() && it != "<eval>" && it != "<anonymous>" }
+        return JsStackFrame(function, oddNames[file] ?: file, lineNumber)
     }
 
     // ---- Host functions, and the callbacks from C ------------------------------------------
@@ -472,10 +522,8 @@ internal class QuickJsKiteJs private constructor(
     fun hostCall(fn: Int, argc: Int): Int {
         hostDepth++
         return try {
-            val selfHandle = bridge.cbThis(ptr)
-            val argHandles = IntArray(argc) { bridge.cbArg(ptr, it) }
-            val self = toJs(selfHandle)
-            val args = argHandles.map { toJs(it) }
+            val self = toJs(check(bridge.cbThis(ptr)))
+            val args = List(argc) { toJs(check(bridge.cbArg(ptr, it))) }
             val body = functions[fn] ?: throw JsEngineError("this host function belongs to an engine that has let it go")
             try {
                 toHandle(body(self, args))
@@ -533,14 +581,16 @@ internal class QuickJsKiteJs private constructor(
     // ---- Values between Kotlin and C -----------------------------------------------------------
 
     /** The value [h] holds, taking the handle over. */
-    fun toJs(h: Int): JsValue {
-        return when (bridge.type(ptr, h)) {
+    fun toJs(h: Int): JsValue = toJs(h, bridge.type(ptr, h))
+
+    private fun toJs(h: Int, type: Int): JsValue {
+        return when (type) {
             QuickJsBridge.TYPE_UNDEFINED -> scalar(h, JsValue.undefined)
             QuickJsBridge.TYPE_NULL -> scalar(h, JsValue.nullValue)
             QuickJsBridge.TYPE_BOOLEAN -> scalar(h, JsValue.wrap(bridge.number(ptr, h) != 0.0))
             QuickJsBridge.TYPE_NUMBER -> scalar(h, JsValue(bridge.number(ptr, h)))
-            QuickJsBridge.TYPE_STRING -> scalar(h, JsValue(bridge.string(ptr, h) ?: ""))
-            QuickJsBridge.TYPE_BIGINT -> scalar(h, JsValue(KBigInt.parse(bridge.string(ptr, h) ?: "0")))
+            QuickJsBridge.TYPE_STRING -> JsValue(textOf(h))
+            QuickJsBridge.TYPE_BIGINT -> JsValue(KBigInt.parse(textOf(h)))
             QuickJsBridge.TYPE_SYMBOL -> {
                 val description = toJs(callHelper(Helper.DESCRIPTION, intArrayOf(h)))
                 JsValue(QuickJsSymbol(this, adopt(h), description.raw as? String))
@@ -550,6 +600,13 @@ internal class QuickJsKiteJs private constructor(
             QuickJsBridge.TYPE_BYTES -> JsValue(QuickJsObject(this, adopt(h), viewsBytes = true))
             else -> JsValue(QuickJsObject(this, adopt(h)))
         }
+    }
+
+    /** The text of the string or BigInt [h], taking the handle over. Raises when there is no memory for a copy. */
+    private fun textOf(h: Int): String {
+        val text = bridge.string(ptr, h)
+        bridge.release(ptr, h)
+        return text ?: raise()
     }
 
     private fun scalar(h: Int, value: JsValue): JsValue {
@@ -576,8 +633,8 @@ internal class QuickJsKiteJs private constructor(
                 scalar = { own(scalarHandle(it)) },
                 array = { own(bridge.newArray(ptr)) },
                 obj = { own(bridge.newObject(ptr)) },
-                append = { array, child -> bridge.arrayPush(ptr, array, child) },
-                put = { obj, key, child -> bridge.objectPut(ptr, obj, key, child) },
+                append = { array, child -> check(bridge.arrayPush(ptr, array, child)) },
+                put = { obj, key, child -> check(bridge.objectPut(ptr, obj, key, child)) },
                 bytes = { own(bridge.newBytes(ptr, it)) },
             )
             return result
@@ -626,6 +683,63 @@ internal class QuickJsKiteJs private constructor(
     /** obj[key], read in C so that no script runs unless the property is a getter or a proxy's. */
     fun read(obj: QuickJsHandle, key: String): JsValue = toJs(check(bridge.get(ptr, ownHandle(obj), key)))
 
+    /** obj[index], read the same way. */
+    fun read(obj: QuickJsHandle, index: Int): JsValue =
+        if (index < 0) read(obj, index.toString()) else toJs(check(bridge.arrayGet(ptr, ownHandle(obj), index)))
+
+    fun write(obj: QuickJsHandle, key: String, value: Any?) =
+        writeWith(value) { bridge.set(ptr, ownHandle(obj), key, it) }
+
+    fun write(obj: QuickJsHandle, index: Int, value: Any?) =
+        if (index < 0) write(obj, index.toString(), value)
+        else writeWith(value) { bridge.setIndex(ptr, ownHandle(obj), index, it) }
+
+    private inline fun writeWith(value: Any?, set: (Int) -> Int) {
+        val h = toHandle(value)
+        try {
+            check(set(h))
+        } finally {
+            bridge.release(ptr, h)
+        }
+    }
+
+    fun has(obj: QuickJsHandle, key: String): Boolean = check(bridge.has(ptr, ownHandle(obj), key)) != 0
+
+    fun delete(obj: QuickJsHandle, key: String) {
+        check(bridge.delete(ptr, ownHandle(obj), key))
+    }
+
+    /** Every element of [array], which has [size], read a block at a time. */
+    fun elementsOf(array: QuickJsHandle, size: Int): List<JsValue> = call(drain = false) {
+        val out = ArrayList<JsValue>()
+        val block = DoubleArray(QuickJsBridge.READ_BLOCK * 2)
+        while (out.size < size) {
+            val count = check(bridge.arrayRead(ptr, ownHandle(array), out.size, minOf(size - out.size, QuickJsBridge.READ_BLOCK), block))
+            var i = 0
+            try {
+                while (i < count) {
+                    val type = block[2 * i].toInt()
+                    val held = block[2 * i + 1]
+                    i++
+                    out += when (type) {
+                        QuickJsBridge.TYPE_UNDEFINED -> JsValue.undefined
+                        QuickJsBridge.TYPE_NULL -> JsValue.nullValue
+                        QuickJsBridge.TYPE_BOOLEAN -> JsValue.wrap(held != 0.0)
+                        QuickJsBridge.TYPE_NUMBER -> JsValue(held)
+                        else -> toJs(held.toInt(), type)
+                    }
+                }
+            } finally {
+                // Only after a conversion threw is anything left.
+                while (i < count) {
+                    if (block[2 * i] >= QuickJsBridge.TYPE_BIGINT) bridge.release(ptr, block[2 * i + 1].toInt())
+                    i++
+                }
+            }
+        }
+        out
+    }
+
     /** Calls a prelude helper with handles it borrows, answering the handle it gives back. */
     private fun callHelper(helper: Helper, args: IntArray): Int {
         for (a in args) bridge.pushArg(ptr, a)
@@ -672,14 +786,7 @@ internal class QuickJsKiteJs private constructor(
     fun keysOf(obj: QuickJsHandle): List<String> = call(drain = false) {
         val array = callWith(helpers[Helper.KEYS.ordinal], UNDEFINED, arrayOf(obj))
         try {
-            List(bridge.arrayLength(ptr, array)) { i ->
-                val key = bridge.arrayGet(ptr, array, i)
-                try {
-                    bridge.string(ptr, key) ?: ""
-                } finally {
-                    bridge.release(ptr, key)
-                }
-            }
+            List(check(bridge.arrayLength(ptr, array))) { textOf(check(bridge.arrayGet(ptr, array, it))) }
         } finally {
             bridge.release(ptr, array)
         }
@@ -696,8 +803,8 @@ internal class QuickJsKiteJs private constructor(
         call(drain = false) {
             // The prelude runs whatever budget the configuration has, so it is left unmetered.
             bridge.setBudget(ptr, 0.0)
-            global = toJs(bridge.global(ptr)).asObject()
-            val compiled = compileHandle(PRELUDE, PRELUDE_FILE)
+            global = toJs(check(bridge.global(ptr))).asObject()
+            val compiled = preludeHandle()
             val factory = try {
                 check(bridge.run(ptr, compiled))
             } finally {
@@ -712,9 +819,10 @@ internal class QuickJsKiteJs private constructor(
                 }
                 val monotonic = hostFunction("monotonic", 0) { _, _ -> started.elapsedNow().inWholeNanoseconds / 1_000_000.0 }
                 val formatNumber = hostFunction("toLocaleString", 0) { _, args -> formatLocaleNumber(args) }
-                val list = callWith(factory, UNDEFINED, arrayOf(print, monotonic, formatNumber, config.sealBuiltins))
+                val promiseThen = toJs(check(bridge.newPromiseThen(ptr)))
+                val list = callWith(factory, UNDEFINED, arrayOf(print, monotonic, formatNumber, config.sealBuiltins, promiseThen))
                 try {
-                    helpers = IntArray(Helper.entries.size) { bridge.arrayGet(ptr, list, it) }
+                    helpers = IntArray(Helper.entries.size) { check(bridge.arrayGet(ptr, list, it)) }
                 } finally {
                     bridge.release(ptr, list)
                 }
@@ -723,6 +831,18 @@ internal class QuickJsKiteJs private constructor(
             }
         }
         if (config.interruptWhen != null) bridge.askHost(ptr, true)
+    }
+
+    /**
+     * The compiled prelude, from the bytecode an earlier engine of this process left where there is
+     * any, as loading that takes a tenth of the time to compile it (#210). It never leaves the
+     * process, so it is of this build and can be trusted. An engine with a memory limit writes none.
+     */
+    private fun preludeHandle(): Int {
+        preludeBytecode.load()?.let { bytes -> return check(bridge.readScript(ptr, bytes)) }
+        val h = compileHandle(PRELUDE, PRELUDE_FILE)
+        if (config.memoryLimit <= 0) bridge.writeScript(ptr, h)?.let { preludeBytecode.store(it) }
+        return h
     }
 
     companion object {
@@ -745,20 +865,16 @@ internal class QuickJsKiteJs private constructor(
             return engine
         }
 
-        /** Where a QuickJS stack line says code was: file, line, column. */
-        private val LOCATION = Regex("""(?:\(|at )([^()]*?):(\d+):(\d+)\)?\s*$""")
+        /** The bytecode of the prelude, which the first engine without a memory limit compiles. */
+        private val preludeBytecode = AtomicReference<ByteArray?>(null)
+
+        private const val NAME_BREAKS = "\u0000\n\r\u0085\u2028\u2029"
+
+        /** The line and the column at the end of a QuickJS stack line. */
+        private val LOCATION = Regex(""":(\d+):(\d+)\)?\s*$""")
 
         /** One line of a QuickJS stack: `at name (file:line:column)` or `at file:line:column`. */
         private val FRAME = Regex("""^\s*at (?:(.*?) \((.*):(\d+):(\d+)\)|(.*):(\d+):(\d+))\s*$""")
-
-        private fun frameOf(line: String): JsStackFrame? {
-            val m = FRAME.matchEntire(line) ?: return null
-            val g = m.groupValues
-            val (name, file, lineNumber) = if (g[2].isNotEmpty()) Triple(g[1], g[2], g[3]) else Triple("", g[5], g[6])
-            if (file == PRELUDE_FILE) return null
-            val function = name.takeIf { it.isNotEmpty() && it != "<eval>" && it != "<anonymous>" }
-            return JsStackFrame(function, file, lineNumber.toInt())
-        }
     }
 
     private fun closeAfterFailedStart() {

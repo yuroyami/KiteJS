@@ -109,6 +109,8 @@ internal const val GLUE: String = """(function () {
         return new Response(stream).arrayBuffer();
     }
 
+    var readItems = null;
+
     var glue = {
         load: function (gzippedBase64, call, interrupt, now, tzOffset) {
             if (exports !== null) return Promise.resolve(null);
@@ -190,15 +192,38 @@ internal const val GLUE: String = """(function () {
             exports.kite_bytes_free(e);
             return out;
         },
-        arrayPush: function (e, a, v) { exports.kite_array_push(e, a, v); },
+        arrayPush: function (e, a, v) { return exports.kite_array_push(e, a, v); },
         objectPut: function (e, o, k, v) {
-            withString(k, function (p) { exports.kite_object_put(e, o, p, k.length, v); });
+            return withString(k, function (p) { return exports.kite_object_put(e, o, p, k.length, v); });
         },
         arrayLength: function (e, a) { return exports.kite_array_length(e, a); },
         arrayGet: function (e, a, i) { return exports.kite_array_get(e, a, i); },
         get: function (e, o, k) {
             return withString(k, function (p) { return exports.kite_get(e, o, p, k.length); });
         },
+        arrayRead: function (e, a, start, count) {
+            var p = exports.kite_alloc(count * 16);
+            try {
+                var n = exports.kite_array_read(e, a, start, count, p);
+                // A copy, as the memory may move, and be freed, before the items are read.
+                readItems = n > 0 ? new Float64Array(memory.buffer.slice(p, p + n * 16)) : null;
+                return n;
+            } finally {
+                exports.kite_dealloc(p);
+            }
+        },
+        readItem: function (i) { return readItems[i]; },
+        set: function (e, o, k, v) {
+            return withString(k, function (p) { return exports.kite_set(e, o, p, k.length, v); });
+        },
+        setIndex: function (e, o, i, v) { return exports.kite_set_index(e, o, i, v); },
+        has: function (e, o, k) {
+            return withString(k, function (p) { return exports.kite_has(e, o, p, k.length); });
+        },
+        delete: function (e, o, k) {
+            return withString(k, function (p) { return exports.kite_delete(e, o, p, k.length); });
+        },
+        newPromiseThen: function (e) { return exports.kite_new_promise_then(e); },
         global: function (e) { return exports.kite_global(e); },
 
         compile: function (e, source, file) {
