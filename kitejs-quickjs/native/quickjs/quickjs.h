@@ -1321,6 +1321,8 @@ JS_EXTERN void JS_SetModuleLoaderFunc(JSRuntime *rt,
                                       JSModuleLoaderFunc *module_loader, void *opaque);
 
 /* same as JS_SetModuleLoaderFunc but with import attributes support */
+/* KiteJS: a loaded module, or NULL, which can be an exception too */
+JS_EXTERN JSModuleDef *JS_FindLoadedModule(JSContext *ctx, const char *name, JSValueConst attributes);
 JS_EXTERN void JS_SetModuleLoaderFunc2(JSRuntime *rt,
                                        JSModuleNormalizeFunc *module_normalize,
                                        JSModuleLoaderFunc2 *module_loader,

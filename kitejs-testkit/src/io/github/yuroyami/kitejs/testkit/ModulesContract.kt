@@ -161,6 +161,61 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
     }
 
     @Test
+    public fun aRunningModuleCanBeImportedFromAHostFunction(): TestResult = withModules(
+        "a" to "run(\"import { v } from 'a'\"); export var v = 1",
+        "slow" to "await null; run(\"import 'slow'\"); export let v = 2",
+    ) { js ->
+        js.global.function("run") { args -> js.evaluateModule(args[0].asString()); null }
+        assertEquals(1, js.evaluateModule("export { v } from 'a'")["v"].asInt())
+        assertEquals(2, js.evaluateModule("export { v } from 'slow'")["v"].asInt())
+    }
+
+    @Test
+    public fun theLoaderCanImportWhatIsBeingLoadedTwice(): TestResult {
+        lateinit var engine: KiteJs
+        val sources = mapOf("a" to "import 'b'; import 'c'; export let v = 1", "b" to "", "c" to "")
+        val asked = HashMap<String, Int>()
+        return withEngine({
+            moduleLoader = ModuleLoader { name ->
+                if (name != "a" && asked.put(name, 1) == null) engine.evaluateModule("import 'a'")
+                sources[name]
+            }
+        }) { js ->
+            engine = js
+            assertEquals(1, js.evaluateModule("export { v } from 'a'")["v"].asInt())
+        }
+    }
+
+    @Test
+    public fun aCycleThroughABarrelFileRuns(): TestResult = withModules(
+        "index" to "export * from 'b'; export * from 'a'",
+        "b" to "import { x } from 'index'; import * as all from 'index'; export const f = () => x + all.x",
+        "a" to "export const x = 5",
+    ) { js ->
+        assertEquals(10, js.evaluateModule("import { f } from 'index'; export const r = f()")["r"].asInt())
+    }
+
+    @Test
+    public fun aModuleTheLoaderAlreadyRanIsNotRunAgain(): TestResult {
+        lateinit var engine: KiteJs
+        val sources = mapOf("b" to "export { v } from 'd'", "d" to "globalThis.runs = (globalThis.runs || 0) + 1; export let v = 2")
+        var hasNested = false
+        return withEngine({
+            moduleLoader = ModuleLoader { name ->
+                if (name == "d" && !hasNested) {
+                    hasNested = true
+                    engine.evaluateModule("import 'b'")
+                }
+                sources[name]
+            }
+        }) { js ->
+            engine = js
+            assertEquals(2, js.evaluateModule("import * as b from 'b'; export const r = b.v")["r"].asInt())
+            assertEquals(1, js.global["runs"].asInt())
+        }
+    }
+
+    @Test
     public fun importMetaHasTheName(): TestResult = withEngine { js ->
         assertEquals("folder/x.js", js.evaluateModule("export const u = import.meta.url", "folder/x.js").text("u"))
     }

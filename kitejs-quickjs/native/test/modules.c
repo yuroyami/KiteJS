@@ -13,7 +13,7 @@
 
 #include "../kitejs_quickjs.h"
 
-enum { RESOLVE = 1, LOAD = 2 };
+enum { RESOLVE = 1, LOAD = 2, RUN = 3 };
 
 static KiteEngine *e;
 static int nested;   /* whether the loader has run "nested.js" */
@@ -78,6 +78,18 @@ static const char *source_of(const char *name, char *buffer, size_t size)
         { "nested-fails.js", "import 'nests-fails.js'; import 'missing.js';" },
         { "nests.js", "export const nests = 1;" },
         { "nests-fails.js", "export const nests = 1;" },
+        { "runs.js", "run(\"import { r } from 'runs.js';\"); export const r = 1;" },
+        { "runs-async.js", "await null; run(\"import 'runs-async.js';\"); export const r = 1;" },
+        { "twice.js", "import 'imports-twice-1.js'; import 'imports-twice-2.js'; export const t = 1;" },
+        { "barrel.js", "export * from 'late.js'; export * from 'x.js';" },
+        { "late.js", "import { x } from 'barrel.js'; import * as all from 'barrel.js'; export const f = () => x + all.x;" },
+        { "x.js", "export const x = 5;" },
+        { "reexport.js", "export { v as r } from 'once.js';" },
+        { "once.js", "globalThis.runs = (globalThis.runs || 0) + 1; export let v = 2;" },
+        { "no-v.js", "import { v as i } from 'wants-v.js';" },
+        { "wants-v.js", "export { v as r } from 'no-v.js'; export let w = 1;" },
+        { "imports-twice-1.js", "export const one = 1;" },
+        { "imports-twice-2.js", "export const two = 2;" },
     };
     int n;
     if (sscanf(name, "chain%d.js", &n) == 1) {
@@ -96,7 +108,26 @@ static int32_t host_call(int32_t engine, int32_t fn, int32_t argc)
     char name[64], buffer[64];
     if (fn == RESOLVE)
         return kite_cb_arg(e, 0);
+    if (fn == RUN) {
+        char source[200];
+        text_of(kite_cb_arg(e, 0), source, sizeof(source));
+        int32_t h = run_module(source, "run.js");
+        kite_release(e, h < 0 ? kite_exception(e) : h);
+        return KITE_UNDEFINED;
+    }
     text_of(kite_cb_arg(e, 0), name, sizeof(name));
+    if (!strcmp(name, "once.js") && !nested) {
+        nested = 1;
+        int32_t h = run_module("import 'reexport.js';", "once-inner.js");
+        kite_release(e, h < 0 ? kite_exception(e) : h);
+        nested = 0;
+    }
+    if (!strncmp(name, "imports-twice", 13) && !nested) {
+        nested = 1;
+        int32_t h = run_module("import 'twice.js';", "twice-inner.js");
+        kite_release(e, h < 0 ? kite_exception(e) : h);
+        nested = 0;
+    }
     if (!strncmp(name, "nests", 5) && !nested) {
         nested = 1;
         int32_t h = run_module(strcmp(name, "nests.js") ? "import 'nested-fails.js';" : "import 'nested.js';", "inner.js");
@@ -144,6 +175,11 @@ static void open_engine(void)
     kite_set_module_loader(e, resolve, load);
     kite_release(e, resolve);
     kite_release(e, load);
+    static const uint16_t run_name[] = { 'r', 'u', 'n' };
+    int32_t global = kite_global(e), run = kite_new_function(e, RUN, run_name, 3, 1);
+    kite_set(e, global, run_name, 3, run);
+    kite_release(e, run);
+    kite_release(e, global);
 }
 
 int main(void)
@@ -168,6 +204,13 @@ int main(void)
         { "import 'a.js' with { type: 'json' };", "SyntaxError" },
         { "await import('a.js', { with: { type: 'json' } });", "TypeError" },
         { "await import('a.js', { with: {} });", NULL },
+        { "import { r } from 'runs.js'; if (r !== 1) throw 1;", NULL },
+        { "import { r } from 'runs-async.js'; if (r !== 1) throw 1;", NULL },
+        { "import { t } from 'twice.js'; if (t !== 1) throw 1;", NULL },
+        { "import { f } from 'barrel.js'; if (f() !== 10) throw 1;", NULL },
+        { "import * as i from 'reexport.js'; if (i.r !== 2 || runs !== 1) throw 1;", NULL },
+        { "import 'no-v.js';", "SyntaxError" },
+        { "import 'no-v.js';", "SyntaxError" },
         { "import 'chain100000.js';", "Maximum call stack" },
         { "import { a } from 'a.js'; if (a !== 1) throw 1;", NULL },
     };

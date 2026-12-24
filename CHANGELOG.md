@@ -135,6 +135,7 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - `bind` lets a script write a typed `var`, where only a property declared as `Any?` was writable (#180).
 - A number as the key of a `Map` becomes the property name that JavaScript gives it, so `1.0` is `1`. Two keys that become the same name are refused (#205).
 - `KiteJsConfig.convert` teaches one engine a Kotlin type, and `Converters.register` answers an `AutoCloseable` that takes the rule back (#206).
+- On QuickJS, a host function can run a module that imports the running one, and so can a module loader. Both ended the process.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

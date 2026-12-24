@@ -391,6 +391,7 @@ struct JSRuntime {
     JSInterruptHandler *interrupt_handler;
     void *interrupt_opaque;
     uint32_t kite_out_of_memory;
+    uint32_t kite_module_mark;
 
     JSRandomBytesFunc *random_bytes; // NULL: ask the operating system
     void *random_opaque;
@@ -1071,6 +1072,7 @@ struct JSModuleDef {
     JSModuleInitFunc *init_func; /* only used for C modules */
     bool has_tla; /* true if func_obj contains await */
     bool resolved;
+    uint32_t kite_mark; /* KiteJS: the last js_prepare_modules walk that saw it */
     bool func_created;
     JSModuleStatus status : 8;
     /* temp use during js_module_link() & js_module_evaluate() */
@@ -31279,6 +31281,19 @@ static JSModuleDef *js_find_loaded_module(JSContext *ctx, JSAtom name,
     return NULL;
 }
 
+/* KiteJS: for a loader whose host ran a module that loaded the same one */
+JSModuleDef *JS_FindLoadedModule(JSContext *ctx, const char *name, JSValueConst attributes)
+{
+    JSAtom atom = JS_NewAtom(ctx, name);
+    JSModuleDef *m;
+
+    if (atom == JS_ATOM_NULL)
+        return NULL;
+    m = js_find_loaded_module(ctx, atom, attributes);
+    JS_FreeAtom(ctx, atom);
+    return m;
+}
+
 static JSModuleDef *js_find_loaded_module_by_name(JSContext *ctx, JSAtom name)
 {
     struct list_head *el;
@@ -31913,6 +31928,9 @@ static int js_resolve_module(JSContext *ctx, JSModuleDef *m)
                                                   rme->attributes);
         if (!m1)
             goto fail;
+        /* KiteJS: a module that the loader ran can have linked m to another one meanwhile */
+        if (rme->module)
+            m1 = rme->module;
         rme->module = m1;
         /* already done in js_host_resolve_imported_module() except if
            the module was loaded with JS_EvalBinary() */
@@ -32072,6 +32090,15 @@ static int js_create_module_function(JSContext *ctx, JSModuleDef *m)
 }
 
 
+/* KiteJS: an earlier link that failed can have left a variable */
+static void js_set_module_var_ref(JSContext *ctx, JSVarRef **pvar_ref, JSVarRef *var_ref)
+{
+    JSVarRef *old = *pvar_ref;
+    *pvar_ref = var_ref;
+    if (old)
+        free_var_ref(ctx->rt, old);
+}
+
 /* Prepare a module to be executed by resolving all the imported
    variables. */
 static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
@@ -32100,14 +32127,13 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
 
     if (m->status == JS_MODULE_STATUS_LINKING ||
         m->status == JS_MODULE_STATUS_LINKED ||
+        /* KiteJS: a host function that a running module calls can run a module that imports it */
+        m->status == JS_MODULE_STATUS_EVALUATING ||
         m->status == JS_MODULE_STATUS_EVALUATING_ASYNC ||
         m->status == JS_MODULE_STATUS_EVALUATED)
         return index;
 
     assert(m->status == JS_MODULE_STATUS_UNLINKED);
-    /* KiteJS: here, before any module that m imports is linked, not in another walk */
-    if (js_create_module_function(ctx, m) < 0)
-        return -1;
     m->status = JS_MODULE_STATUS_LINKING;
     m->dfs_index = index;
     m->dfs_ancestor_index = index;
@@ -32119,20 +32145,12 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
     for(i = 0; i < m->req_module_entries_count; i++) {
         JSReqModuleEntry *rme = &m->req_module_entries[i];
         m1 = rme->module;
-        if (!m1) {
-            /* KiteJS: a loader ran a module that imports m, which is still being loaded */
-            m1 = js_host_resolve_imported_module_atom(ctx, m->module_name,
-                                                      rme->module_name,
-                                                      rme->attributes);
-            if (!m1 || js_resolve_module(ctx, m1) < 0)
-                goto fail;
-            rme->module = m1;
-        }
         index = js_inner_module_linking(ctx, m1, pstack_top, index);
         if (index < 0)
             goto fail;
         assert(m1->status == JS_MODULE_STATUS_LINKING ||
                m1->status == JS_MODULE_STATUS_LINKED ||
+               m1->status == JS_MODULE_STATUS_EVALUATING ||
                m1->status == JS_MODULE_STATUS_EVALUATING_ASYNC ||
                m1->status == JS_MODULE_STATUS_EVALUATED);
         if (m1->status == JS_MODULE_STATUS_LINKING) {
@@ -32228,7 +32246,7 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
                         goto fail;
                     }
                     set_value(ctx, &var_ref->value, val);
-                    var_refs[mi->var_idx] = var_ref;
+                    js_set_module_var_ref(ctx, &var_refs[mi->var_idx], var_ref);
 
                     module_trace(ctx, "namespace from\n");
 
@@ -32245,7 +32263,7 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
                         goto fail;
                     }
                     JS_REF_COUNT_INC(var_ref);
-                    var_refs[mi->var_idx] = var_ref;
+                    js_set_module_var_ref(ctx, &var_refs[mi->var_idx], var_ref);
 
                     module_trace(ctx, "local export (var_ref=%p)\n", (void *)var_ref);
                 }
@@ -32260,7 +32278,7 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
             if (me->export_type == JS_EXPORT_TYPE_LOCAL) {
                 var_ref = var_refs[me->u.local.var_idx];
                 JS_REF_COUNT_INC(var_ref);
-                me->u.local.var_ref = var_ref;
+                js_set_module_var_ref(ctx, &me->u.local.var_ref, var_ref);
             }
         }
 
@@ -32293,11 +32311,53 @@ static int js_inner_module_linking(JSContext *ctx, JSModuleDef *m,
     return -1;
 }
 
+/* KiteJS: gets every module below m ready for the linking walk, which has to run no host code and
+   can look at an export of any of them. The walk either loads one module that is missing, which
+   happens when a loader ran a module that imports another one still being loaded, or makes the
+   functions. Returns 1 when it loaded a module, 0 when it reached the end, -1 on an exception. */
+static int js_prepare_modules(JSContext *ctx, JSModuleDef *m, uint32_t mark, bool create)
+{
+    int i, ret;
+
+    KITEJS_FRAME();
+    if (js_check_stack_overflow(ctx->rt, 0)) {
+        JS_ThrowStackOverflow(ctx);
+        return -1;
+    }
+    if (m->kite_mark == mark || m->status != JS_MODULE_STATUS_UNLINKED)
+        return 0;
+    m->kite_mark = mark;
+    if (create && js_create_module_function(ctx, m) < 0)
+        return -1;
+    for(i = 0; i < m->req_module_entries_count; i++) {
+        JSReqModuleEntry *rme = &m->req_module_entries[i];
+        if (!rme->module) {
+            JSModuleDef *m1;
+            assert(!create);
+            m1 = js_host_resolve_imported_module_atom(ctx, m->module_name,
+                                                      rme->module_name,
+                                                      rme->attributes);
+            if (!m1)
+                return -1;
+            if (!rme->module)
+                rme->module = m1;
+            if (js_resolve_module(ctx, rme->module) < 0)
+                return -1;
+            return 1;
+        }
+        ret = js_prepare_modules(ctx, rme->module, mark, create);
+        if (ret)
+            return ret;
+    }
+    return 0;
+}
+
 /* Prepare a module to be executed by resolving all the imported
    variables. */
 static int js_link_module(JSContext *ctx, JSModuleDef *m)
 {
     JSModuleDef *stack_top, *m1;
+    int loaded;
 
 #ifdef ENABLE_DUMPS // JS_DUMP_MODULE_RESOLVE
     if (check_dump_flag(ctx->rt, JS_DUMP_MODULE_RESOLVE)) {
@@ -32305,8 +32365,17 @@ static int js_link_module(JSContext *ctx, JSModuleDef *m)
         printf("js_link_module '%s':\n", JS_AtomGetStr(ctx, buf1, sizeof(buf1), m->module_name));
     }
 #endif
+    /* KiteJS: a load can run host code and with it other modules, so each one starts the walk again */
+    do {
+        loaded = js_prepare_modules(ctx, m, ++ctx->rt->kite_module_mark, false);
+        if (loaded < 0)
+            return -1;
+    } while (loaded);
+    if (js_prepare_modules(ctx, m, ++ctx->rt->kite_module_mark, true) < 0)
+        return -1;
     assert(m->status == JS_MODULE_STATUS_UNLINKED ||
            m->status == JS_MODULE_STATUS_LINKED ||
+           m->status == JS_MODULE_STATUS_EVALUATING ||
            m->status == JS_MODULE_STATUS_EVALUATING_ASYNC ||
            m->status == JS_MODULE_STATUS_EVALUATED);
     stack_top = NULL;
@@ -32321,6 +32390,7 @@ static int js_link_module(JSContext *ctx, JSModuleDef *m)
     }
     assert(stack_top == NULL);
     assert(m->status == JS_MODULE_STATUS_LINKED ||
+           m->status == JS_MODULE_STATUS_EVALUATING ||
            m->status == JS_MODULE_STATUS_EVALUATING_ASYNC ||
            m->status == JS_MODULE_STATUS_EVALUATED);
     return 0;

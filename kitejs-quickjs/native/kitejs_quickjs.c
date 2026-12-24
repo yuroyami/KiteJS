@@ -900,6 +900,12 @@ static JSModuleDef *load_module(JSContext *ctx, const char *name, void *opaque, 
     JS_FreeValue(ctx, arg);
     if (JS_IsException(found))
         return NULL;
+    /* The host can have run a module that loaded this one, which must not run twice. */
+    JSModuleDef *loaded = JS_FindLoadedModule(ctx, name, attributes);
+    if (loaded || JS_HasException(ctx)) {
+        JS_FreeValue(ctx, found);
+        return loaded;
+    }
     if (!JS_IsObject(found)) {
         JS_FreeValue(ctx, found);
         JS_ThrowReferenceError(ctx, "could not load module '%s'", name);
