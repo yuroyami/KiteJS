@@ -35,6 +35,9 @@ internal class TokenStream(
          */
         private const val REPORT_NUMBER_FORMAT_ERROR = -2
 
+        /** What [addCodePointDigit] gives for an escape with something else than hexadecimal digits in it. */
+        private const val BAD_ESCAPE = -2
+
         private const val BYTE_ORDER_MARK = '\uFEFF'
         private const val NUMERIC_SEPARATOR = '_'
 
@@ -276,6 +279,21 @@ internal class TokenStream(
         return ""
     }
 
+    /** Whether the comment just returned as a token has a line terminator in it. */
+    var commentSpansLines: Boolean = false
+        private set
+
+    /**
+     * Adds one digit of a `\u{...}` escape to [value], which starts at -1 so that an escape with
+     * no digits is an error. A value past the last code point stays past it, however long the
+     * escape is, and one that is not hexadecimal gives [BAD_ESCAPE].
+     */
+    private fun addCodePointDigit(c: Int, value: Int): Int = when {
+        value == BAD_ESCAPE -> BAD_ESCAPE
+        Kit.xDigitToInt(c, 0) < 0 -> BAD_ESCAPE
+        else -> minOf(Kit.xDigitToInt(c, maxOf(value, 0)), 0x110000)
+    }
+
     fun getToken(): Int {
         var c: Int
 
@@ -297,6 +315,7 @@ internal class TokenStream(
                     tokenEnd = cursor
                     return Token.EOL
                 } else if (!isJSSpace(c)) {
+                    startsLine = !dirtyLine
                     if (c != '-'.code) {
                         dirtyLine = true
                     }
@@ -307,7 +326,7 @@ internal class TokenStream(
             // Assume the token will be 1 char - fixed up below.
             tokenStartLastLineEnd = lastLineEnd
             tokenStartLineno = lineno
-            tokenBeg = cursor - 1
+            tokenBeg = cursor - Characters.charCount(c)
             tokenEnd = cursor
 
             if (c == '@'.code) return Token.XMLATTR
@@ -356,12 +375,13 @@ internal class TokenStream(
                         // error here.
                         var escapeVal = 0
                         if (matchTemplateLiteralChar('{'.code)) {
+                            escapeVal = -1
                             while (true) {
                                 c = getTemplateLiteralChar()
                                 if (c == '}'.code) {
                                     break
                                 }
-                                escapeVal = Kit.xDigitToInt(c, escapeVal)
+                                escapeVal = addCodePointDigit(c, escapeVal)
                                 if (escapeVal < 0) {
                                     break
                                 }
@@ -710,13 +730,14 @@ internal class TokenStream(
                                 addToString('u'.code)
                                 escapeVal = 0
                                 if (matchChar('{'.code)) {
+                                    escapeVal = -1
                                     while (true) {
                                         c = getChar()
                                         if (c == '}'.code) {
                                             addToString(c)
                                             break
                                         }
-                                        escapeVal = Kit.xDigitToInt(c, escapeVal)
+                                        escapeVal = addCodePointDigit(c, escapeVal)
                                         if (escapeVal < 0) {
                                             break
                                         }
@@ -751,6 +772,9 @@ internal class TokenStream(
                                 c = getChar()
                                 escapeVal = Kit.xDigitToInt(c, 0)
                                 if (escapeVal < 0) {
+                                    if (parser.compilerEnv.languageVersion >= Context.VERSION_ES6) {
+                                        parser.reportError("msg.invalid.escape")
+                                    }
                                     addToString('x'.code)
                                     continue@strLoop
                                 }
@@ -758,6 +782,9 @@ internal class TokenStream(
                                 c = getChar()
                                 escapeVal = Kit.xDigitToInt(c, escapeVal)
                                 if (escapeVal < 0) {
+                                    if (parser.compilerEnv.languageVersion >= Context.VERSION_ES6) {
+                                        parser.reportError("msg.invalid.escape")
+                                    }
                                     addToString('x'.code)
                                     addToString(c1)
                                     continue@strLoop
@@ -981,6 +1008,7 @@ internal class TokenStream(
                         tokenBeg = cursor - 2
                         skipLine()
                         commentType = Token.CommentType.LINE
+                        commentSpansLines = false
                         return Token.COMMENT
                     }
                     // is it a /* or /** comment?
@@ -995,6 +1023,7 @@ internal class TokenStream(
                         } else {
                             commentType = Token.CommentType.BLOCK_COMMENT
                         }
+                        val firstLine = lineno
                         while (true) {
                             c = getChar()
                             if (c == EOF_CHAR) {
@@ -1005,8 +1034,11 @@ internal class TokenStream(
                                 lookForSlash = true
                             } else if (c == '/'.code) {
                                 if (lookForSlash) {
-                                    cursor = sourceCursor
                                     tokenEnd = cursor
+                                    commentSpansLines = lineno != firstLine
+                                    // A `-->` may still open a line after comments and a line
+                                    // break (ECMA-262, B.1.1).
+                                    if (commentSpansLines || startsLine) dirtyLine = false
                                     return Token.COMMENT
                                 }
                             } else {
@@ -1339,6 +1371,7 @@ internal class TokenStream(
                             var escapeVal = 0
 
                             if (matchTemplateLiteralChar('{'.code)) {
+                                escapeVal = -1
                                 while (true) {
                                     if (peekTemplateLiteralChar() == '`'.code) {
                                         escapeVal = -1
@@ -1354,7 +1387,7 @@ internal class TokenStream(
                                     if (c == '}'.code) {
                                         break
                                     }
-                                    escapeVal = Kit.xDigitToInt(c, escapeVal)
+                                    escapeVal = addCodePointDigit(c, escapeVal)
                                 }
 
                                 if (escapeVal < 0 || escapeVal > 0x10FFFF) {
@@ -1458,7 +1491,7 @@ internal class TokenStream(
         // can not unread past across line boundary
         if (ungetCursor != 0 && ungetBuffer[ungetCursor - 1] == '\n'.code) Kit.codeBug()
         ungetBuffer[ungetCursor++] = c
-        cursor--
+        cursor -= Characters.charCount(c)
     }
 
     private fun matchChar(test: Int): Boolean {
@@ -1492,8 +1525,9 @@ internal class TokenStream(
 
     private fun getChar(skipFormattingChars: Boolean, ignoreLineEnd: Boolean): Int {
         if (ungetCursor != 0) {
-            cursor++
-            return ungetBuffer[--ungetCursor]
+            val c = ungetBuffer[--ungetCursor]
+            cursor += Characters.charCount(c)
+            return c
         }
 
         while (true) {
@@ -1501,9 +1535,12 @@ internal class TokenStream(
                 hitEOF = true
                 return EOF_CHAR
             }
-            cursor++
+            // Both count UTF-16 units. Upstream counted a character past the Basic Multilingual
+            // Plane as one here, so every position after it was off.
             var c = Characters.codePointAt(sourceString, sourceCursor)
-            sourceCursor += Characters.charCount(c)
+            val units = Characters.charCount(c)
+            cursor += units
+            sourceCursor += units
 
             if (!ignoreLineEnd && lineEndChar >= 0) {
                 if (lineEndChar == '\r'.code && c == '\n'.code) {
@@ -1511,7 +1548,7 @@ internal class TokenStream(
                     continue
                 }
                 lineEndChar = -1
-                lineStart = sourceCursor - 1
+                lineStart = sourceCursor - units
                 lastLineEnd = tokenEnd
                 lineno++
             }
@@ -1542,7 +1579,7 @@ internal class TokenStream(
 
     private fun ungetCharIgnoreLineEnd(c: Int) {
         ungetBuffer[ungetCursor++] = c
-        cursor--
+        cursor -= Characters.charCount(c)
     }
 
     private fun skipLine() {
@@ -1614,7 +1651,7 @@ internal class TokenStream(
         }
 
     fun getLine(position: Int, linep: IntArray): String? {
-        var delta = (cursor + ungetCursor) - position
+        var delta = sourceCursor - position
         var cur = sourceCursor
         if (delta > cur) {
             // requested line outside of source buffer
@@ -1683,6 +1720,9 @@ internal class TokenStream(
 
     // stuff other than whitespace since start of line
     private var dirtyLine = false
+
+    // Whether nothing but white space and comments stands before the current token on its line.
+    private var startsLine = false
 
     private var regExpFlags: String? = null
 

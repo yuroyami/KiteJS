@@ -224,6 +224,9 @@ internal abstract class Icode {
         const val CALLSPECIAL_NEW = 1
         const val CALLSPECIAL_SPREAD = 2
 
+        // In place of the byte operand of Icode_LITERAL_NEW_ARRAY: the value is in the next four bytes.
+        const val WIDE_OPERAND = 0xFF
+
         // The index operand of Icode_CALL_SPREAD.
         const val CALL_SPREAD_PLAIN = 0
         const val CALL_SPREAD_ON_SUPER = 1

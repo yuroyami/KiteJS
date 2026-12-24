@@ -1203,15 +1203,14 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
             literalIds.add(skipIndexes)
         }
         addIndexOp(Icode_LITERAL_NEW_ARRAY, count - numberOfSpread)
-        addUint8(skipIndexesId + 1)
+        addSkipIndexesOperand(skipIndexesId + 1)
         stackChange(1)
         var child = first
         var childIdx = 0
         while (child != null) {
             if (child.type == Token.DOTDOTDOT) {
                 visitExpression(child.firstChild!!, 0)
-                addIcode(Icode_SPREAD)
-                if (skipIndexes != null) addUint8(sourcePositions!![childIdx])
+                if (sourcePositions != null) addIndexOp(Icode_SPREAD, sourcePositions[childIdx]) else addIcode(Icode_SPREAD)
                 stackChange(-1)
             } else {
                 visitLiteralValue(child)
@@ -1220,6 +1219,19 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
             childIdx++
         }
         if (skipIndexes == null) addToken(Token.ARRAYLIT) else addIndexOp(Icode_SPARE_ARRAYLIT, skipIndexesId)
+    }
+
+    /**
+     * The operand of [Icode_LITERAL_NEW_ARRAY]: a byte as upstream has it, or [Icode.WIDE_OPERAND]
+     * and four more bytes for a value that does not fit. Upstream failed an assertion there.
+     */
+    private fun addSkipIndexesOperand(value: Int) {
+        if (value < Icode.WIDE_OPERAND) {
+            addUint8(value)
+        } else {
+            addUint8(Icode.WIDE_OPERAND)
+            addInt(value)
+        }
     }
 
     private fun isTailCall(contextFlags: Int): Boolean =
@@ -1349,7 +1361,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
             child = child.next
         }
         addIndexOp(Icode_LITERAL_NEW_ARRAY, fixed)
-        addUint8(0) // An argument list has no holes, so there are no skipped indexes.
+        addSkipIndexesOperand(0) // An argument list has no holes, so there are no skipped indexes.
         stackChange(1)
         child = first
         while (child != null) {

@@ -291,7 +291,6 @@ class IcodeOracleTest {
             "function f(a = 1, b = a + 1) { return b }",
             "var o = { a: 1, 'b': 2, 3: 3, [1 + 1]: 4, get g() { return 1 }, set s(v) {}, m() {} }",
             "var o = { ...x, a: 1 }",
-            "var a = [1, , 3, ...b]",
             "a ?? b",
             "try { f() } catch (e) { g(e) } finally { h() }",
             "try { f() } catch ({ x }) { g(x) }",
@@ -399,6 +398,13 @@ class IcodeOracleTest {
             "icode=-31,0,1,-48,44,-1,-83,0,24,-49,33,-1,-83,0,18,-50,44,-17,-103,-1,-83,0,10,-51,44,-40,43,5,0,5,-4,-57,-5,71",
             instructions,
         )
+    }
+
+    @Test
+    fun aSpreadInAnArrayWithHolesTakesItsPositionFromTheIndexRegister() {
+        // Upstream has a byte after the spread, which fails past position 255 (#254).
+        val instructions = portedIcode("var a = [1, , 3, ...b]").lineSequence().single { it.startsWith("icode=") }
+        assertEquals("icode=-31,0,1,-48,55,-41,-35,1,-59,-36,-32,0,3,-36,-49,44,-42,-87,-39,-38,-48,8,-4,71", instructions)
     }
 
     /** Syntax the port added, which upstream still rejects: class definitions and async functions. */

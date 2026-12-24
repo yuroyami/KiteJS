@@ -408,6 +408,7 @@ public class Parser(
                 sawEOL = true
                 tt = ts.getToken()
             } else {
+                if (ts.commentSpansLines) sawEOL = true
                 if (compilerEnv.recordingComments) {
                     val comment = ts.getAndResetCurrentComment()
                     recordComment(ts.tokenStartLineno, ts.tokenColumn, comment)
@@ -822,7 +823,7 @@ public class Parser(
                         reportError("msg.parm.after.rest", ts.tokenBeg, ts.tokenEnd - ts.tokenBeg)
                     }
 
-                    fnNode.putIntProp(Node.TRAILING_COMMA, 1)
+                    fnNode.hasTrailingComma = true
                     break
                 }
                 if (tt == Token.LB || tt == Token.LC) {
@@ -853,6 +854,7 @@ public class Parser(
                         val rhs = expr.right!! // [2]
                         markDestructuring(lhs)
                         boundNames(lhs, boundParamNames)
+                        fnNode.noteDefaultedPattern()
                         fnNode.addParam(lhs)
                         val pname = currentScriptOrFn!!.getNextTempName()
                         defineSymbol(Token.LP, pname, false)
@@ -1024,13 +1026,17 @@ public class Parser(
         do {
             val yieldNameAllowed = type == FunctionNode.FUNCTION_EXPRESSION && !isGenerator &&
                 !inUseStrictDirective && compilerEnv.languageVersion >= Context.VERSION_ES6
+            // The same holds for `await` in a class static block or an async function.
+            val awaitNameAllowed = type == FunctionNode.FUNCTION_EXPRESSION && !isAsync
             if (matchToken(Token.NAME, true) || matchToken(Token.UNDEFINED, true) ||
                 yieldNameAllowed && matchToken(Token.YIELD, true)
             ) {
                 name = createNameNode(true, Token.NAME)
                 // An ordinary function expression's own name uses Yield=false even when the
                 // enclosing function is a generator; declarations use the surrounding grammar.
-                if (!(yieldNameAllowed && name.identifier == "yield")) rejectEscapedReservedWord(name)
+                if (!(yieldNameAllowed && name.identifier == "yield") && !(awaitNameAllowed && name.identifier == "await")) {
+                    rejectEscapedReservedWord(name)
+                }
                 if (inUseStrictDirective) {
                     val id = name.identifier
                     if ("eval" == id || "arguments" == id) {
@@ -1233,7 +1239,7 @@ public class Parser(
             } else if (params is ParenthesizedExpression) {
                 fnNode.setParens(0, params.length)
                 if (params.getIntProp(Node.TRAILING_COMMA, 0) == 1) {
-                    fnNode.putIntProp(Node.TRAILING_COMMA, 1)
+                    fnNode.hasTrailingComma = true
                 }
                 val p = params.expression
                 if (p !is EmptyExpression) {
@@ -1301,11 +1307,11 @@ public class Parser(
         paramNames: MutableSet<String>,
     ) {
         fnNode.setParens(call.lp, call.rp)
-        if (call.getIntProp(Node.TRAILING_COMMA, 0) == 1) fnNode.putIntProp(Node.TRAILING_COMMA, 1)
+        if (call.getIntProp(Node.TRAILING_COMMA, 0) == 1) fnNode.hasTrailingComma = true
         val args = call.arguments
         for ((i, arg) in args.withIndex()) {
             if (arg is Spread) {
-                if (i != args.size - 1 || fnNode.getIntProp(Node.TRAILING_COMMA, 0) == 1) {
+                if (i != args.size - 1 || fnNode.hasTrailingComma) {
                     reportError("msg.parm.after.rest", arg.position, arg.length)
                 }
                 val rest = arg.expression!!
@@ -1405,6 +1411,7 @@ public class Parser(
                 } else if (lhs is ArrayLiteral || lhs is ObjectLiteral) {
                     markDestructuring(lhs)
                     arrowPatternNames(lhs, paramNames)
+                    fnNode.noteDefaultedPattern()
                     fnNode.addParam(lhs)
                     val pname = currentScriptOrFn!!.getNextTempName()
                     defineSymbol(Token.LP, pname, false)
@@ -2971,7 +2978,9 @@ public class Parser(
             if (loopConst) {
                 definingScope === scope || clashesWithBlock(scope, name)
             } else {
-                symDeclType == Token.CONST ||
+                // A let or class in a block shadows a const of the code around it. A var or a
+                // function would hoist past that const. Upstream 1.9 refused all of them.
+                (symDeclType == Token.CONST && (declType != Token.LET || definingScope === scope)) ||
                     declType == Token.CONST ||
                     (definingScope === scope && symDeclType == Token.LET) ||
                     // A let or class conflicts with whatever else its own scope declares, a var
@@ -3698,7 +3707,9 @@ public class Parser(
         // Experimental syntax: an object literal may follow a new expression, which means a
         // kind of anonymous class built with the JavaAdapter. The literal is passed as an
         // extra argument to the constructor.
-        if (matchToken(Token.LC, true)) {
+        // Only the old language versions have it: later ones end the statement at a `{` on the
+        // next line (ECMA-262, 12.10.1).
+        if (compilerEnv.languageVersion < Context.VERSION_ES6 && matchToken(Token.LC, true)) {
             val initializer = objectLiteral()
             end = getNodeEnd(initializer)
             nx.initializer = initializer
@@ -4904,6 +4915,12 @@ public class Parser(
     private var pendingClassElementName: Name? = null
 
     /** The name of a class element: an identifier or reserved word, a string, a number or `[expr]`. */
+    /**
+     * Whether [tt] is the token of a word. Only such a token sets the scanner's string, which
+     * otherwise still holds the word of an earlier token.
+     */
+    private fun isKeywordToken(tt: Int): Boolean = tt == Token.RESERVED || Token.keywordToName(tt) != null
+
     private fun classElementName(): AstNode? {
         pendingClassElementName?.let {
             pendingClassElementName = null
@@ -4941,7 +4958,7 @@ public class Parser(
             }
             else -> {
                 val word = ts.string
-                if (word != null && (tt == Token.RESERVED || TokenStream.isKeyword(word, compilerEnv.languageVersion, true))) {
+                if (word != null && isKeywordToken(tt)) {
                     // Any reserved word names a class element, e.g. `static if() {}`.
                     consumeToken()
                     return createNameNode(false, -1)
@@ -5345,6 +5362,7 @@ public class Parser(
 
             else -> {
                 if (compilerEnv.reservedKeywordAsIdentifier &&
+                    isKeywordToken(tt) &&
                     TokenStream.isKeyword(
                         ts.string!!,
                         compilerEnv.languageVersion,
@@ -5672,7 +5690,8 @@ public class Parser(
     private fun checkBadIncDec(expr: UpdateExpression) {
         val op = removeParens(expr.operand!!)
         val tt = op.type
-        if (!(tt == Token.NAME ||
+        if (op.getIntProp(Node.OPTIONAL_CHAINING, 0) != 0 ||
+            !(tt == Token.NAME ||
                 tt == Token.GETPROP ||
                 tt == Token.GETELEM ||
                 tt == Token.GET_REF ||
@@ -6216,7 +6235,12 @@ public class Parser(
                 empty = false
                 continue
             }
-            val prop = abstractProp as ObjectProperty
+            val prop = abstractProp as? ObjectProperty
+            if (prop == null || prop.isMethod || prop.key is GeneratorMethodDefinition) {
+                // A method, getter or setter is no part of a pattern.
+                reportError("msg.bad.assign.left")
+                continue
+            }
 
             // This is also called from IRFactory, where the parser it made never scanned
             // anything, so the token stream was never started. Upstream tests `ts != null` and
@@ -6484,8 +6508,12 @@ public class Parser(
     // Throws a failed assertion with some helpful debugging info.
     private fun codeBug(): RuntimeException =
         throw Kit.codeBug(
-            "ts.cursor=" + ts.cursor + ", ts.tokenBeg=" + ts.tokenBeg +
-                ", currentToken=" + currentToken,
+            // IRFactory uses a parser that never scanned anything.
+            if (this::ts.isInitialized) {
+                "ts.cursor=" + ts.cursor + ", ts.tokenBeg=" + ts.tokenBeg + ", currentToken=" + currentToken
+            } else {
+                "currentToken=$currentToken"
+            },
         )
 
     public fun inUseStrictDirective(): Boolean = inUseStrictDirective
@@ -6546,7 +6574,11 @@ public class Parser(
             if (n is ExpressionStatement) {
                 val e = n.expression
                 if (e is StringLiteral) {
-                    return e.value
+                    // The directive has no escape and no line continuation in it (ECMA-262, 11.2.1),
+                    // so its source is as long as its text and two quotes. Another string still
+                    // belongs to the prologue.
+                    val text = e.value
+                    return if (text == "use strict" && e.length != text.length + 2) "" else text
                 }
             }
             return null

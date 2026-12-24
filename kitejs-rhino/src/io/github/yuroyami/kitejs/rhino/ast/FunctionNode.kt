@@ -298,6 +298,18 @@ public open class FunctionNode(pos: Int = -1, name: Name? = null) : ScriptNode(p
         functionForm = Form.METHOD
     }
 
+    /** Whether a comma follows the last parameter. */
+    internal var hasTrailingComma: Boolean = false
+
+    /** The index of the first destructured parameter that has a default, or -1. */
+    internal var firstDefaultedPattern: Int = -1
+        private set
+
+    /** Says that the parameter about to be added is a pattern with a default. */
+    internal fun noteDefaultedPattern() {
+        if (firstDefaultedPattern < 0) firstDefaultedPattern = params.size
+    }
+
     override fun toSource(depth: Int): String {
         val sb = StringBuilder()
         val isArrow = functionType == ARROW_FUNCTION
@@ -322,7 +334,7 @@ public open class FunctionNode(pos: Int = -1, name: Name? = null) : ScriptNode(p
         } else {
             sb.append("(")
             printList(currentParams, sb)
-            if (getIntProp(TRAILING_COMMA, 0) == 1) {
+            if (hasTrailingComma) {
                 sb.append(", ")
             }
             sb.append(") ")
@@ -428,6 +440,12 @@ public open class FunctionNode(pos: Int = -1, name: Name? = null) : ScriptNode(p
                         }
                     }
                 }
+            }
+
+            // The default of a destructured parameter is kept with its pattern, so the parser
+            // notes where the first one is. Upstream counted such a parameter.
+            if (scriptOrFn is FunctionNode && scriptOrFn.firstDefaultedPattern in 0 until arity) {
+                arity = scriptOrFn.firstDefaultedPattern
             }
 
             // Rest parameters do not count toward length.

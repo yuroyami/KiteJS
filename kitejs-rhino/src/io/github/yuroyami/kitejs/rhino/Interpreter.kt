@@ -682,6 +682,7 @@ public class Interpreter : Evaluator {
                 Icode_GETVAR1, Icode_SETVAR1, Icode_SETCONSTVAR1 -> return 1 + 1
                 Icode_LINE -> return 1 + 2
                 Icode_LITERAL_NEW_OBJECT -> return 1 + 1
+                Icode_LITERAL_NEW_ARRAY -> return 1 + 1
                 Icode_CLASS_CTOR, Icode_CLASS_ELEMENT -> return 1 + 1
                 Icode_DESTRUCTURE -> return 1 + 1 + 2
                 Icode_REG_BIGINT1 -> return 1 + 1
@@ -707,7 +708,8 @@ public class Interpreter : Evaluator {
             var pc = 0
             while (pc != iCode.size) {
                 val bytecode = iCode[pc].toInt()
-                val span = bytecodeSpan(bytecode)
+                var span = bytecodeSpan(bytecode)
+                if (bytecode == Icode_LITERAL_NEW_ARRAY && (0xFF and iCode[pc + 1].toInt()) == Icode.WIDE_OPERAND) span += 4
                 if (bytecode == Icode_LINE) {
                     if (span != 3) throw Kit.codeBug()
                     presentLines.add(getIndex(iCode, pc + 1))
@@ -1933,13 +1935,8 @@ public class Interpreter : Evaluator {
                     if (source === DBL_MRK) source = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
                     --state.stackTop
                     val store = stack[state.stackTop] as NewLiteralStorage
-                    if (store.hasSkipIndexes()) {
-                        val sourcePos = 0xFF and frame.idata.itsICode[frame.pc].toInt()
-                        ++frame.pc
-                        store.spread(cx, frame.scope!!, source, sourcePos)
-                    } else {
-                        store.spread(cx, frame.scope!!, source, 0)
-                    }
+                    // The position in the source, which only an array with holes has a use for.
+                    store.spread(cx, frame.scope!!, source, if (store.hasSkipIndexes()) state.indexReg else 0)
                     return null
                 }
                 Icode_CLOSURE_EXPR -> {
@@ -2009,8 +2006,12 @@ public class Interpreter : Evaluator {
                 }
                 Icode_LITERAL_NEW_ARRAY -> {
                     val storage = NewLiteralStorage.create(cx, state.indexReg, false)
-                    val skipIdx = 0xFF and frame.idata.itsICode[frame.pc].toInt()
+                    var skipIdx = 0xFF and frame.idata.itsICode[frame.pc].toInt()
                     ++frame.pc
+                    if (skipIdx == Icode.WIDE_OPERAND) {
+                        skipIdx = getInt(frame.idata.itsICode, frame.pc)
+                        frame.pc += 4
+                    }
                     if (skipIdx > 0) storage.setSkipIndexes(frame.idata.literalIds!![skipIdx - 1] as IntArray)
                     stack[++state.stackTop] = storage
                     return null

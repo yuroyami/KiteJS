@@ -35,6 +35,10 @@ The notes of each release are also on the [releases page](https://github.com/yur
 - Rhino: `slice`, `substring`, `substr`, `charAt` and `toWellFormed` call an own `toString` of a String object, `parseFloat('1e5.5')` is 100000, `012n` is a SyntaxError, and a proxy gets the primitive that a method was called on.
 - Numbers with more than 15 digits are read faster on the JVM and in JavaScript, and so are the integers in `JSON.parse`.
 - `Intl.NumberFormat`: a negative amount with the accounting sign and a compact suffix prints `-$1.2K`, as ICU does, and the directed rounding modes choose the exponent of a negative number correctly.
+- Rhino reads more of the grammar as the specification has it: a `let` or class in a block may shadow an outer `const`, a function with a trailing comma in its parameters may stand in parentheses, a block may follow `new X()` on the next line, a comment that spans lines ends a statement, and `await` may name a function expression in a static block. `\u{}`, `\u{100000041}`, `\xZZ`, `class { ? }` and a method in a pattern are syntax errors (#224, #226, #227, #236, #237, #247, #248, #260).
+- A `yield*` that a generator reaches after `throw()` or `return()` runs its inner iterator. Such a call used to hand an internal object to the script (#228).
+- On Rhino a function's `length` stops at a destructured parameter with a default, `'use\x20strict'` is no directive, and `toString` of a function gives the exact text after an emoji (#235, #242, #249).
+- Rhino compiles an array with holes after any number of other literals, and many destructured parameters in linear time (#253, #254).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

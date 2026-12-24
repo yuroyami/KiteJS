@@ -125,32 +125,13 @@ public class ES6Generator : ScriptableObject {
         if (state == State.EXECUTING) throw ScriptRuntime.typeErrorById("msg.generator.executing")
 
         val result = ES6Iterator.makeIteratorResult(cx, scope, false)
+        var delegation: YieldStarResult? = null
         state = State.EXECUTING
 
         try {
             val r = function!!.resumeGenerator(cx, scope, NativeGenerator.GENERATOR_SEND, savedState, value)
 
-            if (r is YieldStarResult) {
-                // The body reached a "yield *". Everything after this goes to the delegee.
-                state = State.SUSPENDED_YIELD
-                try {
-                    delegee = ScriptRuntime.callIterator(r.result, cx, scope)
-                } catch (re: RhinoException) {
-                    return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re)
-                }
-
-                val delResult: Scriptable
-                try {
-                    // The spec says the first value handed to the delegee is undefined.
-                    delResult = resumeDelegee(cx, scope, Undefined.instance)
-                } finally {
-                    state = State.EXECUTING
-                }
-                if (ScriptRuntime.isIteratorDone(cx, delResult)) state = State.COMPLETED
-                return delResult
-            }
-
-            putProperty(result, ES6Iterator.VALUE_PROPERTY, r)
+            if (r is YieldStarResult) delegation = r else putProperty(result, ES6Iterator.VALUE_PROPERTY, r)
         } catch (gce: NativeGenerator.GeneratorClosedException) {
             // A return() whose finally block yielded ends once the block does, with its value.
             state = State.COMPLETED
@@ -179,7 +160,7 @@ public class ES6Generator : ScriptableObject {
                 state = State.SUSPENDED_YIELD
             }
         }
-        return result
+        return delegation?.let { delegate(cx, scope, it) } ?: result
     }
 
     private fun resumeAbruptLocal(cx: Context, scope: Scriptable, op: Int, value: Any?): Scriptable {
@@ -197,6 +178,7 @@ public class ES6Generator : ScriptableObject {
             return result
         }
 
+        var delegation: YieldStarResult? = null
         state = State.EXECUTING
 
         var throwValue = value
@@ -214,7 +196,7 @@ public class ES6Generator : ScriptableObject {
 
         try {
             val r = function!!.resumeGenerator(cx, scope, op, savedState, throwValue)
-            putProperty(result, ES6Iterator.VALUE_PROPERTY, r)
+            if (r is YieldStarResult) delegation = r else putProperty(result, ES6Iterator.VALUE_PROPERTY, r)
             // No exception means the generator can still run.
             state = State.SUSPENDED_YIELD
         } catch (gce: NativeGenerator.GeneratorClosedException) {
@@ -243,7 +225,22 @@ public class ES6Generator : ScriptableObject {
                 putProperty(result, ES6Iterator.DONE_PROPERTY, true)
             }
         }
-        return result
+        return delegation?.let { delegate(cx, scope, it) } ?: result
+    }
+
+    /**
+     * The body reached a `yield *`, whichever way it was resumed. Everything after this goes to
+     * the delegee, until it ends and the body goes on. Upstream did this for a plain `next` only,
+     * so a `yield *` that a throw or a return ran into was lost.
+     */
+    private fun delegate(cx: Context, scope: Scriptable, request: YieldStarResult): Scriptable {
+        try {
+            delegee = ScriptRuntime.callIterator(request.result, cx, scope)
+        } catch (re: RhinoException) {
+            return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re)
+        }
+        // The spec says the first value handed to the delegee is undefined.
+        return resumeDelegee(cx, scope, Undefined.instance)
     }
 
     /** Calls the delegee's `return` when it has one. A missing or nullish one is not an error. */

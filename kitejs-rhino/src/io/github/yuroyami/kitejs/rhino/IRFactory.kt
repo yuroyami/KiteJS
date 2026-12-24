@@ -631,11 +631,12 @@ public class IRFactory(
                 }
                 val patterns = mutableMapOf<String, Node>()
                 var pattern = destructuring?.firstChild
+                val boundNames = fn.parameterBindingNames.toSet()
                 while (pattern != null) {
                     val next = pattern.next
                     patterns[pattern.getProp(Node.PARAMETER_NAME_PROP) as String] = pattern
                     destructuring!!.removeChild(pattern)
-                    markParameterBindings(pattern, fn.parameterBindingNames.toSet())
+                    markParameterBindings(pattern, boundNames)
                     pattern = next
                 }
                 for ((i, name) in fn.parameterSlotNames.withIndex()) {
