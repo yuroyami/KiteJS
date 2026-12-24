@@ -238,6 +238,7 @@ internal object Messages {
 
         // The object model (phase 3.3).
         "msg.arg.not.object" to "Expected argument of type object, but instead had type {0}",
+        "msg.arg.not.string" to "Expected argument of type string, but instead had type {0}",
         "msg.bad.getter.parms" to "In order to define a property, getter {0} must have zero parameters or a single ScriptableObject parameter.",
         "msg.both.data.and.accessor.desc" to "Cannot be both a data and an accessor descriptor.",
         "msg.change.configurable.false.to.true" to "Cannot change the configurable attribute of \"{0}\" from false to true.",
@@ -391,9 +392,8 @@ internal object Messages {
         "msg.invalid.property" to "Invalid property name",
         "msg.lone.quantifier.bracket" to "Lone quantifier brackets",
         "msg.max.lt.min" to "Invalid regular expression: The quantifier maximum ''{0}'' is less than the minimum ''{1}''.",
-        "msg.overlarge.backref" to "Overly large back reference {0}",
-        "msg.overlarge.max" to "Overly large maximum {0}",
-        "msg.overlarge.min" to "Overly large minimum {0}",
+        "msg.re.too.complex" to "The regular expression needs too much memory for this input",
+        "msg.re.too.deep" to "The groups of the regular expression are nested too deeply",
         "msg.re.unmatched.right.paren" to "unmatched ) in regular expression.",
         "msg.trail.backslash" to "Trailing \\ in regular expression.",
         "msg.unterm.class" to "Unterminated character class {0}",

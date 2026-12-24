@@ -442,13 +442,13 @@ public class RegExpImpl : RegExpProxy {
             if (dp + 1 >= daL) return null
 
             dc = da[dp + 1]
-            if (NativeRegExp.isDigit(dc)) {
+            if (dc in '0'..'9') {
                 var cp: Int
                 if (version != Context.VERSION_DEFAULT && version <= Context.VERSION_1_4) {
                     if (dc == '0') return null
                     num = 0
                     cp = dp
-                    while (++cp < daL && NativeRegExp.isDigit(da[cp].also { dc = it })) {
+                    while (++cp < daL && da[cp].also { dc = it } in '0'..'9') {
                         tmp = 10 * num + (dc - '0')
                         if (tmp < num) break
                         num = tmp
@@ -461,7 +461,7 @@ public class RegExpImpl : RegExpProxy {
                     cp = dp + 2
                     if ((dp + 2) < daL) {
                         dc = da[dp + 2]
-                        if (NativeRegExp.isDigit(dc)) {
+                        if (dc in '0'..'9') {
                             tmp = 10 * num + (dc - '0')
                             if (tmp <= parenCount) {
                                 cp++

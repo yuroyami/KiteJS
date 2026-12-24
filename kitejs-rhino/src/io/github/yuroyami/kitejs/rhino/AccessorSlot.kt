@@ -76,7 +76,7 @@ public class AccessorSlot : Slot {
         // out. Upstream ran the empty setter and dropped the write without a word.
         if (s != null && (s !is FunctionSetter || s.target is Function)) return s.setValue(value, owner, start)
         if (s != null || getter != null) {
-            throwNoSetterException(start, value)
+            throwNoSetterException(start, value, isThrow)
             return true
         }
         return super.setValue(value, owner, start, isThrow)

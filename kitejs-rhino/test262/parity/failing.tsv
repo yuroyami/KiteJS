@@ -1,0 +1,1531 @@
+annexB/built-ins/Function/createdynfn-html-close-comment-params.js	sloppy	threw SyntaxError
+annexB/built-ins/Function/createdynfn-html-close-comment-params.js	strict	threw SyntaxError
+annexB/built-ins/Function/createdynfn-html-open-comment-params.js	sloppy	threw SyntaxError
+annexB/built-ins/Function/createdynfn-html-open-comment-params.js	strict	threw SyntaxError
+annexB/built-ins/Function/createdynfn-no-line-terminator-html-close-comment-body.js	sloppy	threw SyntaxError
+annexB/built-ins/Function/createdynfn-no-line-terminator-html-close-comment-body.js	strict	threw SyntaxError
+annexB/built-ins/RegExp/prototype/compile/this-cross-realm-instance.js	sloppy	threw Test262Error
+annexB/built-ins/RegExp/prototype/compile/this-cross-realm-instance.js	strict	threw Test262Error
+annexB/built-ins/RegExp/prototype/compile/this-subclass-instance.js	sloppy	threw Test262Error
+annexB/built-ins/RegExp/prototype/compile/this-subclass-instance.js	strict	threw Test262Error
+annexB/language/comments/multi-line-html-close.js	sloppy	expected Test262Error, got SyntaxError
+annexB/language/comments/multi-line-html-close.js	strict	expected Test262Error, got SyntaxError
+annexB/language/comments/single-line-html-close-first-line-3.js	sloppy	expected EvalError, got SyntaxError
+annexB/language/comments/single-line-html-close.js	sloppy	expected Test262Error, got SyntaxError
+annexB/language/comments/single-line-html-close.js	strict	expected Test262Error, got SyntaxError
+annexB/language/eval-code/direct/func-block-decl-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/func-if-decl-else-decl-a-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/func-if-decl-else-decl-b-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/func-if-decl-else-stmt-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/func-if-decl-no-else-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/func-if-stmt-else-decl-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/func-switch-case-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/func-switch-dflt-eval-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-block-decl-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-if-decl-else-decl-a-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-if-decl-else-decl-b-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-if-decl-else-stmt-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-if-decl-no-else-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-if-stmt-else-decl-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-switch-case-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/direct/global-switch-dflt-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-block-decl-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-if-decl-else-decl-a-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-if-decl-else-decl-b-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-if-decl-else-stmt-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-if-decl-no-else-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-if-stmt-else-decl-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-switch-case-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/eval-code/indirect/global-switch-dflt-eval-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/expressions/assignmenttargettype/callexpression-as-for-in-lhs.js	sloppy	threw Test262Error
+annexB/language/expressions/assignmenttargettype/callexpression-as-for-of-lhs.js	sloppy	threw Test262Error
+annexB/language/expressions/assignmenttargettype/callexpression-in-compound-assignment.js	sloppy	threw Test262Error
+annexB/language/expressions/assignmenttargettype/callexpression-in-postfix-update.js	sloppy	threw Test262Error
+annexB/language/expressions/assignmenttargettype/callexpression-in-prefix-update.js	sloppy	threw Test262Error
+annexB/language/expressions/assignmenttargettype/callexpression.js	sloppy	threw Test262Error
+annexB/language/expressions/template-literal/legacy-octal-escape-sequence-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+annexB/language/function-code/block-decl-func-skip-arguments.js	sloppy	threw Test262Error
+annexB/language/function-code/block-decl-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/function-code/block-decl-nested-blocks-with-fun-decl.js	sloppy	threw Test262Error
+annexB/language/function-code/if-decl-else-decl-a-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/function-code/if-decl-else-decl-b-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/function-code/if-decl-else-stmt-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/function-code/if-decl-no-else-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/function-code/if-stmt-else-decl-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/function-code/switch-case-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/function-code/switch-dflt-func-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/block-decl-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/if-decl-else-decl-a-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/if-decl-else-decl-b-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/if-decl-else-stmt-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/if-decl-no-else-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/if-stmt-else-decl-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/script-decl-lex-collision.js	sloppy	threw Test262Error
+annexB/language/global-code/switch-case-global-skip-early-err-try.js	sloppy	threw Test262Error
+annexB/language/global-code/switch-dflt-global-skip-early-err-try.js	sloppy	threw Test262Error
+built-ins/Array/prototype/concat/create-proto-from-ctor-realm-array.js	sloppy	threw Test262Error
+built-ins/Array/prototype/concat/create-proto-from-ctor-realm-array.js	strict	threw Test262Error
+built-ins/Array/prototype/filter/create-proto-from-ctor-realm-array.js	sloppy	threw Test262Error
+built-ins/Array/prototype/filter/create-proto-from-ctor-realm-array.js	strict	threw Test262Error
+built-ins/Array/prototype/flat/proxy-access-count.js	sloppy	threw Test262Error
+built-ins/Array/prototype/flat/proxy-access-count.js	strict	threw Test262Error
+built-ins/Array/prototype/flatMap/proxy-access-count.js	sloppy	threw Test262Error
+built-ins/Array/prototype/flatMap/proxy-access-count.js	strict	threw Test262Error
+built-ins/Array/prototype/flatMap/this-value-ctor-object-species-custom-ctor.js	sloppy	threw Test262Error
+built-ins/Array/prototype/flatMap/this-value-ctor-object-species-custom-ctor.js	strict	threw Test262Error
+built-ins/Array/prototype/indexOf/calls-only-has-on-prototype-after-length-zeroed.js	sloppy	threw Test262Error
+built-ins/Array/prototype/indexOf/calls-only-has-on-prototype-after-length-zeroed.js	strict	threw Test262Error
+built-ins/Array/prototype/indexOf/length-zero-returns-minus-one.js	sloppy	threw Test262Error
+built-ins/Array/prototype/indexOf/length-zero-returns-minus-one.js	strict	threw Test262Error
+built-ins/Array/prototype/lastIndexOf/calls-only-has-on-prototype-after-length-zeroed.js	sloppy	threw Test262Error
+built-ins/Array/prototype/lastIndexOf/calls-only-has-on-prototype-after-length-zeroed.js	strict	threw Test262Error
+built-ins/Array/prototype/lastIndexOf/length-zero-returns-minus-one.js	sloppy	threw Test262Error
+built-ins/Array/prototype/lastIndexOf/length-zero-returns-minus-one.js	strict	threw Test262Error
+built-ins/Array/prototype/map/create-proto-from-ctor-realm-array.js	sloppy	threw Test262Error
+built-ins/Array/prototype/map/create-proto-from-ctor-realm-array.js	strict	threw Test262Error
+built-ins/Array/prototype/slice/create-proto-from-ctor-realm-array.js	sloppy	threw Test262Error
+built-ins/Array/prototype/slice/create-proto-from-ctor-realm-array.js	strict	threw Test262Error
+built-ins/Array/prototype/slice/create-species.js	sloppy	threw Test262Error
+built-ins/Array/prototype/slice/create-species.js	strict	threw Test262Error
+built-ins/Array/prototype/splice/create-proto-from-ctor-realm-array.js	sloppy	threw Test262Error
+built-ins/Array/prototype/splice/create-proto-from-ctor-realm-array.js	strict	threw Test262Error
+built-ins/Array/prototype/splice/create-species-length-exceeding-integer-limit.js	sloppy	threw Test262Error
+built-ins/Array/prototype/splice/create-species-length-exceeding-integer-limit.js	strict	threw Test262Error
+built-ins/Array/prototype/toString/call-with-boolean.js	sloppy	threw Test262Error
+built-ins/Array/prototype/toString/call-with-boolean.js	strict	threw Test262Error
+built-ins/Array/prototype/toString/non-callable-join-string-tag.js	sloppy	threw Test262Error
+built-ins/Array/prototype/toString/non-callable-join-string-tag.js	strict	threw Test262Error
+built-ins/ArrayBuffer/data-allocation-after-object-creation.js	sloppy	threw Test262Error
+built-ins/ArrayBuffer/data-allocation-after-object-creation.js	strict	threw Test262Error
+built-ins/ArrayBuffer/prototype/resize/this-is-immutable-arraybuffer-object.js	sloppy	threw TypeError
+built-ins/ArrayBuffer/prototype/resize/this-is-immutable-arraybuffer-object.js	strict	threw TypeError
+built-ins/ArrayBuffer/prototype/transfer/this-is-immutable-arraybuffer.js	sloppy	threw TypeError
+built-ins/ArrayBuffer/prototype/transfer/this-is-immutable-arraybuffer.js	strict	threw TypeError
+built-ins/ArrayBuffer/prototype/transferToFixedLength/this-is-immutable-arraybuffer.js	sloppy	threw TypeError
+built-ins/ArrayBuffer/prototype/transferToFixedLength/this-is-immutable-arraybuffer.js	strict	threw TypeError
+built-ins/DataView/custom-proto-access-detaches-buffer.js	sloppy	threw Test262Error
+built-ins/DataView/custom-proto-access-detaches-buffer.js	strict	threw Test262Error
+built-ins/DataView/custom-proto-access-resizes-buffer-invalid-by-length.js	sloppy	threw Test262Error
+built-ins/DataView/custom-proto-access-resizes-buffer-invalid-by-length.js	strict	threw Test262Error
+built-ins/DataView/custom-proto-access-resizes-buffer-invalid-by-offset.js	sloppy	threw Test262Error
+built-ins/DataView/custom-proto-access-resizes-buffer-invalid-by-offset.js	strict	threw Test262Error
+built-ins/DataView/prototype/setBigInt64/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setBigInt64/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setBigUint64/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setBigUint64/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setFloat16/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setFloat16/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setFloat32/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setFloat32/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setFloat64/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setFloat64/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setInt16/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setInt16/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setInt32/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setInt32/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setInt8/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setInt8/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setUint16/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setUint16/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setUint32/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setUint32/immutable-buffer.js	strict	threw TypeError
+built-ins/DataView/prototype/setUint8/immutable-buffer.js	sloppy	threw TypeError
+built-ins/DataView/prototype/setUint8/immutable-buffer.js	strict	threw TypeError
+built-ins/Date/UTC/fp-evaluation-order.js	sloppy	threw Test262Error
+built-ins/Date/UTC/fp-evaluation-order.js	strict	threw Test262Error
+built-ins/Error/cause_abrupt.js	sloppy	threw Test262Error
+built-ins/Error/cause_abrupt.js	strict	threw Test262Error
+built-ins/Error/prototype/S15.11.4_A2.js	sloppy	threw Test262Error
+built-ins/Error/prototype/S15.11.4_A2.js	strict	threw Test262Error
+built-ins/Error/prototype/no-error-data.js	sloppy	threw Test262Error
+built-ins/Error/prototype/no-error-data.js	strict	threw Test262Error
+built-ins/Function/prototype/Symbol.hasInstance/this-val-poisoned-prototype.js	sloppy	threw TypeError
+built-ins/Function/prototype/Symbol.hasInstance/this-val-poisoned-prototype.js	strict	threw TypeError
+built-ins/Function/prototype/bind/instance-length-exceeds-int32.js	sloppy	threw Test262Error
+built-ins/Function/prototype/bind/instance-length-exceeds-int32.js	strict	threw Test262Error
+built-ins/Function/prototype/bind/instance-length-tointeger.js	sloppy	threw Test262Error
+built-ins/Function/prototype/bind/instance-length-tointeger.js	strict	threw Test262Error
+built-ins/Function/prototype/bind/instance-name-chained.js	sloppy	threw Test262Error
+built-ins/Function/prototype/bind/instance-name-chained.js	strict	threw Test262Error
+built-ins/Function/prototype/bind/instance-name-error.js	sloppy	threw Test262Error
+built-ins/Function/prototype/bind/instance-name-error.js	strict	threw Test262Error
+built-ins/Function/prototype/bind/instance-name.js	sloppy	threw Test262Error
+built-ins/Function/prototype/bind/instance-name.js	strict	threw Test262Error
+built-ins/Function/prototype/toString/AsyncFunction.js	sloppy	threw SyntaxError
+built-ins/Function/prototype/toString/AsyncFunction.js	strict	threw SyntaxError
+built-ins/Function/prototype/toString/AsyncGenerator.js	sloppy	threw SyntaxError
+built-ins/Function/prototype/toString/AsyncGenerator.js	strict	threw SyntaxError
+built-ins/Function/prototype/toString/Function.js	sloppy	threw SyntaxError
+built-ins/Function/prototype/toString/Function.js	strict	threw SyntaxError
+built-ins/Function/prototype/toString/GeneratorFunction.js	sloppy	threw SyntaxError
+built-ins/Function/prototype/toString/GeneratorFunction.js	strict	threw SyntaxError
+built-ins/Function/prototype/toString/built-in-function-object.js	sloppy	threw Test262Error
+built-ins/Function/prototype/toString/built-in-function-object.js	strict	threw Test262Error
+built-ins/Function/prototype/toString/proxy-arrow-function.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-arrow-function.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-function.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-function.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-generator-function.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-generator-function.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-generator-method-definition.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-generator-method-definition.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-method-definition.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-async-method-definition.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-bound-function.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-bound-function.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-class.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-class.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-function-expression.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-function-expression.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-generator-function.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-generator-function.js	strict	threw TypeError
+built-ins/Function/prototype/toString/proxy-method-definition.js	sloppy	threw TypeError
+built-ins/Function/prototype/toString/proxy-method-definition.js	strict	threw TypeError
+built-ins/GeneratorFunction/name.js	sloppy	threw Test262Error
+built-ins/GeneratorFunction/name.js	strict	threw Test262Error
+built-ins/Iterator/concat/next-method-returns-throwing-value.js	sloppy	threw Test262Error
+built-ins/Iterator/concat/next-method-returns-throwing-value.js	strict	threw Test262Error
+built-ins/JSON/isRawJSON/basic.js	sloppy	threw TypeError
+built-ins/JSON/isRawJSON/basic.js	strict	threw TypeError
+built-ins/JSON/isRawJSON/builtin.js	sloppy	threw Test262Error
+built-ins/JSON/isRawJSON/builtin.js	strict	threw Test262Error
+built-ins/JSON/isRawJSON/length.js	sloppy	threw TypeError
+built-ins/JSON/isRawJSON/length.js	strict	threw TypeError
+built-ins/JSON/isRawJSON/name.js	sloppy	threw TypeError
+built-ins/JSON/isRawJSON/name.js	strict	threw TypeError
+built-ins/JSON/isRawJSON/not-a-constructor.js	sloppy	threw Test262Error
+built-ins/JSON/isRawJSON/not-a-constructor.js	strict	threw Test262Error
+built-ins/JSON/isRawJSON/prop-desc.js	sloppy	threw Test262Error
+built-ins/JSON/isRawJSON/prop-desc.js	strict	threw Test262Error
+built-ins/JSON/parse/reviver-call-args-after-forward-modification.js	sloppy	threw TypeError
+built-ins/JSON/parse/reviver-call-args-after-forward-modification.js	strict	threw TypeError
+built-ins/JSON/parse/reviver-context-source-array-literal.js	sloppy	threw Test262Error
+built-ins/JSON/parse/reviver-context-source-array-literal.js	strict	threw Test262Error
+built-ins/JSON/parse/reviver-context-source-object-literal.js	sloppy	threw Test262Error
+built-ins/JSON/parse/reviver-context-source-object-literal.js	strict	threw Test262Error
+built-ins/JSON/parse/reviver-context-source-primitive-literal.js	sloppy	threw Test262Error
+built-ins/JSON/parse/reviver-context-source-primitive-literal.js	strict	threw Test262Error
+built-ins/JSON/parse/reviver-forward-modifies-object.js	sloppy	threw TypeError
+built-ins/JSON/parse/reviver-forward-modifies-object.js	strict	threw TypeError
+built-ins/JSON/rawJSON/basic.js	sloppy	threw TypeError
+built-ins/JSON/rawJSON/basic.js	strict	threw TypeError
+built-ins/JSON/rawJSON/bigint-raw-json-can-be-stringified.js	sloppy	threw TypeError
+built-ins/JSON/rawJSON/bigint-raw-json-can-be-stringified.js	strict	threw TypeError
+built-ins/JSON/rawJSON/builtin.js	sloppy	threw Test262Error
+built-ins/JSON/rawJSON/builtin.js	strict	threw Test262Error
+built-ins/JSON/rawJSON/illegal-empty-and-start-end-chars.js	sloppy	threw Test262Error
+built-ins/JSON/rawJSON/illegal-empty-and-start-end-chars.js	strict	threw Test262Error
+built-ins/JSON/rawJSON/invalid-JSON-text.js	sloppy	threw Test262Error
+built-ins/JSON/rawJSON/invalid-JSON-text.js	strict	threw Test262Error
+built-ins/JSON/rawJSON/length.js	sloppy	threw TypeError
+built-ins/JSON/rawJSON/length.js	strict	threw TypeError
+built-ins/JSON/rawJSON/name.js	sloppy	threw TypeError
+built-ins/JSON/rawJSON/name.js	strict	threw TypeError
+built-ins/JSON/rawJSON/not-a-constructor.js	sloppy	threw Test262Error
+built-ins/JSON/rawJSON/not-a-constructor.js	strict	threw Test262Error
+built-ins/JSON/rawJSON/prop-desc.js	sloppy	threw Test262Error
+built-ins/JSON/rawJSON/prop-desc.js	strict	threw Test262Error
+built-ins/JSON/rawJSON/returns-expected-object.js	sloppy	threw TypeError
+built-ins/JSON/rawJSON/returns-expected-object.js	strict	threw TypeError
+built-ins/Map/valid-keys.js	sloppy	threw Test262Error
+built-ins/Map/valid-keys.js	strict	threw Test262Error
+built-ins/Math/sumPrecise/length.js	sloppy	threw TypeError
+built-ins/Math/sumPrecise/length.js	strict	threw TypeError
+built-ins/Math/sumPrecise/name.js	sloppy	threw TypeError
+built-ins/Math/sumPrecise/name.js	strict	threw TypeError
+built-ins/Math/sumPrecise/not-a-constructor.js	sloppy	threw Test262Error
+built-ins/Math/sumPrecise/not-a-constructor.js	strict	threw Test262Error
+built-ins/Math/sumPrecise/prop-desc.js	sloppy	threw Test262Error
+built-ins/Math/sumPrecise/prop-desc.js	strict	threw Test262Error
+built-ins/Math/sumPrecise/sum-is-NaN.js	sloppy	threw TypeError
+built-ins/Math/sumPrecise/sum-is-NaN.js	strict	threw TypeError
+built-ins/Math/sumPrecise/sum-is-infinite.js	sloppy	threw TypeError
+built-ins/Math/sumPrecise/sum-is-infinite.js	strict	threw TypeError
+built-ins/Math/sumPrecise/sum-is-minus-zero.js	sloppy	threw TypeError
+built-ins/Math/sumPrecise/sum-is-minus-zero.js	strict	threw TypeError
+built-ins/Math/sumPrecise/sum.js	sloppy	threw TypeError
+built-ins/Math/sumPrecise/sum.js	strict	threw TypeError
+built-ins/Math/sumPrecise/takes-iterable.js	sloppy	threw TypeError
+built-ins/Math/sumPrecise/takes-iterable.js	strict	threw TypeError
+built-ins/Math/sumPrecise/throws-on-non-number.js	sloppy	threw Test262Error
+built-ins/Math/sumPrecise/throws-on-non-number.js	strict	threw Test262Error
+built-ins/NativeErrors/EvalError/prototype/not-error-object.js	sloppy	threw Test262Error
+built-ins/NativeErrors/EvalError/prototype/not-error-object.js	strict	threw Test262Error
+built-ins/NativeErrors/RangeError/prototype/not-error-object.js	sloppy	threw Test262Error
+built-ins/NativeErrors/RangeError/prototype/not-error-object.js	strict	threw Test262Error
+built-ins/NativeErrors/ReferenceError/prototype/not-error-object.js	sloppy	threw Test262Error
+built-ins/NativeErrors/ReferenceError/prototype/not-error-object.js	strict	threw Test262Error
+built-ins/NativeErrors/SyntaxError/prototype/not-error-object.js	sloppy	threw Test262Error
+built-ins/NativeErrors/SyntaxError/prototype/not-error-object.js	strict	threw Test262Error
+built-ins/NativeErrors/TypeError/prototype/not-error-object.js	sloppy	threw Test262Error
+built-ins/NativeErrors/TypeError/prototype/not-error-object.js	strict	threw Test262Error
+built-ins/NativeErrors/URIError/prototype/not-error-object.js	sloppy	threw Test262Error
+built-ins/NativeErrors/URIError/prototype/not-error-object.js	strict	threw Test262Error
+built-ins/Object/freeze/typedarray-backed-by-resizable-buffer.js	sloppy	threw Test262Error
+built-ins/Object/freeze/typedarray-backed-by-resizable-buffer.js	strict	threw Test262Error
+built-ins/Object/getOwnPropertyDescriptors/order-after-define-property.js	sloppy	threw Test262Error
+built-ins/Object/getOwnPropertyDescriptors/order-after-define-property.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/define-abrupt.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/define-abrupt.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/define-existing.js	sloppy	threw SyntaxError
+built-ins/Object/prototype/__defineGetter__/define-existing.js	strict	threw SyntaxError
+built-ins/Object/prototype/__defineGetter__/define-non-configurable.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/define-non-configurable.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/define-non-extensible.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/define-non-extensible.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/this-non-obj.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineGetter__/this-non-obj.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/define-abrupt.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/define-abrupt.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/define-existing.js	sloppy	threw SyntaxError
+built-ins/Object/prototype/__defineSetter__/define-existing.js	strict	threw SyntaxError
+built-ins/Object/prototype/__defineSetter__/define-non-configurable.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/define-non-configurable.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/define-non-extensible.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/define-non-extensible.js	strict	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/this-non-obj.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__defineSetter__/this-non-obj.js	strict	threw Test262Error
+built-ins/Object/prototype/__lookupGetter__/lookup-own-get-err.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__lookupGetter__/lookup-own-get-err.js	strict	threw Test262Error
+built-ins/Object/prototype/__lookupGetter__/lookup-proto-get-err.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__lookupGetter__/lookup-proto-get-err.js	strict	threw Test262Error
+built-ins/Object/prototype/__lookupGetter__/this-non-obj.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__lookupGetter__/this-non-obj.js	strict	threw Test262Error
+built-ins/Object/prototype/__lookupSetter__/lookup-own-get-err.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__lookupSetter__/lookup-own-get-err.js	strict	threw Test262Error
+built-ins/Object/prototype/__lookupSetter__/lookup-proto-get-err.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__lookupSetter__/lookup-proto-get-err.js	strict	threw Test262Error
+built-ins/Object/prototype/__lookupSetter__/this-non-obj.js	sloppy	threw Test262Error
+built-ins/Object/prototype/__lookupSetter__/this-non-obj.js	strict	threw Test262Error
+built-ins/Object/prototype/isPrototypeOf/null-this-and-primitive-arg-returns-false.js	sloppy	threw TypeError
+built-ins/Object/prototype/isPrototypeOf/null-this-and-primitive-arg-returns-false.js	strict	threw TypeError
+built-ins/Object/prototype/isPrototypeOf/undefined-this-and-primitive-arg-returns-false.js	sloppy	threw TypeError
+built-ins/Object/prototype/isPrototypeOf/undefined-this-and-primitive-arg-returns-false.js	strict	threw TypeError
+built-ins/Object/prototype/toString/proxy-revoked-during-get-call.js	sloppy	threw TypeError
+built-ins/Object/prototype/toString/proxy-revoked-during-get-call.js	strict	threw TypeError
+built-ins/Object/prototype/toString/symbol-tag-array-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-array-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-generators-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-generators-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-map-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-map-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-non-str-bigint.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-non-str-bigint.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-non-str-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-non-str-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-non-str-proxy-function.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-non-str-proxy-function.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-promise-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-promise-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-set-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-set-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-string-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-string-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-weakmap-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-weakmap-builtin.js	strict	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-weakset-builtin.js	sloppy	threw Test262Error
+built-ins/Object/prototype/toString/symbol-tag-weakset-builtin.js	strict	threw Test262Error
+built-ins/Promise/all/invoke-resolve-get-error.js	sloppy	threw Test262Error
+built-ins/Promise/all/invoke-resolve-get-error.js	strict	threw Test262Error
+built-ins/Promise/all/resolve-non-callable.js	sloppy	threw Test262Error
+built-ins/Promise/all/resolve-non-callable.js	strict	threw Test262Error
+built-ins/Promise/all/resolve-throws-iterator-return-is-not-callable.js	sloppy	threw Test262Error
+built-ins/Promise/all/resolve-throws-iterator-return-is-not-callable.js	strict	threw Test262Error
+built-ins/Promise/allSettled/invoke-resolve-get-error.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/invoke-resolve-get-error.js	strict	threw Test262Error
+built-ins/Promise/allSettled/reject-deferred.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/reject-deferred.js	strict	threw Test262Error
+built-ins/Promise/allSettled/reject-immed.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/reject-immed.js	strict	threw Test262Error
+built-ins/Promise/allSettled/resolve-non-callable.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/resolve-non-callable.js	strict	threw Test262Error
+built-ins/Promise/allSettled/resolve-throws-iterator-return-is-not-callable.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/resolve-throws-iterator-return-is-not-callable.js	strict	threw Test262Error
+built-ins/Promise/allSettled/resolved-all-mixed.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/resolved-all-mixed.js	strict	threw Test262Error
+built-ins/Promise/allSettled/resolved-all-rejected.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/resolved-all-rejected.js	strict	threw Test262Error
+built-ins/Promise/allSettled/resolved-then-catch-finally.js	sloppy	threw Test262Error
+built-ins/Promise/allSettled/resolved-then-catch-finally.js	strict	threw Test262Error
+built-ins/Promise/any/invoke-resolve-get-error.js	sloppy	threw Test262Error
+built-ins/Promise/any/invoke-resolve-get-error.js	strict	threw Test262Error
+built-ins/Promise/any/resolve-non-callable.js	sloppy	threw Test262Error
+built-ins/Promise/any/resolve-non-callable.js	strict	threw Test262Error
+built-ins/Promise/any/resolve-throws-iterator-return-is-not-callable.js	sloppy	threw Test262Error
+built-ins/Promise/any/resolve-throws-iterator-return-is-not-callable.js	strict	threw Test262Error
+built-ins/Promise/race/invoke-resolve-get-error.js	sloppy	threw Test262Error
+built-ins/Promise/race/invoke-resolve-get-error.js	strict	threw Test262Error
+built-ins/Promise/race/resolve-non-callable.js	sloppy	threw Test262Error
+built-ins/Promise/race/resolve-non-callable.js	strict	threw Test262Error
+built-ins/Promise/race/resolve-throws-iterator-return-is-not-callable.js	sloppy	threw Test262Error
+built-ins/Promise/race/resolve-throws-iterator-return-is-not-callable.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Alphabetic.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Alphabetic.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Assigned.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Assigned.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Case_Ignorable.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Case_Ignorable.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Cased.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Cased.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Casefolded.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Casefolded.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Casemapped.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Casemapped.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Lowercased.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Lowercased.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_NFKC_Casefolded.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_NFKC_Casefolded.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Titlecased.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Titlecased.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Uppercased.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Changes_When_Uppercased.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Diacritic.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Diacritic.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Emoji.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Emoji.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Emoji_Presentation.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Emoji_Presentation.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Extended_Pictographic.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Extended_Pictographic.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Extender.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Extender.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Cased_Letter.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Cased_Letter.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Currency_Symbol.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Currency_Symbol.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Decimal_Number.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Decimal_Number.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Letter.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Letter.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Letter_Number.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Letter_Number.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Lowercase_Letter.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Lowercase_Letter.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Mark.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Mark.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Math_Symbol.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Math_Symbol.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Modifier_Letter.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Modifier_Letter.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Nonspacing_Mark.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Nonspacing_Mark.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Number.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Number.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other_Letter.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other_Letter.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other_Punctuation.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other_Punctuation.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other_Symbol.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Other_Symbol.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Punctuation.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Punctuation.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Spacing_Mark.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Spacing_Mark.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Symbol.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Symbol.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Unassigned.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Unassigned.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Uppercase_Letter.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/General_Category_-_Uppercase_Letter.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Grapheme_Base.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Grapheme_Base.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Grapheme_Extend.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Grapheme_Extend.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/ID_Continue.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/ID_Continue.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/ID_Start.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/ID_Start.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Ideographic.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Ideographic.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Lowercase.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Lowercase.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Math.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Math.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Arabic.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Arabic.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Common.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Common.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Han.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Han.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Inherited.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Inherited.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Kannada.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Kannada.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Latin.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Latin.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Sharada.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Sharada.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Tangut.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Tangut.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Telugu.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_-_Telugu.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Arabic.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Arabic.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Common.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Common.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Han.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Han.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Inherited.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Inherited.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Kannada.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Kannada.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Latin.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Latin.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Nandinagari.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Nandinagari.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Newa.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Newa.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Sharada.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Sharada.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Syriac.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Syriac.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Tangut.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Tangut.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Telugu.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Telugu.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Tifinagh.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Tifinagh.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Tirhuta.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Script_Extensions_-_Tirhuta.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Unified_Ideograph.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Unified_Ideograph.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Uppercase.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/Uppercase.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/XID_Continue.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/XID_Continue.js	strict	threw Test262Error
+built-ins/RegExp/property-escapes/generated/XID_Start.js	sloppy	threw Test262Error
+built-ins/RegExp/property-escapes/generated/XID_Start.js	strict	threw Test262Error
+built-ins/Set/prototype/difference/set-like-class-mutation.js	sloppy	threw TypeError
+built-ins/Set/prototype/difference/set-like-class-mutation.js	strict	threw TypeError
+built-ins/Set/prototype/difference/set-like-class-order.js	sloppy	threw Test262Error
+built-ins/Set/prototype/difference/set-like-class-order.js	strict	threw Test262Error
+built-ins/Set/prototype/intersection/set-like-class-mutation.js	sloppy	threw TypeError
+built-ins/Set/prototype/intersection/set-like-class-mutation.js	strict	threw TypeError
+built-ins/Set/prototype/intersection/set-like-class-order.js	sloppy	threw Test262Error
+built-ins/Set/prototype/intersection/set-like-class-order.js	strict	threw Test262Error
+built-ins/Set/prototype/isDisjointFrom/set-like-class-order.js	sloppy	threw Test262Error
+built-ins/Set/prototype/isDisjointFrom/set-like-class-order.js	strict	threw Test262Error
+built-ins/Set/prototype/isSubsetOf/set-like-class-order.js	sloppy	threw Test262Error
+built-ins/Set/prototype/isSubsetOf/set-like-class-order.js	strict	threw Test262Error
+built-ins/Set/prototype/isSupersetOf/set-like-array.js	sloppy	threw Test262Error
+built-ins/Set/prototype/isSupersetOf/set-like-array.js	strict	threw Test262Error
+built-ins/Set/prototype/isSupersetOf/set-like-class-order.js	sloppy	threw TypeError
+built-ins/Set/prototype/isSupersetOf/set-like-class-order.js	strict	threw TypeError
+built-ins/Set/prototype/symmetricDifference/allows-set-like-class.js	sloppy	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/allows-set-like-class.js	strict	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/allows-set-like-object.js	sloppy	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/allows-set-like-object.js	strict	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/converts-negative-zero.js	sloppy	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/converts-negative-zero.js	strict	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/set-like-array.js	sloppy	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/set-like-array.js	strict	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/set-like-class-mutation.js	sloppy	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/set-like-class-mutation.js	strict	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/set-like-class-order.js	sloppy	threw Test262Error
+built-ins/Set/prototype/symmetricDifference/set-like-class-order.js	strict	threw Test262Error
+built-ins/Set/prototype/union/set-like-class-mutation.js	sloppy	threw TypeError
+built-ins/Set/prototype/union/set-like-class-mutation.js	strict	threw TypeError
+built-ins/Set/prototype/union/set-like-class-order.js	sloppy	threw TypeError
+built-ins/Set/prototype/union/set-like-class-order.js	strict	threw TypeError
+built-ins/SharedArrayBuffer/data-allocation-after-object-creation.js	sloppy	threw Test262Error
+built-ins/SharedArrayBuffer/data-allocation-after-object-creation.js	strict	threw Test262Error
+built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call-fn.js	sloppy	threw TypeError
+built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call-fn.js	strict	threw TypeError
+built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call.js	sloppy	threw TypeError
+built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call.js	strict	threw TypeError
+built-ins/String/prototype/replaceAll/searchValue-replacer-method-abrupt.js	sloppy	threw Test262Error
+built-ins/String/prototype/replaceAll/searchValue-replacer-method-abrupt.js	strict	threw Test262Error
+built-ins/String/prototype/substring/S15.5.4.15_A1_T5.js	sloppy	threw TypeError
+built-ins/String/prototype/substring/S15.5.4.15_A1_T5.js	strict	threw TypeError
+built-ins/Symbol/keyFor/arg-non-symbol.js	sloppy	threw Test262Error
+built-ins/Symbol/keyFor/arg-non-symbol.js	strict	threw Test262Error
+built-ins/TypedArray/Symbol.species/length.js	sloppy	threw TypeError
+built-ins/TypedArray/Symbol.species/length.js	strict	threw TypeError
+built-ins/TypedArray/Symbol.species/name.js	sloppy	threw TypeError
+built-ins/TypedArray/Symbol.species/name.js	strict	threw TypeError
+built-ins/TypedArray/Symbol.species/prop-desc.js	sloppy	threw TypeError
+built-ins/TypedArray/Symbol.species/prop-desc.js	strict	threw TypeError
+built-ins/TypedArray/Symbol.species/result.js	sloppy	threw TypeError
+built-ins/TypedArray/Symbol.species/result.js	strict	threw TypeError
+built-ins/TypedArray/prototype.js	sloppy	threw Test262Error
+built-ins/TypedArray/prototype.js	strict	threw Test262Error
+built-ins/TypedArray/prototype/Symbol.iterator.js	sloppy	threw Test262Error
+built-ins/TypedArray/prototype/Symbol.iterator.js	strict	threw Test262Error
+built-ins/TypedArray/prototype/Symbol.toStringTag/BigInt/name.js	sloppy	threw Test262Error
+built-ins/TypedArray/prototype/Symbol.toStringTag/BigInt/name.js	strict	threw Test262Error
+built-ins/TypedArray/prototype/Symbol.toStringTag/name.js	sloppy	threw Test262Error
+built-ins/TypedArray/prototype/Symbol.toStringTag/name.js	strict	threw Test262Error
+built-ins/TypedArray/prototype/toString.js	sloppy	threw Test262Error
+built-ins/TypedArray/prototype/toString.js	strict	threw Test262Error
+built-ins/Uint8Array/fromBase64/alphabet.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/alphabet.js	strict	threw TypeError
+built-ins/Uint8Array/fromBase64/descriptor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromBase64/descriptor.js	strict	threw Test262Error
+built-ins/Uint8Array/fromBase64/ignores-receiver.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/ignores-receiver.js	strict	threw TypeError
+built-ins/Uint8Array/fromBase64/illegal-characters.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromBase64/illegal-characters.js	strict	threw Test262Error
+built-ins/Uint8Array/fromBase64/last-chunk-handling.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/last-chunk-handling.js	strict	threw TypeError
+built-ins/Uint8Array/fromBase64/last-chunk-invalid.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromBase64/last-chunk-invalid.js	strict	threw Test262Error
+built-ins/Uint8Array/fromBase64/length.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/length.js	strict	threw TypeError
+built-ins/Uint8Array/fromBase64/name.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/name.js	strict	threw TypeError
+built-ins/Uint8Array/fromBase64/nonconstructor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromBase64/nonconstructor.js	strict	threw Test262Error
+built-ins/Uint8Array/fromBase64/option-coercion.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/option-coercion.js	strict	threw TypeError
+built-ins/Uint8Array/fromBase64/results.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/results.js	strict	threw TypeError
+built-ins/Uint8Array/fromBase64/whitespace.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromBase64/whitespace.js	strict	threw TypeError
+built-ins/Uint8Array/fromHex/descriptor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromHex/descriptor.js	strict	threw Test262Error
+built-ins/Uint8Array/fromHex/ignores-receiver.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromHex/ignores-receiver.js	strict	threw TypeError
+built-ins/Uint8Array/fromHex/illegal-characters.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromHex/illegal-characters.js	strict	threw Test262Error
+built-ins/Uint8Array/fromHex/length.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromHex/length.js	strict	threw TypeError
+built-ins/Uint8Array/fromHex/name.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromHex/name.js	strict	threw TypeError
+built-ins/Uint8Array/fromHex/nonconstructor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromHex/nonconstructor.js	strict	threw Test262Error
+built-ins/Uint8Array/fromHex/odd-length-input.js	sloppy	threw Test262Error
+built-ins/Uint8Array/fromHex/odd-length-input.js	strict	threw Test262Error
+built-ins/Uint8Array/fromHex/results.js	sloppy	threw TypeError
+built-ins/Uint8Array/fromHex/results.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/alphabet.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/alphabet.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/descriptor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/descriptor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/detached-buffer.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/detached-buffer.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/illegal-characters.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/illegal-characters.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/last-chunk-handling.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/last-chunk-handling.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/length.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/length.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/name.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/name.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/nonconstructor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/nonconstructor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/option-coercion.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/option-coercion.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/results.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/results.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/subarray.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/subarray.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/target-size.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/target-size.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/whitespace.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/whitespace.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromBase64/writes-up-to-error.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromBase64/writes-up-to-error.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/descriptor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/descriptor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/illegal-characters.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/illegal-characters.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/length.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/length.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/name.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/name.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/nonconstructor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/nonconstructor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/results.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/results.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/subarray.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/subarray.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/target-size.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/target-size.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/setFromHex/throws-when-string-length-is-odd.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/throws-when-string-length-is-odd.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/writes-up-to-error.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/setFromHex/writes-up-to-error.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/toBase64/alphabet.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/alphabet.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/descriptor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/toBase64/descriptor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/toBase64/detached-buffer.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/toBase64/detached-buffer.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/toBase64/length.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/length.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/name.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/name.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/nonconstructor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/toBase64/nonconstructor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/toBase64/omit-padding.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/omit-padding.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/option-coercion.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/option-coercion.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/results.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toBase64/results.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toHex/descriptor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/toHex/descriptor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/toHex/length.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toHex/length.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toHex/name.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toHex/name.js	strict	threw TypeError
+built-ins/Uint8Array/prototype/toHex/nonconstructor.js	sloppy	threw Test262Error
+built-ins/Uint8Array/prototype/toHex/nonconstructor.js	strict	threw Test262Error
+built-ins/Uint8Array/prototype/toHex/results.js	sloppy	threw TypeError
+built-ins/Uint8Array/prototype/toHex/results.js	strict	threw TypeError
+built-ins/decodeURI/S15.1.3.1_A2.4_T1.js	sloppy	threw Test262Error
+built-ins/decodeURI/S15.1.3.1_A2.4_T1.js	strict	threw Test262Error
+built-ins/decodeURIComponent/S15.1.3.2_A2.4_T1.js	sloppy	threw Test262Error
+built-ins/decodeURIComponent/S15.1.3.2_A2.4_T1.js	strict	threw Test262Error
+language/arguments-object/10.6-13-a-2.js	sloppy	threw TypeError
+language/arguments-object/10.6-13-a-3.js	sloppy	threw TypeError
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-delete-2.js	sloppy	threw Test262Error
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-delete-3.js	sloppy	threw Test262Error
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-delete-4.js	sloppy	threw Test262Error
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-nonwritable-3.js	sloppy	threw Test262Error
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-nonwritable-4.js	sloppy	threw Test262Error
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-strict-delete-2.js	sloppy	threw Test262Error
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-strict-delete-3.js	sloppy	threw Test262Error
+language/arguments-object/mapped/mapped-arguments-nonconfigurable-strict-delete-4.js	sloppy	threw Test262Error
+language/arguments-object/mapped/nonconfigurable-nonenumerable-nonwritable-descriptors-set-by-arguments.js	sloppy	threw Test262Error
+language/arguments-object/mapped/nonconfigurable-nonenumerable-nonwritable-descriptors-set-by-param.js	sloppy	threw Test262Error
+language/arguments-object/mapped/nonconfigurable-nonwritable-descriptors-set-by-arguments.js	sloppy	threw Test262Error
+language/arguments-object/mapped/nonconfigurable-nonwritable-descriptors-set-by-param.js	sloppy	threw Test262Error
+language/block-scope/shadowing/let-declarations-shadowing-parameter-name-let-const-and-var.js	sloppy	threw SyntaxError
+language/block-scope/shadowing/let-declarations-shadowing-parameter-name-let-const-and-var.js	strict	threw SyntaxError
+language/comments/multi-line-asi-carriage-return.js	sloppy	threw SyntaxError
+language/comments/multi-line-asi-carriage-return.js	strict	threw SyntaxError
+language/comments/multi-line-asi-line-feed.js	sloppy	threw SyntaxError
+language/comments/multi-line-asi-line-feed.js	strict	threw SyntaxError
+language/comments/multi-line-asi-line-separator.js	sloppy	threw SyntaxError
+language/comments/multi-line-asi-line-separator.js	strict	threw SyntaxError
+language/comments/multi-line-asi-paragraph-separator.js	sloppy	threw SyntaxError
+language/comments/multi-line-asi-paragraph-separator.js	strict	threw SyntaxError
+language/destructuring/binding/keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js	sloppy	threw Test262Error
+language/directive-prologue/14.1-4-s.js	sloppy	threw Test262Error
+language/directive-prologue/14.1-5-s.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-decl-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-func-expr-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-meth-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/async-gen-named-func-expr-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-decl-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/func-expr-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-decl-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-named-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-func-expr-nameless-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/gen-meth-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/lex-env-no-init-cls.js	sloppy	threw Test262Error
+language/eval-code/direct/lex-env-no-init-cls.js	strict	threw Test262Error
+language/eval-code/direct/lex-env-no-init-const.js	sloppy	threw Test262Error
+language/eval-code/direct/lex-env-no-init-const.js	strict	threw Test262Error
+language/eval-code/direct/lex-env-no-init-let.js	sloppy	threw Test262Error
+language/eval-code/direct/lex-env-no-init-let.js	strict	threw Test262Error
+language/eval-code/direct/meth-fn-body-cntns-arguments-func-decl-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/meth-fn-body-cntns-arguments-func-decl-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/meth-fn-body-cntns-arguments-lex-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/meth-fn-body-cntns-arguments-lex-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/meth-fn-body-cntns-arguments-var-bind-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/meth-fn-body-cntns-arguments-var-bind-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/direct/meth-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js	sloppy	threw Test262Error
+language/eval-code/direct/meth-no-pre-existing-arguments-bindings-are-present-declare-arguments.js	sloppy	threw Test262Error
+language/eval-code/indirect/lex-env-no-init-cls.js	sloppy	threw Test262Error
+language/eval-code/indirect/lex-env-no-init-cls.js	strict	threw Test262Error
+language/eval-code/indirect/lex-env-no-init-const.js	sloppy	threw Test262Error
+language/eval-code/indirect/lex-env-no-init-const.js	strict	threw Test262Error
+language/eval-code/indirect/lex-env-no-init-let.js	sloppy	threw Test262Error
+language/eval-code/indirect/lex-env-no-init-let.js	strict	threw Test262Error
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-arrow.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-arrow.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-class.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-class.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-cover.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-cover.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-fn.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-fn.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-gen.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-fn-name-gen.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-skipped.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-skipped.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-throws.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-throws.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-unresolvable.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-id-init-unresolvable.js	strict	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-list-err.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/dstr/obj-ptrn-list-err.js	strict	threw SyntaxError
+language/expressions/arrow-function/param-dflt-yield-expr.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/arrow-function/param-dflt-yield-expr.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/arrow-function/syntax/arrowparameters-cover-initialize-2.js	sloppy	threw SyntaxError
+language/expressions/arrow-function/syntax/arrowparameters-cover-initialize-2.js	strict	threw SyntaxError
+language/expressions/assignment/destructuring/keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/array-elem-init-let.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/array-elem-init-let.js	strict	threw Test262Error
+language/expressions/assignment/dstr/array-elem-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/expressions/assignment/dstr/array-elem-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/expressions/assignment/dstr/array-elem-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/expressions/assignment/dstr/array-elem-put-let.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/array-elem-put-let.js	strict	threw Test262Error
+language/expressions/assignment/dstr/array-elem-target-simple-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignment/dstr/array-rest-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/expressions/assignment/dstr/array-rest-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/expressions/assignment/dstr/array-rest-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/expressions/assignment/dstr/array-rest-put-let.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/array-rest-put-let.js	strict	threw Test262Error
+language/expressions/assignment/dstr/obj-id-init-let.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/obj-id-init-let.js	strict	threw Test262Error
+language/expressions/assignment/dstr/obj-id-put-let.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/obj-id-put-let.js	strict	threw Test262Error
+language/expressions/assignment/dstr/obj-prop-elem-init-let.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/obj-prop-elem-init-let.js	strict	threw Test262Error
+language/expressions/assignment/dstr/obj-prop-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/expressions/assignment/dstr/obj-prop-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/expressions/assignment/dstr/obj-prop-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/expressions/assignment/dstr/obj-prop-put-let.js	sloppy	threw Test262Error
+language/expressions/assignment/dstr/obj-prop-put-let.js	strict	threw Test262Error
+language/expressions/assignmenttargettype/direct-callexpression-as-for-in-lhs.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-as-for-of-lhs.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-in-compound-assignment.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-in-logical-assignment.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-in-logical-assignment.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-in-postfix-update.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-in-prefix-update.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-templateliteral.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression-templateliteral.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-callexpression.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-memberexpression-templateliteral.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/direct-memberexpression-templateliteral.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-callexpression-in-compound-assignment.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-callexpression-in-logical-assignment.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-callexpression-in-logical-assignment.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-callexpression-templateliteral.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-callexpression-templateliteral.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-callexpression.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-memberexpression-templateliteral.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/assignmenttargettype/parenthesized-memberexpression-templateliteral.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/call/eval-spread-empty-leading.js	sloppy	threw Test262Error
+language/expressions/call/eval-spread-empty-leading.js	strict	threw Test262Error
+language/expressions/call/eval-spread-empty-trailing.js	sloppy	threw Test262Error
+language/expressions/call/eval-spread-empty-trailing.js	strict	threw Test262Error
+language/expressions/call/eval-spread.js	sloppy	threw Test262Error
+language/expressions/call/eval-spread.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.10_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.10_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.11_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.11_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.1_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.1_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.2_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.2_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.3_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.3_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.4_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.4_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.5_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.5_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.6_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.6_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.7_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.7_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.8_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.8_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.9_T4.js	sloppy	threw Test262Error
+language/expressions/compound-assignment/S11.13.2_A7.9_T4.js	strict	threw Test262Error
+language/expressions/compound-assignment/add-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/and-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/div-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/lshift-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/mod-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/mult-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/or-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/srshift-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/sub-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/urshift-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/compound-assignment/xor-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/delete/identifier-strict-recursive.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/delete/identifier-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/function/static-init-await-binding.js	sloppy	threw SyntaxError
+language/expressions/function/static-init-await-binding.js	strict	threw SyntaxError
+language/expressions/generators/static-init-await-binding.js	sloppy	threw SyntaxError
+language/expressions/generators/static-init-await-binding.js	strict	threw SyntaxError
+language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-short-circuit-and.js	sloppy	threw Test262Error
+language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-short-circuit-and.js	strict	threw Test262Error
+language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-short-circuit-nullish.js	sloppy	threw Test262Error
+language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-short-circuit-nullish.js	strict	threw Test262Error
+language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-short-circuit-or.js	sloppy	threw Test262Error
+language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-short-circuit-or.js	strict	threw Test262Error
+language/expressions/logical-assignment/left-hand-side-private-reference-method-short-circuit-nullish.js	sloppy	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-method-short-circuit-nullish.js	strict	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-method-short-circuit-or.js	sloppy	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-method-short-circuit-or.js	strict	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-readonly-accessor-property-short-circuit-and.js	sloppy	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-readonly-accessor-property-short-circuit-and.js	strict	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-readonly-accessor-property-short-circuit-nullish.js	sloppy	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-readonly-accessor-property-short-circuit-nullish.js	strict	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-readonly-accessor-property-short-circuit-or.js	sloppy	threw TypeError
+language/expressions/logical-assignment/left-hand-side-private-reference-readonly-accessor-property-short-circuit-or.js	strict	threw TypeError
+language/expressions/logical-assignment/lgcl-and-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-and-assignment-operator-no-set.js	strict	threw TypeError
+language/expressions/logical-assignment/lgcl-and-assignment-operator-non-extensible.js	strict	threw TypeError
+language/expressions/logical-assignment/lgcl-and-assignment-operator-non-simple-lhs.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-and-assignment-operator-non-simple-lhs.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-and-assignment-operator-non-writeable.js	strict	threw TypeError
+language/expressions/logical-assignment/lgcl-nullish-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-nullish-assignment-operator-no-set.js	strict	threw TypeError
+language/expressions/logical-assignment/lgcl-nullish-assignment-operator-non-simple-lhs.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-nullish-assignment-operator-non-simple-lhs.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-nullish-assignment-operator-non-writeable.js	strict	threw TypeError
+language/expressions/logical-assignment/lgcl-or-arguments-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-or-assignment-operator-no-set.js	strict	threw TypeError
+language/expressions/logical-assignment/lgcl-or-assignment-operator-non-simple-lhs.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-or-assignment-operator-non-simple-lhs.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/logical-assignment/lgcl-or-assignment-operator-non-writeable.js	strict	threw TypeError
+language/expressions/object/__proto__-duplicate-computed.js	sloppy	threw Test262Error
+language/expressions/object/__proto__-duplicate-computed.js	strict	threw Test262Error
+language/expressions/object/__proto__-duplicate.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/object/__proto__-duplicate.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/object/__proto__-permitted-dup-shorthand.js	sloppy	threw Test262Error
+language/expressions/object/__proto__-permitted-dup-shorthand.js	strict	threw Test262Error
+language/expressions/object/computed-__proto__.js	sloppy	threw Test262Error
+language/expressions/object/computed-__proto__.js	strict	threw Test262Error
+language/expressions/object/fn-name-cover.js	sloppy	threw Test262Error
+language/expressions/object/fn-name-cover.js	strict	threw Test262Error
+language/expressions/object/getter-body-strict-inside.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/object/method-definition/generator-prototype-prop.js	sloppy	threw Test262Error
+language/expressions/object/method-definition/generator-prototype-prop.js	strict	threw Test262Error
+language/expressions/object/prop-dup-get-data.js	strict	threw TypeError
+language/expressions/object/setter-body-strict-inside.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-null-optchain-template-string-esi.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-null-optchain-template-string-esi.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-null-optchain-template-string.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-null-optchain-template-string.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-optchain-template-string-esi.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-optchain-template-string-esi.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-optchain-template-string.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/expressions/optional-chaining/early-errors-tail-position-optchain-template-string.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/postfix-decrement/S11.3.2_A6_T3.js	sloppy	threw Test262Error
+language/expressions/postfix-decrement/S11.3.2_A6_T3.js	strict	threw Test262Error
+language/expressions/postfix-decrement/arguments.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/postfix-decrement/eval.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/postfix-decrement/operator-x-postfix-decrement-calls-putvalue-lhs-newvalue--1.js	sloppy	threw Test262Error
+language/expressions/postfix-decrement/operator-x-postfix-decrement-calls-putvalue-lhs-newvalue-.js	sloppy	threw Test262Error
+language/expressions/postfix-increment/11.3.1-2-1gs.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/postfix-increment/S11.3.1_A6_T3.js	sloppy	threw Test262Error
+language/expressions/postfix-increment/S11.3.1_A6_T3.js	strict	threw Test262Error
+language/expressions/postfix-increment/arguments.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/postfix-increment/eval.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/postfix-increment/operator-x-postfix-increment-calls-putvalue-lhs-newvalue--1.js	sloppy	threw Test262Error
+language/expressions/postfix-increment/operator-x-postfix-increment-calls-putvalue-lhs-newvalue-.js	sloppy	threw Test262Error
+language/expressions/prefix-decrement/11.4.5-2-2gs.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/prefix-decrement/S11.4.5_A6_T3.js	sloppy	threw Test262Error
+language/expressions/prefix-decrement/S11.4.5_A6_T3.js	strict	threw Test262Error
+language/expressions/prefix-decrement/arguments.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/prefix-decrement/eval.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/prefix-decrement/operator-prefix-decrement-x-calls-putvalue-lhs-newvalue--1.js	sloppy	threw Test262Error
+language/expressions/prefix-decrement/operator-prefix-decrement-x-calls-putvalue-lhs-newvalue-.js	sloppy	threw Test262Error
+language/expressions/prefix-increment/S11.4.4_A6_T3.js	sloppy	threw Test262Error
+language/expressions/prefix-increment/S11.4.4_A6_T3.js	strict	threw Test262Error
+language/expressions/prefix-increment/arguments.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/prefix-increment/eval.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/expressions/prefix-increment/operator-prefix-increment-x-calls-putvalue-lhs-newvalue--1.js	sloppy	threw Test262Error
+language/expressions/prefix-increment/operator-prefix-increment-x-calls-putvalue-lhs-newvalue-.js	sloppy	threw Test262Error
+language/expressions/super/prop-expr-getsuperbase-before-topropertykey-putvalue-increment.js	sloppy	threw Test262Error
+language/expressions/super/prop-expr-getsuperbase-before-topropertykey-putvalue-increment.js	strict	threw Test262Error
+language/expressions/unsigned-right-shift/bigint-toprimitive.js	sloppy	threw Test262Error
+language/expressions/unsigned-right-shift/bigint-toprimitive.js	strict	threw Test262Error
+language/expressions/yield/star-rhs-iter-nrml-next-invoke.js	sloppy	threw Test262Error
+language/expressions/yield/star-rhs-iter-nrml-next-invoke.js	strict	threw Test262Error
+language/global-code/decl-lex-configurable-global.js	sloppy	threw Test262Error
+language/global-code/decl-lex-configurable-global.js	strict	threw Test262Error
+language/global-code/decl-lex-restricted-global.js	sloppy	expected SyntaxError, got TypeError
+language/global-code/decl-lex-restricted-global.js	strict	expected SyntaxError, got TypeError
+language/global-code/decl-lex.js	sloppy	threw Test262Error
+language/global-code/decl-lex.js	strict	threw Test262Error
+language/global-code/script-decl-func-err-non-configurable.js	sloppy	threw Test262Error
+language/global-code/script-decl-func-err-non-configurable.js	strict	threw Test262Error
+language/global-code/script-decl-func-err-non-extensible.js	sloppy	threw Test262Error
+language/global-code/script-decl-func.js	sloppy	threw Test262Error
+language/global-code/script-decl-func.js	strict	threw TypeError
+language/global-code/script-decl-lex-lex.js	sloppy	threw Test262Error
+language/global-code/script-decl-lex-lex.js	strict	threw Test262Error
+language/global-code/script-decl-lex-restricted-global.js	sloppy	threw Test262Error
+language/global-code/script-decl-lex-restricted-global.js	strict	threw Test262Error
+language/global-code/script-decl-lex-var.js	sloppy	threw Test262Error
+language/global-code/script-decl-lex-var.js	strict	threw Test262Error
+language/global-code/script-decl-lex.js	sloppy	threw Test262Error
+language/global-code/script-decl-lex.js	strict	threw TypeError
+language/global-code/script-decl-var-collision.js	sloppy	threw Test262Error
+language/global-code/script-decl-var-collision.js	strict	threw Test262Error
+language/global-code/script-decl-var-err.js	sloppy	threw Test262Error
+language/literals/bigint/legacy-octal-like-invalid-00n.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/legacy-octal-like-invalid-01n.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/legacy-octal-like-invalid-07n.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/non-octal-like-invalid-0008n.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/non-octal-like-invalid-012348n.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/non-octal-like-invalid-08n.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/non-octal-like-invalid-09n.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/numeric/numeric-followed-by-ident.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/numeric/numeric-followed-by-ident.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/literals/numeric/numeric-separators/numeric-separator-literal-nonoctal-08-err.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/numeric/numeric-separators/numeric-separator-literal-nonoctal-09-err.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/S7.8.4_A4.3_T1.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/S7.8.4_A4.3_T2.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-1-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-2-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-3-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-4-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-5-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-6-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-7-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-8-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-8-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-9-strict-explicit-pragma.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-9-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-non-octal-escape-sequence-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-octal-escape-sequence-prologue-strict.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-octal-escape-sequence-prologue-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/literals/string/legacy-octal-escape-sequence-strict.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/block/labeled-continue.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/block/labeled-continue.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/global-closure-get-before-initialization.js	sloppy	threw Test262Error
+language/statements/const/global-closure-get-before-initialization.js	strict	threw Test262Error
+language/statements/const/global-use-before-initialization-in-declaration-statement.js	sloppy	expected ReferenceError at runtime but nothing was thrown
+language/statements/const/global-use-before-initialization-in-declaration-statement.js	strict	expected ReferenceError at runtime but nothing was thrown
+language/statements/const/global-use-before-initialization-in-prior-statement.js	sloppy	expected ReferenceError at runtime but nothing was thrown
+language/statements/const/global-use-before-initialization-in-prior-statement.js	strict	expected ReferenceError at runtime but nothing was thrown
+language/statements/const/syntax/with-initializer-do-statement-while-expression.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-do-statement-while-expression.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-for-statement.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-for-statement.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-if-expression-statement-else-statement.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-if-expression-statement-else-statement.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-if-expression-statement.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-if-expression-statement.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-label-statement.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-label-statement.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-while-expression-statement.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/const/syntax/with-initializer-while-expression-statement.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/do-while/cptn-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/do-while/cptn-abrupt-empty.js	strict	threw Test262Error
+language/statements/do-while/cptn-normal.js	sloppy	threw Test262Error
+language/statements/do-while/cptn-normal.js	strict	threw Test262Error
+language/statements/do-while/decl-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/do-while/decl-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-await-of/async-func-decl-dstr-array-elem-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-array-rest-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-missing.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-missing.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-null.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-null.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-truthy.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-truthy.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-undef.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-assignment-undef.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-evaluation.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-evaluation.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-arrow.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-arrow.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-class.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-class.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-cover.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-cover.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-fn.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-fn.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-gen.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-fn-name-gen.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-in.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-in.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-order.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-order.js	strict	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-simple-no-strict.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-id-init-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-func-decl-dstr-obj-prop-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-array-elem-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-array-elem-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-array-rest-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-array-rest-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-missing.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-missing.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-null.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-null.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-truthy.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-truthy.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-undef.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-assignment-undef.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-evaluation.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-evaluation.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-arrow.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-arrow.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-class.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-class.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-cover.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-cover.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-fn.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-fn.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-gen.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-gen.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-in.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-in.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-order.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-order.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-simple-no-strict.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-yield-expr.js	strict	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-prop-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-await-of/async-gen-decl-dstr-obj-prop-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/statements/for-await-of/head-lhs-async.js	sloppy	threw SyntaxError
+language/statements/for-await-of/head-lhs-async.js	strict	threw SyntaxError
+language/statements/for-in/cptn-decl-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-decl-abrupt-empty.js	strict	threw Test262Error
+language/statements/for-in/cptn-decl-itr.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-decl-itr.js	strict	threw Test262Error
+language/statements/for-in/cptn-decl-skip-itr.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-decl-skip-itr.js	strict	threw Test262Error
+language/statements/for-in/cptn-decl-zero-itr.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-decl-zero-itr.js	strict	threw Test262Error
+language/statements/for-in/cptn-expr-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-expr-abrupt-empty.js	strict	threw Test262Error
+language/statements/for-in/cptn-expr-itr.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-expr-itr.js	strict	threw Test262Error
+language/statements/for-in/cptn-expr-skip-itr.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-expr-skip-itr.js	strict	threw Test262Error
+language/statements/for-in/cptn-expr-zero-itr.js	sloppy	threw Test262Error
+language/statements/for-in/cptn-expr-zero-itr.js	strict	threw Test262Error
+language/statements/for-in/decl-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-in/decl-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-in/head-const-bound-names-fordecl-tdz.js	sloppy	threw Test262Error
+language/statements/for-in/head-const-bound-names-fordecl-tdz.js	strict	threw Test262Error
+language/statements/for-in/head-let-bound-names-fordecl-tdz.js	sloppy	threw Test262Error
+language/statements/for-in/head-let-bound-names-fordecl-tdz.js	strict	threw Test262Error
+language/statements/for-in/scope-body-lex-open.js	sloppy	threw Test262Error
+language/statements/for-in/scope-body-lex-open.js	strict	threw Test262Error
+language/statements/for-in/scope-head-lex-close.js	sloppy	threw Test262Error
+language/statements/for-in/scope-head-lex-close.js	strict	threw Test262Error
+language/statements/for-in/scope-head-lex-open.js	sloppy	threw Test262Error
+language/statements/for-in/scope-head-lex-open.js	strict	threw Test262Error
+language/statements/for-of/cptn-decl-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/for-of/cptn-decl-abrupt-empty.js	strict	threw Test262Error
+language/statements/for-of/cptn-decl-itr.js	sloppy	threw Test262Error
+language/statements/for-of/cptn-decl-itr.js	strict	threw Test262Error
+language/statements/for-of/cptn-decl-no-itr.js	sloppy	threw Test262Error
+language/statements/for-of/cptn-decl-no-itr.js	strict	threw Test262Error
+language/statements/for-of/cptn-expr-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/for-of/cptn-expr-abrupt-empty.js	strict	threw Test262Error
+language/statements/for-of/cptn-expr-itr.js	sloppy	threw Test262Error
+language/statements/for-of/cptn-expr-itr.js	strict	threw Test262Error
+language/statements/for-of/cptn-expr-no-itr.js	sloppy	threw Test262Error
+language/statements/for-of/cptn-expr-no-itr.js	strict	threw Test262Error
+language/statements/for-of/decl-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/decl-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/dstr/array-elem-init-let.js	sloppy	threw Test262Error
+language/statements/for-of/dstr/array-elem-init-let.js	strict	threw Test262Error
+language/statements/for-of/dstr/array-elem-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/array-elem-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/statements/for-of/dstr/array-elem-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/array-elem-put-let.js	sloppy	threw Test262Error
+language/statements/for-of/dstr/array-elem-put-let.js	strict	threw Test262Error
+language/statements/for-of/dstr/array-rest-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/array-rest-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/statements/for-of/dstr/array-rest-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/array-rest-put-let.js	sloppy	threw Test262Error
+language/statements/for-of/dstr/array-rest-put-let.js	strict	threw Test262Error
+language/statements/for-of/dstr/obj-id-init-assignment-missing.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-assignment-missing.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-assignment-null.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-assignment-null.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-assignment-truthy.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-assignment-truthy.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-assignment-undef.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-assignment-undef.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-evaluation.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-evaluation.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-arrow.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-arrow.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-class.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-class.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-cover.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-cover.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-fn.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-fn.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-gen.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-fn-name-gen.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-in.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-in.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-let.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-let.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-order.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-order.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-simple-no-strict.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-yield-expr.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-id-init-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-id-put-let.js	sloppy	threw Test262Error
+language/statements/for-of/dstr/obj-id-put-let.js	strict	threw Test262Error
+language/statements/for-of/dstr/obj-prop-elem-init-let.js	sloppy	threw Test262Error
+language/statements/for-of/dstr/obj-prop-elem-init-let.js	strict	threw Test262Error
+language/statements/for-of/dstr/obj-prop-nested-obj-yield-expr.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-prop-nested-obj-yield-expr.js	strict	threw SyntaxError
+language/statements/for-of/dstr/obj-prop-nested-obj-yield-ident-valid.js	sloppy	threw SyntaxError
+language/statements/for-of/dstr/obj-prop-put-let.js	sloppy	threw Test262Error
+language/statements/for-of/dstr/obj-prop-put-let.js	strict	threw Test262Error
+language/statements/for-of/head-const-bound-names-fordecl-tdz.js	sloppy	threw Test262Error
+language/statements/for-of/head-const-bound-names-fordecl-tdz.js	strict	threw Test262Error
+language/statements/for-of/head-decl-no-expr.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/head-decl-no-expr.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/head-expr-no-expr.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/head-expr-no-expr.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/head-let-bound-names-fordecl-tdz.js	sloppy	threw Test262Error
+language/statements/for-of/head-let-bound-names-fordecl-tdz.js	strict	threw Test262Error
+language/statements/for-of/head-var-no-expr.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/head-var-no-expr.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/for-of/scope-body-lex-open.js	sloppy	threw Test262Error
+language/statements/for-of/scope-body-lex-open.js	strict	threw Test262Error
+language/statements/for-of/scope-head-lex-close.js	sloppy	threw Test262Error
+language/statements/for-of/scope-head-lex-close.js	strict	threw Test262Error
+language/statements/for-of/scope-head-lex-open.js	sloppy	threw Test262Error
+language/statements/for-of/scope-head-lex-open.js	strict	threw Test262Error
+language/statements/for/cptn-decl-expr-iter.js	sloppy	threw Test262Error
+language/statements/for/cptn-decl-expr-iter.js	strict	threw Test262Error
+language/statements/for/cptn-decl-expr-no-iter.js	sloppy	threw Test262Error
+language/statements/for/cptn-decl-expr-no-iter.js	strict	threw Test262Error
+language/statements/for/cptn-expr-expr-iter.js	sloppy	threw Test262Error
+language/statements/for/cptn-expr-expr-iter.js	strict	threw Test262Error
+language/statements/for/cptn-expr-expr-no-iter.js	sloppy	threw Test262Error
+language/statements/for/cptn-expr-expr-no-iter.js	strict	threw Test262Error
+language/statements/for/decl-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/for/decl-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/for/head-init-expr-check-empty-inc-empty-completion.js	sloppy	threw Test262Error
+language/statements/for/head-init-expr-check-empty-inc-empty-completion.js	strict	threw Test262Error
+language/statements/for/head-init-var-check-empty-inc-empty-completion.js	sloppy	threw Test262Error
+language/statements/for/head-init-var-check-empty-inc-empty-completion.js	strict	threw Test262Error
+language/statements/for/scope-body-lex-open.js	sloppy	threw ReferenceError
+language/statements/for/scope-body-lex-open.js	strict	threw ReferenceError
+language/statements/for/scope-head-lex-open.js	sloppy	threw Test262Error
+language/statements/for/scope-head-lex-open.js	strict	threw Test262Error
+language/statements/function/13.0-13-s.js	sloppy	threw Test262Error
+language/statements/function/13.0-14-s.js	sloppy	threw Test262Error
+language/statements/if/cptn-else-false-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/if/cptn-else-false-abrupt-empty.js	strict	threw Test262Error
+language/statements/if/cptn-else-false-nrml.js	sloppy	threw Test262Error
+language/statements/if/cptn-else-false-nrml.js	strict	threw Test262Error
+language/statements/if/cptn-else-true-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/if/cptn-else-true-abrupt-empty.js	strict	threw Test262Error
+language/statements/if/cptn-else-true-nrml.js	sloppy	threw Test262Error
+language/statements/if/cptn-else-true-nrml.js	strict	threw Test262Error
+language/statements/if/cptn-no-else-false.js	sloppy	threw Test262Error
+language/statements/if/cptn-no-else-false.js	strict	threw Test262Error
+language/statements/if/cptn-no-else-true-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/if/cptn-no-else-true-abrupt-empty.js	strict	threw Test262Error
+language/statements/if/cptn-no-else-true-nrml.js	sloppy	threw Test262Error
+language/statements/if/cptn-no-else-true-nrml.js	strict	threw Test262Error
+language/statements/if/if-const-else-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/if/if-const-else-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/if/if-const-else-stmt.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/if/if-const-else-stmt.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/if/if-const-no-else.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/if/if-const-no-else.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/if/if-stmt-else-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/if/if-stmt-else-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/labeled/decl-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/labeled/decl-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/let/global-closure-get-before-initialization.js	sloppy	threw Test262Error
+language/statements/let/global-closure-get-before-initialization.js	strict	threw Test262Error
+language/statements/let/global-closure-set-before-initialization.js	sloppy	threw Test262Error
+language/statements/let/global-closure-set-before-initialization.js	strict	threw Test262Error
+language/statements/let/global-use-before-initialization-in-declaration-statement.js	sloppy	expected ReferenceError at runtime but nothing was thrown
+language/statements/let/global-use-before-initialization-in-declaration-statement.js	strict	expected ReferenceError at runtime but nothing was thrown
+language/statements/let/global-use-before-initialization-in-prior-statement.js	sloppy	expected ReferenceError at runtime but nothing was thrown
+language/statements/let/global-use-before-initialization-in-prior-statement.js	strict	expected ReferenceError at runtime but nothing was thrown
+language/statements/let/syntax/let-closure-inside-initialization.js	sloppy	threw ReferenceError
+language/statements/let/syntax/let-closure-inside-initialization.js	strict	threw ReferenceError
+language/statements/switch/cptn-a-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/switch/cptn-a-abrupt-empty.js	strict	threw Test262Error
+language/statements/switch/cptn-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/switch/cptn-abrupt-empty.js	strict	threw Test262Error
+language/statements/switch/cptn-b-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/switch/cptn-b-abrupt-empty.js	strict	threw Test262Error
+language/statements/switch/cptn-b-final.js	sloppy	threw Test262Error
+language/statements/switch/cptn-b-final.js	strict	threw Test262Error
+language/statements/switch/cptn-dflt-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/switch/cptn-dflt-abrupt-empty.js	strict	threw Test262Error
+language/statements/switch/cptn-dflt-b-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/switch/cptn-dflt-b-abrupt-empty.js	strict	threw Test262Error
+language/statements/switch/cptn-dflt-b-final.js	sloppy	threw Test262Error
+language/statements/switch/cptn-dflt-b-final.js	strict	threw Test262Error
+language/statements/switch/cptn-dflt-final.js	sloppy	threw Test262Error
+language/statements/switch/cptn-dflt-final.js	strict	threw Test262Error
+language/statements/switch/cptn-no-dflt-match-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/switch/cptn-no-dflt-match-abrupt-empty.js	strict	threw Test262Error
+language/statements/switch/cptn-no-dflt-match-final.js	sloppy	threw Test262Error
+language/statements/switch/cptn-no-dflt-match-final.js	strict	threw Test262Error
+language/statements/switch/cptn-no-dflt-no-match.js	sloppy	threw Test262Error
+language/statements/switch/cptn-no-dflt-no-match.js	strict	threw Test262Error
+language/statements/try/12.14-13.js	sloppy	threw Test262Error
+language/statements/try/12.14-14.js	sloppy	threw Test262Error
+language/statements/try/12.14-15.js	sloppy	threw Test262Error
+language/statements/try/12.14-16.js	sloppy	threw Test262Error
+language/statements/try/completion-values.js	sloppy	threw Test262Error
+language/statements/try/completion-values.js	strict	threw Test262Error
+language/statements/try/cptn-catch-empty-break.js	sloppy	threw Test262Error
+language/statements/try/cptn-catch-empty-break.js	strict	threw Test262Error
+language/statements/try/cptn-catch-empty-continue.js	sloppy	threw Test262Error
+language/statements/try/cptn-catch-empty-continue.js	strict	threw Test262Error
+language/statements/try/cptn-catch-finally-empty-break.js	sloppy	threw Test262Error
+language/statements/try/cptn-catch-finally-empty-break.js	strict	threw Test262Error
+language/statements/try/cptn-catch-finally-empty-continue.js	sloppy	threw Test262Error
+language/statements/try/cptn-catch-finally-empty-continue.js	strict	threw Test262Error
+language/statements/try/cptn-catch.js	sloppy	threw Test262Error
+language/statements/try/cptn-catch.js	strict	threw Test262Error
+language/statements/try/cptn-finally-empty-break.js	sloppy	threw Test262Error
+language/statements/try/cptn-finally-empty-break.js	strict	threw Test262Error
+language/statements/try/cptn-finally-empty-continue.js	sloppy	threw Test262Error
+language/statements/try/cptn-finally-empty-continue.js	strict	threw Test262Error
+language/statements/try/cptn-finally-from-catch.js	sloppy	threw Test262Error
+language/statements/try/cptn-finally-from-catch.js	strict	threw Test262Error
+language/statements/try/cptn-finally-skip-catch.js	sloppy	threw Test262Error
+language/statements/try/cptn-finally-skip-catch.js	strict	threw Test262Error
+language/statements/try/cptn-finally-wo-catch.js	sloppy	threw Test262Error
+language/statements/try/cptn-finally-wo-catch.js	strict	threw Test262Error
+language/statements/try/cptn-try.js	sloppy	threw Test262Error
+language/statements/try/cptn-try.js	strict	threw Test262Error
+language/statements/try/scope-catch-block-lex-open.js	sloppy	threw Test262Error
+language/statements/try/scope-catch-block-lex-open.js	strict	threw Test262Error
+language/statements/while/cptn-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/while/cptn-abrupt-empty.js	strict	threw Test262Error
+language/statements/while/cptn-iter.js	sloppy	threw Test262Error
+language/statements/while/cptn-iter.js	strict	threw Test262Error
+language/statements/while/cptn-no-iter.js	sloppy	threw Test262Error
+language/statements/while/cptn-no-iter.js	strict	threw Test262Error
+language/statements/while/decl-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/while/decl-const.js	strict	expected an early SyntaxError, got Test262 at runtime
+language/statements/with/cptn-abrupt-empty.js	sloppy	threw Test262Error
+language/statements/with/cptn-nrml.js	sloppy	threw Test262Error
+language/statements/with/decl-const.js	sloppy	expected an early SyntaxError, got Test262 at runtime
+language/statements/with/set-mutable-binding-idref-compound-assign-with-proxy-env.js	sloppy	threw Test262Error
+language/types/reference/put-value-prop-base-primitive.js	strict	threw TypeError
+staging/Uint8Array/fromBase64/invalid-options.js	sloppy	threw TypeError
+staging/Uint8Array/fromBase64/invalid-options.js	strict	threw TypeError
+staging/built-ins/Object/preventExtensions/preventExtensions-variable-length-typed-arrays.js	sloppy	threw Test262Error
+staging/built-ins/Object/preventExtensions/preventExtensions-variable-length-typed-arrays.js	strict	threw Test262Error
+staging/built-ins/Object/seal/seal-variable-length-typed-arrays.js	sloppy	threw Test262Error
+staging/built-ins/Object/seal/seal-variable-length-typed-arrays.js	strict	threw Test262Error
+staging/built-ins/Reflect/preventExtensions/preventExtensions-variable-length-typed-arrays.js	sloppy	threw Test262Error
+staging/built-ins/Reflect/preventExtensions/preventExtensions-variable-length-typed-arrays.js	strict	threw Test262Error
+staging/sm/Array/from-iterator-close.js	sloppy	threw Test262Error
+staging/sm/Array/indexOf-packed-array.js	sloppy	threw Error
+staging/sm/Array/join-01.js	sloppy	threw Test262Error
+staging/sm/Array/species.js	sloppy	threw Test262Error
+staging/sm/Array/to-length.js	sloppy	threw Error
+staging/sm/Array/toLocaleString.js	strict	threw Test262Error
+staging/sm/Array/toString-01.js	sloppy	threw Test262Error
+staging/sm/Date/non-iso.js	sloppy	threw Test262Error
+staging/sm/Date/toPrimitive.js	sloppy	threw Error
+staging/sm/Date/two-digit-years.js	sloppy	threw Test262Error
+staging/sm/Error/constructor-ordering.js	sloppy	threw Test262Error
+staging/sm/Function/bound-length-and-name.js	sloppy	threw Test262Error
+staging/sm/Function/builtin-no-construct.js	sloppy	threw Test262Error
+staging/sm/Function/function-bind.js	sloppy	threw Test262Error
+staging/sm/Function/function-name-assignment.js	sloppy	threw Test262Error
+staging/sm/Function/function-name-method.js	sloppy	threw Test262Error
+staging/sm/Function/function-name-property.js	sloppy	threw Test262Error
+staging/sm/Function/function-toString-builtin-name.js	sloppy	threw Test262Error
+staging/sm/Function/function-toString-builtin.js	sloppy	threw Test262Error
+staging/sm/Function/function-toString-builtin.js	strict	threw Test262Error
+staging/sm/Function/invalid-parameter-list.js	sloppy	threw Error
+staging/sm/Function/line-terminator-before-arrow.js	sloppy	threw Error
+staging/sm/JSON/parse-with-source.js	sloppy	threw Test262Error
+staging/sm/Map/constructor-iterator-close.js	sloppy	threw Test262Error
+staging/sm/Map/constructor-iterator-primitive.js	sloppy	threw Error
+staging/sm/RegExp/constructor-ordering-2.js	sloppy	threw Test262Error
+staging/sm/RegExp/prototype.js	sloppy	threw Test262Error
+staging/sm/Set/difference.js	sloppy	threw TypeError
+staging/sm/Set/intersection.js	sloppy	threw TypeError
+staging/sm/Set/is-disjoint-from.js	sloppy	threw TypeError
+staging/sm/Set/is-subset-of.js	sloppy	threw Test262Error
+staging/sm/Set/is-superset-of.js	sloppy	threw TypeError
+staging/sm/Set/symmetric-difference.js	sloppy	threw TypeError
+staging/sm/Set/union.js	sloppy	threw TypeError
+staging/sm/String/iterator_edge_cases.js	sloppy	threw Error
+staging/sm/String/matchAll.js	sloppy	threw TypeError
+staging/sm/String/replace-math.js	sloppy	crashed with OutOfMemoryError
+staging/sm/String/string-upper-lower-mapping.js	sloppy	threw Test262Error
+staging/sm/String/thisv-error.js	sloppy	threw Error
+staging/sm/String/unicode-braced.js	sloppy	threw Error
+staging/sm/Symbol/as-base-value.js	sloppy	threw Test262Error
+staging/sm/Symbol/keyFor.js	sloppy	threw Error
+staging/sm/Symbol/property-basics.js	sloppy	threw TypeError
+staging/sm/Symbol/species.js	sloppy	threw Test262Error
+staging/sm/Symbol/toStringTag.js	sloppy	threw Test262Error
+staging/sm/TypedArray/constructor-buffer-sequence.js	sloppy	threw Error
+staging/sm/TypedArray/getter-name.js	sloppy	threw TypeError
+staging/sm/TypedArray/iterator.js	sloppy	threw Test262Error
+staging/sm/TypedArray/prototype-constructor-identity.js	sloppy	threw Test262Error
+staging/sm/TypedArray/slice-bitwise-same.js	sloppy	threw Test262Error
+staging/sm/TypedArray/toString.js	sloppy	threw Test262Error
+staging/sm/TypedArray/values.js	sloppy	threw Test262Error
+staging/sm/async-functions/await-error.js	sloppy	threw Test262Error
+staging/sm/class/geterNoExprClosure.js	sloppy	threw Error
+staging/sm/class/methDefn.js	sloppy	threw Error
+staging/sm/class/methDefnGen.js	sloppy	threw Error
+staging/sm/class/methodsPrototype.js	sloppy	threw Test262Error
+staging/sm/class/strictExecution.js	sloppy	threw Error
+staging/sm/class/superPropChains.js	sloppy	threw RangeError
+staging/sm/class/superPropDerivedCalls.js	sloppy	threw Test262Error
+staging/sm/class/superPropFor.js	sloppy	threw Test262Error
+staging/sm/class/superPropHomeObject.js	sloppy	threw Test262Error
+staging/sm/class/superPropNoOverwriting.js	sloppy	threw Error
+staging/sm/class/superPropOrdering.js	sloppy	threw Error
+staging/sm/class/superPropProxies.js	sloppy	threw SyntaxError
+staging/sm/class/superThisStrictNoBoxing.js	sloppy	threw Test262Error
+staging/sm/destructuring/bug1396261.js	sloppy	threw Error
+staging/sm/destructuring/order-super.js	sloppy	threw TypeError
+staging/sm/eval/exhaustive-fun-normalcaller-direct-strictcode.js	sloppy	threw Test262Error
+staging/sm/eval/exhaustive-fun-normalcaller-indirect-strictcode.js	sloppy	threw Test262Error
+staging/sm/eval/exhaustive-fun-strictcaller-direct-normalcode.js	sloppy	threw Test262Error
+staging/sm/eval/exhaustive-fun-strictcaller-direct-strictcode.js	sloppy	threw Test262Error
+staging/sm/eval/exhaustive-fun-strictcaller-indirect-strictcode.js	sloppy	threw Test262Error
+staging/sm/eval/exhaustive-global-normalcaller-direct-strictcode.js	sloppy	threw Test262Error
+staging/sm/eval/exhaustive-global-normalcaller-indirect-strictcode.js	sloppy	threw Test262Error
+staging/sm/eval/exhaustive-global-strictcaller-direct-normalcode.js	strict	threw Test262Error
+staging/sm/eval/exhaustive-global-strictcaller-direct-strictcode.js	strict	threw Test262Error
+staging/sm/eval/exhaustive-global-strictcaller-indirect-strictcode.js	strict	threw Test262Error
+staging/sm/eval/redeclared-arguments-in-param-expression-eval.js	sloppy	threw Error
+staging/sm/expressions/ToPropertyKey-symbols.js	sloppy	threw TypeError
+staging/sm/expressions/delete-name-parenthesized-early-error-strict-mode.js	sloppy	threw Test262Error
+staging/sm/expressions/object-literal-__proto__.js	sloppy	threw Test262Error
+staging/sm/expressions/optional-chain.js	sloppy	threw Error
+staging/sm/expressions/short-circuit-compound-assignment-property-key-evaluation.js	sloppy	threw Test262Error
+staging/sm/extensions/destructuring-__proto__-shorthand-assignment-before-var.js	sloppy	threw Test262Error
+staging/sm/extensions/destructuring-__proto__-shorthand-assignment.js	sloppy	threw Test262Error
+staging/sm/extensions/error-tostring-function.js	sloppy	threw TypeError
+staging/sm/extensions/es5ish-defineGetter-defineSetter.js	sloppy	threw Test262Error
+staging/sm/extensions/expression-closure-syntax.js	sloppy	threw Test262Error
+staging/sm/extensions/function-caller-skips-eval-frames.js	sloppy	threw Test262Error
+staging/sm/extensions/keyword-unescaped-requirement.js	sloppy	threw Error
+staging/sm/extensions/proxy-strict.js	sloppy	threw Test262Error
+staging/sm/extensions/regress-469625-01.js	sloppy	threw Test262Error
+staging/sm/generators/delegating-yield-11.js	sloppy	threw function Error() {\u000a\u0009[native code]\u000a}\u000a
+staging/sm/generators/delegating-yield-6.js	sloppy	threw Test262Error
+staging/sm/generators/runtime.js	sloppy	threw Test262Error
+staging/sm/generators/yield-star-iterator-close.js	sloppy	threw Test262Error
+staging/sm/global/decodeURI-decodes-FFFE-FFFF.js	sloppy	threw Test262Error
+staging/sm/lexical-environment/block-scoped-functions-annex-b-label.js	sloppy	threw TypeError
+staging/sm/lexical-environment/bug-1216623.js	sloppy	threw ReferenceError
+staging/sm/lexical-environment/catch-body.js	sloppy	threw Test262Error
+staging/sm/lexical-environment/for-loop.js	sloppy	threw Test262Error
+staging/sm/lexical-environment/unscopables-tdz.js	sloppy	threw Error
+staging/sm/lexical-environment/with-global-ignores-global-let-variables.js	sloppy	threw Test262Error
+staging/sm/literals/numeric/idstart-after-numeric.js	sloppy	threw Error
+staging/sm/misc/builtin-methods-reject-null-undefined-this.js	sloppy	threw Test262Error
+staging/sm/misc/future-reserved-words.js	sloppy	threw Test262Error
+staging/sm/misc/new-with-non-constructor.js	sloppy	threw Test262Error
+staging/sm/object/defineGetter-defineSetter.js	sloppy	threw Error
+staging/sm/object/duplProps.js	sloppy	threw TypeError
+staging/sm/object/isPrototypeOf.js	sloppy	threw TypeError
+staging/sm/object/proto-property-change-writability-set.js	sloppy	threw Test262Error
+staging/sm/object/toLocaleString-01.js	strict	threw Test262Error
+staging/sm/object/toPrimitive.js	sloppy	threw Test262Error
+staging/sm/regress/regress-552432.js	sloppy	threw Test262Error
+staging/sm/regress/regress-577648-1.js	sloppy	threw Test262Error
+staging/sm/regress/regress-577648-2.js	sloppy	threw Test262Error
+staging/sm/regress/regress-584355.js	sloppy	threw Test262Error
+staging/sm/regress/regress-586482-1.js	sloppy	threw Test262Error
+staging/sm/regress/regress-586482-2.js	sloppy	threw Test262Error
+staging/sm/regress/regress-586482-3.js	sloppy	threw Test262Error
+staging/sm/regress/regress-586482-4.js	sloppy	threw Test262Error
+staging/sm/statements/arrow-function-in-for-statement-head.js	sloppy	threw Test262Error
+staging/sm/statements/for-of-iterator-close-throw.js	sloppy	threw Error
+staging/sm/statements/property-reference-self-assignment.js	sloppy	threw Test262Error
+staging/sm/statements/try-completion.js	sloppy	threw Test262Error
+staging/sm/strict/11.13.1.js	sloppy	threw Test262Error
+staging/sm/strict/11.13.2.js	sloppy	threw Test262Error
+staging/sm/strict/11.3.1.js	sloppy	threw Test262Error
+staging/sm/strict/11.3.2.js	sloppy	threw Test262Error
+staging/sm/strict/11.4.1.js	sloppy	threw Test262Error
+staging/sm/strict/11.4.4.js	sloppy	threw Test262Error
+staging/sm/strict/11.4.5.js	sloppy	threw Test262Error
+staging/sm/strict/12.14.1.js	sloppy	threw Test262Error
+staging/sm/strict/13.1.js	sloppy	threw Test262Error
+staging/sm/strict/15.5.5.2.js	sloppy	threw Test262Error
+staging/sm/strict/B.1.2.js	sloppy	threw Test262Error
+staging/sm/strict/deprecated-octal-noctal-tokens.js	sloppy	threw Error
+staging/sm/strict/directive-prologue-01.js	sloppy	threw Test262Error
+staging/sm/strict/primitive-this-getter.js	sloppy	threw Test262Error
+staging/sm/strict/rebind-eval-should-fail-in-strict-mode.js	sloppy	threw Test262Error
+staging/sm/syntax/declaration-forbidden-in-label.js	sloppy	threw Error
+staging/sm/syntax/escaped-let-static-identifier.js	sloppy	threw Error
+staging/sm/syntax/syntax-parsed-arrow-then-directive.js	sloppy	threw Test262Error
+staging/source-phase-imports/import-source-source-text-module.js	sloppy	threw SyntaxError
+staging/source-phase-imports/import-source-source-text-module.js	strict	threw SyntaxError

@@ -72,8 +72,8 @@ internal class NativeBigInt(private val bigIntValue: KBigInt) : ScriptableObject
             throw ScriptRuntime.typeErrorById("msg.no.new", CLASS_NAME)
 
         private fun js_toString(thisObj: Scriptable?, args: Array<Any?>): Any {
-            val base = ScriptRuntime.toRadix(args)
-            return ScriptRuntime.bigIntToString(toSelf(thisObj).bigIntValue, base)
+            val value = toSelf(thisObj).bigIntValue
+            return ScriptRuntime.bigIntToString(value, ScriptRuntime.toRadix(args))
         }
 
         /** Both `BigInt.asIntN` and `BigInt.asUintN`; [KBigInt] already knows the spec formula. */

@@ -88,7 +88,7 @@ public class LambdaAccessorSlot : Slot {
         val s = setter
         if (s == null) {
             if (getter != null) {
-                throwNoSetterException(start, value)
+                throwNoSetterException(start, value, isThrow)
                 return true
             }
         } else {

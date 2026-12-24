@@ -6,11 +6,11 @@ package io.github.yuroyami.kitejs.rhino
 
 /**
  * The `java.lang.Character` code-point and category calls the engine makes, answered from
- * [UnicodeTables] rather than from the platform.
+ * [UnicodeData] rather than from the platform.
  *
  * `Char.category` disagrees between the JVM, Kotlin/JS and Kotlin/Native, and has no answer at all
- * for supplementary code points in common Kotlin. The tables are read from JDK 21, so every target
- * classifies a code point the way upstream Rhino does.
+ * for supplementary code points in common Kotlin. Upstream Rhino gives the answers of the JDK that runs
+ * it; here every target gives those of one pinned version of Unicode (#371).
  */
 internal object Characters {
 
@@ -43,65 +43,27 @@ internal object Characters {
     /** The general category, using the same numbering `java.lang.Character.getType` uses. */
     fun getType(codePoint: Int): Int {
         if (codePoint < 0 || codePoint > 0x10FFFF) return 0
-        return UnicodeTables.runValue(UnicodeTables.CATEGORY_STARTS, UnicodeTables.CATEGORY_VALUES, codePoint)
+        return UnicodeData.category(codePoint)
     }
 
+    /** Whether [codePoint] has the property ID_Start. */
     fun isUnicodeIdentifierStart(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.ID_START, codePoint)
+        if (codePoint < 0x80) isAsciiLetter(codePoint) else codePoint in UnicodeData.idStart
 
+    /** Whether [codePoint] has the property ID_Continue. */
     fun isUnicodeIdentifierPart(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.ID_CONTINUE, codePoint)
+        if (codePoint < 0x80) {
+            isAsciiLetter(codePoint) || codePoint in '0'.code..'9'.code || codePoint == '_'.code
+        } else {
+            codePoint in UnicodeData.idContinue
+        }
 
-    fun isJavaIdentifierStart(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.JAVA_IDENTIFIER_START, codePoint)
-
-    fun isJavaIdentifierPart(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.JAVA_IDENTIFIER_PART, codePoint)
-
-    fun isAlphabetic(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.ALPHABETIC, codePoint)
-
-    fun isLowerCase(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.LOWERCASE, codePoint)
-
-    fun isUpperCase(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.UPPERCASE, codePoint)
-
-    /** `isSpaceChar(cp) || isWhitespace(cp)`, which is the pair upstream's regexp engine asks for. */
-    fun isSpaceOrWhitespace(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.WHITE_SPACE, codePoint)
-
-    /** True when `Character.digit(cp, 16)` would answer anything but -1. */
-    fun isHexDigitInAnyScript(codePoint: Int): Boolean =
-        codePoint >= 0 && UnicodeTables.inRanges(UnicodeTables.HEX_DIGIT, codePoint)
+    private fun isAsciiLetter(codePoint: Int): Boolean =
+        codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code
 
     fun isSpaceSeparator(codePoint: Int): Boolean = getType(codePoint) == SPACE_SEPARATOR
 
     fun isFormat(codePoint: Int): Boolean = getType(codePoint) == FORMAT
-
-    /** Simple upper case mapping. One code point in, one out, never a multi-character expansion. */
-    fun toUpperCase(codePoint: Int): Int =
-        UnicodeTables.mapCase(UnicodeTables.UPPER_KEYS, UnicodeTables.UPPER_DELTAS, codePoint)
-
-    fun toLowerCase(codePoint: Int): Int =
-        UnicodeTables.mapCase(UnicodeTables.LOWER_KEYS, UnicodeTables.LOWER_DELTAS, codePoint)
-
-    /** The script's index in the table, matching `Character.UnicodeScript`'s ordinals. */
-    fun scriptOf(codePoint: Int): Int {
-        if (codePoint < 0 || codePoint > 0x10FFFF) return -1
-        return UnicodeTables.runValue(UnicodeTables.SCRIPT_STARTS, UnicodeTables.SCRIPT_VALUES, codePoint)
-    }
-
-    /**
-     * The index of a script named [name], or -1. Matches `Character.UnicodeScript.forName`, which
-     * upper-cases the name and then looks it up among the enum names and the four-letter aliases.
-     * Separators are not stripped, so `Old_North_Arabian` works and `OldNorthArabian` does not.
-     */
-    fun scriptForName(name: String): Int {
-        val sb = StringBuilder(name.length)
-        for (c in name) sb.append(if (c in 'a'..'z') c - 32 else c)
-        return UnicodeTables.SCRIPT_NAMES[sb.toString()] ?: -1
-    }
 
     // The category numbers, same values as java.lang.Character's.
     const val UNASSIGNED = 0

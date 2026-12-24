@@ -17,7 +17,6 @@ These are syntax errors. A script using any of them will not even parse.
 |---|---|
 | `import` and `export` | Nothing. Concatenate the sources, or bind a loader function yourself |
 | `return` outside a function | Wrap the script in a function and call it |
-| The regular expression flags `d` and `v` | Read `exec` results for positions; use `u` for Unicode |
 
 Spread and rest work in an array literal, an object literal, an argument list and a
 destructuring pattern.
@@ -183,7 +182,9 @@ that:
 
 - `with` statements, in non-strict code.
 - `arguments.callee`, in non-strict code.
-- The legacy `RegExp.$1` through `RegExp.$9` statics.
+- The legacy `RegExp.$1` through `RegExp.$9` statics, with `input`, `lastMatch`, `lastParen`,
+  `leftContext` and `rightContext`. They are accessors that answer for `RegExp` itself, not for a class
+  that extends it.
 - `__proto__` as a plain property, which browsers also still allow.
 
 ## Everything else
@@ -196,7 +197,9 @@ The rest of ES5.1 and most of ES2015 and later is there and tested: `let`, `cons
 and `yield*`, `Symbol` and every well-known symbol, `Map`, `Set`, `WeakMap`, `WeakSet`,
 `Promise`, `Proxy`, `Reflect`, `BigInt`, typed arrays and `DataView`, optional chaining, nullish
 coalescing and the logical assignment operators, numeric separators, `**`, and the full regular
-expression syntax including named groups, lookbehind and `\p{...}`.
+expression syntax of ES2025, with every flag: named groups, also in two alternatives, lookbehind,
+`\p{...}` with the characters of Unicode 17, set operations under `v`, match positions under `d`,
+inline modifiers such as `(?i:...)`, and `RegExp.escape`.
 
 Recent library methods are there too, among them `Array.prototype.at`, `flat`, `findLast`,
 `Object.hasOwn`, `Object.groupBy`, `String.prototype.at` and `replaceAll`.

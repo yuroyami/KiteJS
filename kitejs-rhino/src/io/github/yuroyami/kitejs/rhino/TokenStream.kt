@@ -1161,18 +1161,16 @@ internal class TokenStream(
         val reEnd = stringBufferTop
 
         while (true) {
-            if (matchChar('g'.code)) addToString('g'.code)
-            else if (matchChar('i'.code)) addToString('i'.code)
-            else if (matchChar('m'.code)) addToString('m'.code)
-            else if (matchChar('s'.code)) addToString('s'.code)
-            else if (matchChar('y'.code)) addToString('y'.code)
-            else if (matchChar('u'.code)) addToString('u'.code)
-            else break
+            val flag = peekChar()
+            if (flag <= 0 || flag > 0x7F || flag.toChar() !in "dgimsuvy") break
+            addToString(getChar())
         }
         tokenEnd = start + stringBufferTop + 2 // include slashes
 
-        if (isAlpha(peekChar())) {
-            parser.reportError("msg.invalid.re.flag", Characters.codePointToString(peekChar()))
+        // Anything else that can go on an identifier is a flag too, and no regexp has it.
+        val next = peekChar()
+        if (next == '$'.code || next == '\\'.code || Characters.isUnicodeIdentifierPart(next)) {
+            parser.reportError("msg.invalid.re.flag", Characters.codePointToString(next))
         }
 
         this.string = stringBuffer.concatToString(0, reEnd)

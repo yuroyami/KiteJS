@@ -8,3 +8,4 @@ local.properties
 # (about 40 MB) pinned at the release the port mirrors. It never gets committed;
 # reference/REFERENCES.md records the pin and the file mapping.
 reference/
+__pycache__/

@@ -20,6 +20,12 @@ internal object CaseMapping {
 
     fun toUpperCase(s: String): String = convert(s, lowerCase = false)
 
+    /** Each code point whose upper case is one other code point, and that one, in order. */
+    fun singleUpperCases(): List<Pair<Int, Int>> = upper.entries
+        .filter { (_, to) -> to.length == 1 || (to.length == 2 && codePointAt(to, 0) > 0xFFFF) }
+        .map { (from, to) -> from to codePointAt(to, 0) }
+        .sortedBy { it.first }
+
     private fun convert(s: String, lowerCase: Boolean): String {
         // The common case, ASCII only, needs no table.
         var ascii = true

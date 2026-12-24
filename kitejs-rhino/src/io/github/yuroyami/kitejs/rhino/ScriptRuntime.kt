@@ -1226,9 +1226,10 @@ public object ScriptRuntime {
     internal fun isValidIdentifierName(s: String, cx: Context, isStrict: Boolean): Boolean {
         val l = s.length
         if (l == 0) return false
-        if (!Characters.isJavaIdentifierStart(s[0].code)) return false
-        for (i in 1 until l) {
-            if (!Characters.isJavaIdentifierPart(s[i].code)) return false
+        for (i in 0 until l) {
+            val c = s[i].code
+            if (c == '$'.code || c == '_'.code) continue
+            if (!(if (i == 0) Characters.isUnicodeIdentifierStart(c) else Characters.isUnicodeIdentifierPart(c))) return false
         }
         return !TokenStream.isKeyword(s, cx.languageVersion, isStrict)
     }

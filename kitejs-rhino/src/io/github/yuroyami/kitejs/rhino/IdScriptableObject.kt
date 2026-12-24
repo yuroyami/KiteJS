@@ -102,6 +102,11 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
             return if (value === UniqueTag.NULL_VALUE) null else value
         }
 
+        fun isReadOnly(id: Int): Boolean {
+            ensureId(id)
+            return (attributeArray!![id - 1].toInt() and READONLY) != 0
+        }
+
         fun set(id: Int, start: Scriptable, value: Any?) {
             require(value !== Scriptable.NOT_FOUND) { "value == NOT_FOUND" }
             ensureId(id)
@@ -285,48 +290,60 @@ public abstract class IdScriptableObject : ScriptableObject, IdFunctionCall {
         return Scriptable.NOT_FOUND
     }
 
-    override fun put(name: String, start: Scriptable, value: Any?) {
+    override fun putOwnProperty(name: String, start: Scriptable, value: Any?, isThrow: Boolean): Boolean {
         val info = findInstanceIdInfo(name)
         if (info != 0) {
             if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", name)
-            val attr = info ushr 16
-            if ((attr and READONLY) == 0) {
-                if (start === this) setInstanceIdValue(info and 0xFFFF, value)
-                else start.put(name, start, value)
+            if (((info ushr 16) and READONLY) != 0) {
+                if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", name)
+                return true
             }
-            return
+            if (start !== this) return false
+            setInstanceIdValue(info and 0xFFFF, value)
+            return true
         }
         prototypeValues?.let { pv ->
             val id = pv.findId(name)
             if (id != 0) {
                 if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", name)
+                if (pv.isReadOnly(id)) {
+                    if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", name)
+                    return true
+                }
+                if (start !== this) return false
                 pv.set(id, start, value)
-                return
+                return true
             }
         }
-        super.put(name, start, value)
+        return super.putOwnProperty(name, start, value, isThrow)
     }
 
-    override fun put(key: Symbol, start: Scriptable, value: Any?) {
+    override fun putOwnProperty(key: Symbol, start: Scriptable, value: Any?, isThrow: Boolean): Boolean {
         val info = findInstanceIdInfo(key)
         if (info != 0) {
-            if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed")
-            val attr = info ushr 16
-            if ((attr and READONLY) == 0) {
-                if (start === this) setInstanceIdValue(info and 0xFFFF, value)
-                else ensureSymbolScriptable(start).put(key, start, value)
+            if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", key)
+            if (((info ushr 16) and READONLY) != 0) {
+                if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", key)
+                return true
             }
-            return
+            if (start !== this) return false
+            setInstanceIdValue(info and 0xFFFF, value)
+            return true
         }
         prototypeValues?.let { pv ->
             val id = pv.findId(key)
             if (id != 0) {
-                if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed")
+                if (start === this && isSealed) throw Context.reportRuntimeErrorById("msg.modify.sealed", key)
+                if (pv.isReadOnly(id)) {
+                    if (isThrow) throw ScriptRuntime.typeErrorById("msg.modify.readonly", key)
+                    return true
+                }
+                if (start !== this) return false
                 pv.set(id, start, value)
-                return
+                return true
             }
         }
-        super.put(key, start, value)
+        return super.putOwnProperty(key, start, value, isThrow)
     }
 
     override fun delete(name: String) {

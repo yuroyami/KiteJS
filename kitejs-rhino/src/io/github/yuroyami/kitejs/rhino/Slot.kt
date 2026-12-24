@@ -85,10 +85,10 @@ public open class Slot {
     internal open fun getPropertyDescriptor(cx: Context, scope: Scriptable): ScriptableObject.DescriptorInfo =
         ScriptableObject.buildDataDescriptor(value, attributes)
 
-    protected fun throwNoSetterException(start: Scriptable, newValue: Any?) {
+    protected fun throwNoSetterException(start: Scriptable, newValue: Any?, isThrow: Boolean) {
         val cx = Context.getContext()
         // TC39 ES3.1 draft of 9 Feb 2009, 8.12.4 step 2 says this is a TypeError.
-        if (cx.isStrictMode || cx.hasFeature(Context.FEATURE_STRICT_MODE)) {
+        if (isThrow || cx.isStrictMode || cx.hasFeature(Context.FEATURE_STRICT_MODE)) {
             val prop = if (name != null) "[${start.className}].$name" else ""
             throw ScriptRuntime.typeErrorById(
                 "msg.set.prop.no.setter",

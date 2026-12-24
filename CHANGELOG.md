@@ -41,6 +41,12 @@ The notes of each release are also on the [releases page](https://github.com/yur
     Kotlin 2.4.
   - The Wasm artifacts are `<artifact>-wasm-js` again, instead of `<artifact>-wasmjs`. Gradle finds
     them through the module metadata, so only a direct dependency on the old ID breaks.
+- Rhino: a new regular expression engine. It has the whole syntax of ES2025: `u` with `i`, the flags `d` and `v`, inline modifiers, one name in two alternatives, and `RegExp.escape` (#326, #339). It fixes empty lookarounds (#322), quantified groups that start with a lookaround (#323), classes with `\S`, `\W` or `\D` (#324), lookbehind with alternatives (#325), case folding in classes (#328), surrogate pairs under `u` (#329, #330, #331), broken patterns that compiled (#333), the escapes of Annex B (#334), and numbers of 65,535 and more (#335). A match no longer copies every group at each backtracking point (#375).
+- Rhino: `lastIndex` is read and written as the specification says in `exec`, `replace`, `match` and `search` (#327, #336, #337). `RegExp.source` compiles to the same pattern (#332), and `RegExp(re)` and `compile` follow the specification (#338).
+- Rhino: `RegExp.multiline` exists only before ES6, `RegExp.input` is the last text, and the legacy statics are accessors that are not enumerable (#342).
+- Rhino: every Unicode table is generated from the files of Unicode 17.0.0, so `\p{...}` has every property, script and script extension, and identifiers take the new letters (#340, #371). CI runs all generators and fails on a difference (#372).
+- Rhino: a strict write to a read-only property that a built-in object defines itself is a `TypeError`.
+- The test262 parity suite runs the cases for `\p{...}` and the `s` flag, and keeps the list of failing cases in `kitejs-rhino/test262/parity/failing.tsv` (#341).
 
 ## 0.8.0 - 2026-11-10
 

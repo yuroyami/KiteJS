@@ -30,6 +30,7 @@ class Test262ParityTest {
     private val corpusRoot = File(System.getProperty("test262.root", "../reference/test262"))
     private val testRoot = File(corpusRoot, "test")
     private val harnessRoot = File(corpusRoot, "harness")
+    private val failingList = File("test262/parity/failing.tsv")
     private val propertiesFile = File("testResources@jvm/test262.properties")
 
     /**
@@ -38,7 +39,7 @@ class Test262ParityTest {
      */
     private val unsupportedFeatures = setOf(
         "IsHTMLDDA", "decorators", "explicit-resource-management",
-        "object-rest", "regexp-dotall", "regexp-unicode-property-escapes",
+        "object-rest",
         "tail-call-optimization", "Temporal",
         "upsert", "u180e",
     )
@@ -96,6 +97,19 @@ class Test262ParityTest {
      * this test says so rather than quietly passing.
      */
     private val knownDifferences = buildMap {
+        for (path in listOf(
+            "General_Category_-_Currency_Symbol.js",
+            "General_Category_-_Letter_Number.js",
+            "Script_-_Kannada.js",
+            "Script_-_Sharada.js",
+            "Script_-_Tangut.js",
+            "Script_-_Telugu.js",
+        )) {
+            put(
+                "built-ins/RegExp/property-escapes/generated/$path",
+                "the port has the characters of Unicode 17, and these files and the JDK have an older version (#371)",
+            )
+        }
         for (path in listOf(
             "annexB/language/eval-code/direct/func-block-decl-eval-func-skip-early-err-block.js",
             "annexB/language/eval-code/direct/func-block-decl-eval-func-skip-early-err-for-in.js",
@@ -1909,6 +1923,9 @@ class Test262ParityTest {
         val agreedButExpectedToDiffer = mutableListOf<String>()
         var ran = 0
         var skipped = 0
+        // Every case that the port fails, whatever upstream does. The list is checked in, so that a new
+        // failure and a fixed one both show in a diff (#341).
+        val failingHere = StringBuilder()
         // Counting outcomes, not just differences: a run where both engines pass everything and a
         // run where the harness quietly does nothing both report zero differences otherwise.
         var passed = 0
@@ -1970,6 +1987,9 @@ class Test262ParityTest {
                 // What the port did here, for the other targets to match (Test262SliceTest).
                 expectations.append(relative).append(if (strict) "\tstrict\t" else "\tsloppy\t")
                     .append(ported).append('\n')
+                if (ported != PASS) {
+                    failingHere.append(relative).append(if (strict) "\tstrict\t" else "\tsloppy\t").append(ported).append('\n')
+                }
                 val known = relative in knownDifferences ||
                     (!strict && relative in knownSloppyDifferences) ||
                     (strict && relative in knownStrictDifferences)
@@ -2077,6 +2097,7 @@ class Test262ParityTest {
         val expectationsFile = File("build/test262/expectations.txt")
         expectationsFile.parentFile.mkdirs()
         expectationsFile.writeText(expectations.toString())
+        File("build/test262/failing.tsv").writeText(failingHere.toString())
         File("build/test262/exclusions.tsv").writeText(exclusions.toString())
         File("build/test262/outcomes.tsv").writeText(outcomes.toString())
         println("recorded $ran outcomes to ${expectationsFile.absolutePath}")
@@ -2111,6 +2132,14 @@ class Test262ParityTest {
             differences.take(MAX_REPORTED),
             "the port and upstream disagree on ${differences.size} cases",
         )
+        if (filter.isEmpty()) {
+            assertEquals(
+                failingList.readText().lines().toSet(),
+                failingHere.toString().lines().toSet(),
+                "the cases that fail here changed. If each change is right, copy kitejs-rhino/build/test262/failing.tsv " +
+                    "over kitejs-rhino/test262/parity/failing.tsv",
+            )
+        }
         val complete = ProcessBuilder("python3", "../tools/test262-corpus.py", "complete").inheritIO().start()
         assertEquals(0, complete.waitFor(), "Could not finalize test262 producer provenance")
     }

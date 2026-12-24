@@ -66,49 +66,98 @@ internal object NativeRegExpCtor {
             SerializableConstructable { icx, s, args -> js_construct(icx, s, args) },
         )
 
-        ctor.defineProperty(
-            cx, "multiline",
-            ScriptableObject.LambdaGetterFunction { impl.multiline },
-            ScriptableObject.LambdaSetterFunction { _, v -> impl.multiline = ScriptRuntime.toBoolean(v) },
-            ScriptableObject.PERMANENT,
-        )
-        ctor.defineProperty(
-            cx, "\$*",
-            ScriptableObject.LambdaGetterFunction { impl.multiline },
-            ScriptableObject.LambdaSetterFunction { _, v -> impl.multiline = ScriptRuntime.toBoolean(v) },
-            ScriptableObject.PERMANENT,
-        )
-        ctor.defineProperty(
-            cx, "input",
-            ScriptableObject.LambdaGetterFunction { toStr(impl.input) },
-            ScriptableObject.LambdaSetterFunction { _, v -> impl.input = ScriptRuntime.toString(v) },
-            ScriptableObject.PERMANENT,
-        )
-        ctor.defineProperty(
-            cx, "\$_",
-            ScriptableObject.LambdaGetterFunction { toStr(impl.input) },
-            ScriptableObject.LambdaSetterFunction { _, v -> impl.input = ScriptRuntime.toString(v) },
-            ScriptableObject.PERMANENT,
-        )
-        ctor.defineProperty(cx, "lastMatch", ScriptableObject.LambdaGetterFunction { toStr(impl.lastMatch) }, ScriptableObject.PERMANENT)
-        ctor.defineProperty(cx, "\$&", ScriptableObject.LambdaGetterFunction { toStr(impl.lastMatch) }, ScriptableObject.PERMANENT)
-        ctor.defineProperty(cx, "lastParen", ScriptableObject.LambdaGetterFunction { toStr(impl.lastParen) }, ScriptableObject.PERMANENT)
-        ctor.defineProperty(cx, "\$+", ScriptableObject.LambdaGetterFunction { toStr(impl.lastParen) }, ScriptableObject.PERMANENT)
-        ctor.defineProperty(cx, "leftContext", ScriptableObject.LambdaGetterFunction { toStr(impl.leftContext) }, ScriptableObject.PERMANENT)
-        ctor.defineProperty(cx, "\$`", ScriptableObject.LambdaGetterFunction { toStr(impl.leftContext) }, ScriptableObject.PERMANENT)
-        ctor.defineProperty(cx, "rightContext", ScriptableObject.LambdaGetterFunction { toStr(impl.rightContext) }, ScriptableObject.PERMANENT)
-        ctor.defineProperty(cx, "\$'", ScriptableObject.LambdaGetterFunction { toStr(impl.rightContext) }, ScriptableObject.PERMANENT)
-
-        for (i in 1 until 10) {
-            val c = i - 1
+        if (cx.languageVersion < Context.VERSION_ES6) {
+            for (name in listOf("multiline", "\$*")) {
+                ctor.defineProperty(
+                    cx, name,
+                    ScriptableObject.LambdaGetterFunction { impl.multiline },
+                    ScriptableObject.LambdaSetterFunction { _, v -> impl.multiline = ScriptRuntime.toBoolean(v) },
+                    ScriptableObject.PERMANENT,
+                )
+            }
+        } else {
             ctor.defineProperty(
-                cx, "\$$i",
-                ScriptableObject.LambdaGetterFunction { toStr(impl.getParenSubString(c)) },
-                null,
-                ScriptableObject.PERMANENT,
+                scope, "escape", 1,
+                SerializableCallable { _, _, _, args -> js_escape(if (args.isEmpty()) Undefined.instance else args[0]) },
             )
         }
+        val statics = Statics(cx, ctor)
+        statics.define(listOf("input", "\$_"), { toStr(impl.input) }) { impl.input = ScriptRuntime.toString(it) }
+        statics.define(listOf("lastMatch", "\$&"), { toStr(impl.lastMatch) })
+        statics.define(listOf("lastParen", "\$+"), { toStr(impl.lastParen) })
+        statics.define(listOf("leftContext", "\$`"), { toStr(impl.leftContext) })
+        statics.define(listOf("rightContext", "\$'"), { toStr(impl.rightContext) })
+        for (i in 1 until 10) statics.define(listOf("\$$i"), { toStr(impl.getParenSubString(i - 1)) })
         return ctor
+    }
+
+    /**
+     * The accessors of the last match. From ES6 on they follow the legacy features proposal, which test262
+     * checks: they are not enumerable, and answer only for `RegExp` itself, not for a class that extends it.
+     */
+    private class Statics(private val cx: Context, private val ctor: LambdaConstructor) {
+        private val modern = cx.languageVersion >= Context.VERSION_ES6
+        private val attributes = if (modern) ScriptableObject.DONTENUM else ScriptableObject.PERMANENT
+
+        fun define(names: List<String>, get: () -> Any?, set: ((Any?) -> Unit)? = null) {
+            for (name in names) {
+                ctor.defineProperty(
+                    cx, name,
+                    ScriptableObject.LambdaGetterFunction { self ->
+                        check(name, self)
+                        get()
+                    },
+                    set?.let {
+                        ScriptableObject.LambdaSetterFunction { self, value ->
+                            check(name, self)
+                            it(value)
+                        }
+                    },
+                    attributes,
+                )
+            }
+        }
+
+        private fun check(name: String, self: Scriptable?) {
+            if (modern && self !== ctor) {
+                throw ScriptRuntime.typeErrorById("msg.incompat.call.details", name, self?.className ?: "undefined", "RegExp")
+            }
+        }
+    }
+
+    /** `RegExp.escape` (ECMAScript 2025, 22.2.5.1): a pattern that matches the string itself. */
+    private fun js_escape(value: Any?): String {
+        if (value !is CharSequence) throw ScriptRuntime.typeErrorById("msg.arg.not.string", ScriptRuntime.typeOf(value))
+        val text = value.toString()
+        val out = StringBuilder(text.length + 8)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate()) {
+                out.append(c).append(text[i + 1])
+                i += 2
+                continue
+            }
+            when {
+                // A digit or a letter at the start could go on from an escape before it, such as \1 or \c.
+                i == 0 && (c in '0'..'9' || c in 'a'..'z' || c in 'A'..'Z') -> appendHex(out, c)
+                c in "^$\\.*+?()[]{}|/" -> out.append('\\').append(c)
+                c == '\t' -> out.append("\\t")
+                c == '\n' -> out.append("\\n")
+                c == '\u000B' -> out.append("\\v")
+                c == '\u000C' -> out.append("\\f")
+                c == '\r' -> out.append("\\r")
+                c in ",-=<>#&!%:;@~'`\"" || c.isSurrogate() || ScriptRuntime.isJSWhitespaceOrLineTerminator(c.code) -> appendHex(out, c)
+                else -> out.append(c)
+            }
+            i++
+        }
+        return out.toString()
+    }
+
+    private fun appendHex(out: StringBuilder, c: Char) {
+        val hex = c.code.toString(16)
+        if (c.code <= 0xFF) out.append("\\x").append(hex.padStart(2, '0')) else out.append("\\u").append(hex.padStart(4, '0'))
     }
 
     private fun toStr(subStr: String?): String = subStr ?: ""
@@ -116,37 +165,41 @@ internal object NativeRegExpCtor {
     private fun toStr(subStr: SubString?): String = subStr?.toString() ?: ""
 
     private fun js_constructCall(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-        // RegExp(re) with no new flags hands back the same object.
-        if (args.isNotEmpty() && NativeRegExp.isInstance(args[0]) && (args.size == 1 || args[1] === Undefined.instance)) {
-            return args[0] as Scriptable
-        }
-        // So does RegExp(x) for any other x that IsRegExp counts, whose constructor is RegExp
-        // (ECMAScript 2015, 21.2.3.1 step 4), RegExp.prototype among them.
+        // RegExp(x) answers x itself when IsRegExp counts it, no flags are given, and its constructor is
+        // this function (ECMAScript 2025, 22.2.4.1, step 2).
         if (args.isNotEmpty() && (args.size == 1 || args[1] === Undefined.instance) &&
-            !NativeRegExp.isInstance(args[0]) && AbstractEcmaObjectOperations.isRegExp(cx, scope, args[0])
+            AbstractEcmaObjectOperations.isRegExp(cx, scope, args[0])
         ) {
             val pattern = args[0] as Scriptable
             val ctor = ScriptRuntime.getObjectProp(pattern, "constructor", cx, scope)
             if (ctor === ScriptableObject.getProperty(ScriptableObject.getTopLevelScope(scope), "RegExp")) return pattern
+            return create(cx, scope, args, isRegExp = true)
         }
         return js_construct(cx, scope, args)
     }
 
-    private fun js_construct(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable {
-        val re = NativeRegExpInstantiator.withLanguageVersion(cx.languageVersion)
-        var actual = args
-        // A pattern IsRegExp counts but that has no pattern of its own lends its source and flags.
-        if (args.isNotEmpty() && !NativeRegExp.isInstance(args[0]) && AbstractEcmaObjectOperations.isRegExp(cx, scope, args[0])) {
-            val pattern = args[0] as Scriptable
-            val source = ScriptRuntime.getObjectProp(pattern, "source", cx, scope)
-            val flags = if (args.size < 2 || args[1] === Undefined.instance) {
-                ScriptRuntime.getObjectProp(pattern, "flags", cx, scope)
-            } else {
-                args[1]
+    private fun js_construct(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable =
+        create(cx, scope, args, args.isNotEmpty() && AbstractEcmaObjectOperations.isRegExp(cx, scope, args[0]))
+
+    private fun create(cx: Context, scope: Scriptable, args: Array<Any?>, isRegExp: Boolean): Scriptable {
+        var pattern = if (args.isNotEmpty()) args[0] else Undefined.instance
+        var flags = if (args.size > 1) args[1] else Undefined.instance
+        if (NativeRegExp.isInstance(pattern)) {
+            val from = pattern as NativeRegExp
+            if (flags === Undefined.instance) {
+                return NativeRegExpInstantiator.withLanguageVersionScopeCompiled(cx.languageVersion, scope, from.re!!)
             }
-            actual = arrayOf(source, flags)
+            // A regexp plus flags is allowed from ES6 on, and rejected before it.
+            if (cx.languageVersion < Context.VERSION_ES6) throw ScriptRuntime.typeErrorById("msg.bad.regexp.compile")
+            pattern = from.re!!.source
+        } else if (isRegExp) {
+            // An object that only acts as a regexp lends its source and flags.
+            val from = pattern as Scriptable
+            pattern = ScriptRuntime.getObjectProp(from, "source", cx, scope)
+            if (flags === Undefined.instance) flags = ScriptRuntime.getObjectProp(from, "flags", cx, scope)
         }
-        re.compile(cx, scope, actual)
+        val re = NativeRegExpInstantiator.withLanguageVersion(cx.languageVersion)
+        re.initialize(cx, pattern, flags)
         ScriptRuntime.setBuiltinProtoAndParent(re, scope, TopLevel.Builtins.RegExp)
         return re
     }
