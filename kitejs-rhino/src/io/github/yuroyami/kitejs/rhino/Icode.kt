@@ -189,7 +189,14 @@ internal abstract class Icode {
         const val Icode_RESET_LEXICAL = Icode_INIT_LEXICAL_VAR - 1
         const val Icode_RESET_LEXICAL_VAR = Icode_RESET_LEXICAL - 1
 
-        const val MIN_ICODE = Icode_RESET_LEXICAL_VAR
+        // The value of a plain `__proto__: value` in an object literal, which sets the prototype.
+        const val Icode_LITERAL_PROTO = Icode_RESET_LEXICAL_VAR - 1
+
+        // super.x++ and super[x]++, with the operand byte of Icode_PROP_INC_DEC.
+        const val Icode_SUPER_PROP_INC_DEC = Icode_LITERAL_PROTO - 1
+        const val Icode_SUPER_ELEM_INC_DEC = Icode_SUPER_PROP_INC_DEC - 1
+
+        const val MIN_ICODE = Icode_SUPER_ELEM_INC_DEC
 
         // The steps of Icode_DESTRUCTURE.
         const val DESTRUCTURE_OPEN = 0
@@ -363,6 +370,9 @@ internal abstract class Icode {
             Icode_INIT_LEXICAL_VAR -> "INIT_LEXICAL_VAR"
             Icode_RESET_LEXICAL -> "RESET_LEXICAL"
             Icode_RESET_LEXICAL_VAR -> "RESET_LEXICAL_VAR"
+            Icode_LITERAL_PROTO -> "LITERAL_PROTO"
+            Icode_SUPER_PROP_INC_DEC -> "SUPER_PROP_INC_DEC"
+            Icode_SUPER_ELEM_INC_DEC -> "SUPER_ELEM_INC_DEC"
             Icode_ENUM_CLOSE -> "ENUM_CLOSE"
                 // An icode with no name.
                 else -> throw IllegalStateException(bytecode.toString())

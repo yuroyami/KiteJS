@@ -49,6 +49,12 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
         pushValue(value)
     }
 
+    /** The value of a plain `__proto__: value`, which becomes the prototype of the object. */
+    internal fun pushPrototype(value: Any?) {
+        getterSettersField[index] = PROTOTYPE
+        pushValue(value)
+    }
+
     public fun pushKey(key: Any?) {
         keysField!![index] = if (key is Symbol) key else ScriptRuntime.toString(key)
     }
@@ -185,6 +191,9 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
     }
 
     public companion object {
+        /** In [getterSetters], next to -1 for a getter and 1 for a setter: the value is the prototype. */
+        internal const val PROTOTYPE: Int = 2
+
         public fun create(cx: Context, ids: Array<Any?>?): NewLiteralStorage =
             if (cx.languageVersion >= Context.VERSION_ES6) NameInference(ids, -1, false) else NoInference(ids, -1, false)
 

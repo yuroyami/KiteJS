@@ -670,7 +670,8 @@ public class Interpreter : Evaluator {
                 Icode_GOSUB, Token.GOTO, Token.IFEQ, Token.IFNE, Icode_IFEQ_POP, Icode_IF_NULL_UNDEF, Icode_IF_NOT_NULL_UNDEF, Icode_LEAVEDQ -> return 1 + 2
                 Icode_CALLSPECIAL, Icode_CALLSPECIAL_OPTIONAL -> return 1 + 1 + 1 + 2
                 Token.CATCH_SCOPE -> return 1 + 1
-                Icode_VAR_INC_DEC, Icode_NAME_INC_DEC, Icode_PROP_INC_DEC, Icode_ELEM_INC_DEC, Icode_REF_INC_DEC -> return 1 + 1
+                Icode_VAR_INC_DEC, Icode_NAME_INC_DEC, Icode_PROP_INC_DEC, Icode_ELEM_INC_DEC, Icode_REF_INC_DEC,
+                Icode.Icode_SUPER_PROP_INC_DEC, Icode.Icode_SUPER_ELEM_INC_DEC -> return 1 + 1
                 Icode_SHORTNUMBER -> return 1 + 2
                 Icode_INTNUMBER -> return 1 + 4
                 Icode_REG_IND1 -> return 1 + 1
@@ -772,7 +773,10 @@ public class Interpreter : Evaluator {
                 val generatorState = GeneratorState(operation, value)
                 if (operation == NativeGenerator.GENERATOR_CLOSE) {
                     try {
-                        return interpretLoop(cx, activeFrame, generatorState)
+                        val result = interpretLoop(cx, activeFrame, generatorState)
+                        // A finally block that returns or leaves a loop ends the body normally.
+                        if (frame.fnOrScript.descriptor!!.isES6Generator) generatorState.returnedException?.let { throw it }
+                        return result
                     } catch (e: NativeGenerator.GeneratorClosedException) {
                         throw e
                     } catch (e: RuntimeException) {
@@ -1190,6 +1194,7 @@ public class Interpreter : Evaluator {
                     return null
                 }
                 Icode_DUP2 -> {
+                    if (stack[state.stackTop] is Scriptable) convertSharedKey(stack, state.stackTop)
                     stack[state.stackTop + 1] = stack[state.stackTop - 1]
                     sDbl[state.stackTop + 1] = sDbl[state.stackTop - 1]
                     stack[state.stackTop + 2] = stack[state.stackTop]
@@ -1660,6 +1665,15 @@ public class Interpreter : Evaluator {
         }
 
         /**
+         * `o[k] += v` reads and writes with one key, so an object as the key becomes a string or
+         * symbol before both. A base that is undefined or null fails first, without the conversion.
+         */
+        private fun convertSharedKey(stack: Array<Any?>, top: Int) {
+            val base = stack[top - 1]
+            if (base != null && !Undefined.isUndefined(base) && !Undefined.isUndefined(stack[top])) stack[top] = ScriptRuntime.toPropertyKey(stack[top])
+        }
+
+        /**
          * The second half of the dispatch. The two exist because HotSpot refuses to JIT-compile a
          * method over 8000 bytecodes, and one `when` over every opcode lands well past that, which
          * leaves the whole interpreter running interpreted.
@@ -2033,6 +2047,26 @@ public class Interpreter : Evaluator {
                     val value = stack[state.stackTop]
                     --state.stackTop
                     (stack[state.stackTop] as NewLiteralStorage).pushSetter(value)
+                    return null
+                }
+                Icode.Icode_SUPER_PROP_INC_DEC -> {
+                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, thisValue(frame), frame.idata.itsICode[frame.pc].toInt())
+                    ++frame.pc
+                    return null
+                }
+                Icode.Icode_SUPER_ELEM_INC_DEC -> {
+                    var id = stack[state.stackTop]
+                    if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    --state.stackTop
+                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], ScriptRuntime.toPropertyKey(id), cx, frame.scope!!, thisValue(frame), frame.idata.itsICode[frame.pc].toInt())
+                    ++frame.pc
+                    return null
+                }
+                Icode.Icode_LITERAL_PROTO -> {
+                    var value = stack[state.stackTop]
+                    if (value === DBL_MRK) value = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    --state.stackTop
+                    (stack[state.stackTop] as NewLiteralStorage).pushPrototype(value)
                     return null
                 }
                 Icode_LITERAL_KEY_SET -> {

@@ -710,31 +710,35 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                 child = child.next!!
                 val property = child.string!!
                 child = child.next!!
+                val isSuper = node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1
                 if (type == Token.SETPROP_OP) {
                     addIcode(Icode_DUP)
                     stackChange(1)
-                    addStringOp(Token.GETPROP, property)
+                    addStringOp(if (isSuper) Token.GETPROP_SUPER else Token.GETPROP, property)
                     stackChange(-1)
                 }
-                visitExpression(child, 0)
-                addStringOp(if (node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1) Token.SETPROP_SUPER else Token.SETPROP, property)
+                val skipped = visitAssignedValue(child, type == Token.SETPROP_OP)
+                addStringOp(if (isSuper) Token.SETPROP_SUPER else Token.SETPROP, property)
                 stackChange(-1)
+                finishLogicalAssignment(skipped, 1)
             }
             Token.SETELEM, Token.SETELEM_OP -> {
                 visitExpression(child!!, 0)
                 child = child.next!!
                 visitExpression(child, 0)
                 child = child.next!!
+                val isSuper = node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1
                 if (type == Token.SETELEM_OP) {
                     addIcode(Icode_DUP2)
                     stackChange(2)
-                    addToken(Token.GETELEM)
+                    addToken(if (isSuper) Token.GETELEM_SUPER else Token.GETELEM)
                     stackChange(-1)
                     stackChange(-1)
                 }
-                visitExpression(child, 0)
-                addToken(if (node.getIntProp(Node.SUPER_PROPERTY_ACCESS, 0) == 1) Token.SETELEM_SUPER else Token.SETELEM)
+                val skipped = visitAssignedValue(child, type == Token.SETELEM_OP)
+                addToken(if (isSuper) Token.SETELEM_SUPER else Token.SETELEM)
                 stackChange(-2)
+                finishLogicalAssignment(skipped, 2)
             }
             Token.SET_REF, Token.SET_REF_OP -> {
                 visitExpression(child!!, 0)
@@ -745,9 +749,10 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
                     addToken(Token.GET_REF)
                     stackChange(-1)
                 }
-                visitExpression(child, 0)
+                val skipped = visitAssignedValue(child, type == Token.SET_REF_OP)
                 addToken(Token.SET_REF)
                 stackChange(-1)
+                finishLogicalAssignment(skipped, 1)
             }
             Token.STRICT_SETNAME, Token.SETNAME -> {
                 val name = child!!.string!!
@@ -917,6 +922,43 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
         if (savedStackDepth + 1 != stackDepth) throw Kit.codeBug()
     }
 
+    /**
+     * The value of an assignment. For `a.b ||= c`, `&&=` and `??=`, whose [value] is the operator
+     * on the property's old value and `c`, this tests the old value and jumps over `c` and the
+     * store when it stays (ECMA-262, 13.15.2). Upstream wrote the old value back.
+     * Returns where that jump is, or -1.
+     */
+    private fun visitAssignedValue(value: Node, compound: Boolean): Int {
+        val type = value.type
+        if (!compound || type != Token.OR && type != Token.AND && type != Token.NULLISH_COALESCING) {
+            visitExpression(value, 0)
+            return -1
+        }
+        visitExpression(value.firstChild!!, 0) // USE_STACK, the old value
+        addIcode(Icode_DUP)
+        stackChange(1)
+        val jump = iCodeTop
+        addGotoOp(if (type == Token.OR) Token.IFEQ else if (type == Token.AND) Token.IFNE else Icode_IF_NOT_NULL_UNDEF)
+        stackChange(-1)
+        addIcode(Icode_POP)
+        stackChange(-1)
+        visitExpression(value.lastChild!!, 0)
+        return jump
+    }
+
+    /** After the store: where the jump over it lands, with [operands] and the old value on the stack. */
+    private fun finishLogicalAssignment(skipped: Int, operands: Int) {
+        if (skipped < 0) return
+        val stored = iCodeTop
+        addGotoOp(Token.GOTO)
+        resolveForwardGoto(skipped)
+        repeat(operands) {
+            addIcode(Icode_SWAP)
+            addIcode(Icode_POP)
+        }
+        resolveForwardGoto(stored)
+    }
+
     private fun addNumber(num: Double) {
         val inum = num.toInt()
         if (inum.toDouble() == num) {
@@ -1060,40 +1102,15 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
         val obj = child.firstChild!!
         visitExpression(obj, 0)
         when (childType) {
-            Token.GETPROP -> addStringOp(Token.GETPROP_SUPER, obj.next!!.string!!)
+            Token.GETPROP -> addStringOp(Icode.Icode_SUPER_PROP_INC_DEC, obj.next!!.string!!)
             Token.GETELEM -> {
                 visitExpression(obj.next!!, 0)
-                addToken(Token.GETELEM_SUPER)
+                addIcode(Icode.Icode_SUPER_ELEM_INC_DEC)
                 stackChange(-1)
             }
             else -> throw badTree(node)
         }
-        if ((incrDecrMask and Node.POST_FLAG) != 0) {
-            addIcode(Icode_DUP)
-            stackChange(1)
-        }
-        addToken(Token.SUPER)
-        stackChange(1)
-        addIcode(Icode_SWAP)
-        addIcode(Icode_ONE)
-        stackChange(1)
-        addToken(if ((incrDecrMask and Node.DECR_FLAG) == 0) Token.ADD else Token.SUB)
-        stackChange(-1)
-        when (childType) {
-            Token.GETPROP -> {
-                addStringOp(Token.SETPROP_SUPER, obj.next!!.string!!)
-                stackChange(-1)
-            }
-            Token.GETELEM -> {
-                visitExpression(obj.next!!, 0)
-                addToken(Token.SETELEM_SUPER)
-                stackChange(-2)
-            }
-        }
-        if ((incrDecrMask and Node.POST_FLAG) != 0) {
-            addIcode(Icode_POP)
-            stackChange(-1)
-        }
+        addUint8(incrDecrMask)
     }
 
     private fun visitLiteral(node: Node, child: Node?) {
@@ -1389,7 +1406,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
             }
             Token.METHOD -> {
                 visitExpression(child.firstChild!!, 0)
-                addIcode(Icode_LITERAL_SET)
+                addIcode(if (child.getIntProp(Node.SETS_PROTOTYPE_PROP, 0) == 1) Icode.Icode_LITERAL_PROTO else Icode_LITERAL_SET)
             }
             else -> {
                 visitExpression(child, 0)

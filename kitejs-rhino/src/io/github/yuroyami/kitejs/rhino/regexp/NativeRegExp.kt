@@ -14,6 +14,7 @@ import io.github.yuroyami.kitejs.rhino.LimitedText
 import io.github.yuroyami.kitejs.rhino.Messages
 import io.github.yuroyami.kitejs.rhino.NativeArray
 import io.github.yuroyami.kitejs.rhino.NativeObject
+import io.github.yuroyami.kitejs.rhino.NativeProxy
 import io.github.yuroyami.kitejs.rhino.RhinoInternals
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
 import io.github.yuroyami.kitejs.rhino.ScriptRuntimeES6
@@ -424,7 +425,21 @@ public open class NativeRegExp : IdScriptableObject {
     private fun isUntouched(regexp: NativeRegExp): Boolean =
         !regexp.isPrototype && (regexp.lastIndexAttr and READONLY) == 0 &&
             // A lastIndex that is an object runs a script when it is read, which can change the regexp.
-            regexp.lastIndex is Number && isBuiltinExec(getProperty(regexp, "exec"))
+            regexp.lastIndex is Number && hasBuiltinExec(regexp)
+
+    /** Looks at `exec` without running a script, since the specification reads `flags` first. */
+    private fun hasBuiltinExec(regexp: NativeRegExp): Boolean {
+        var holder: Scriptable? = regexp
+        while (holder != null) {
+            if (holder !is ScriptableObject || holder is NativeProxy) return false
+            if (holder.has("exec", holder)) {
+                val getter = holder.getGetterOrSetter("exec", 0, holder, false)
+                return (getter == null || getter === Undefined.instance) && isBuiltinExec(holder.get("exec", holder))
+            }
+            holder = holder.prototype
+        }
+        return false
+    }
 
     private fun js_SymbolReplaceFast(cx: Context, scope: Scriptable, thisObj: NativeRegExp, args: Array<Any?>): Any? {
         val s = ScriptRuntime.toString(if (args.isNotEmpty()) args[0] else Undefined.instance)

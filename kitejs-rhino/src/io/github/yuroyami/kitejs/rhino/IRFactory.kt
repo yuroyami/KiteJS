@@ -115,8 +115,15 @@ public class IRFactory(
         }
     }
 
+    /** The statements of the script that make its value undefined before they run. */
+    private var completionResets: Set<AstNode> = emptySet()
+
+    private fun resetCompletion(): Node = Node(Token.EXPR_RESULT, Node(Token.UNDEFINED))
+
     private fun transform(node: AstNode): Node {
+        val reset = completionResets.isNotEmpty() && node in completionResets
         val result = transformNode(node)
+        if (reset) return Node(Token.BLOCK, resetCompletion(), result)
         // A chain boundary encloses every continued access/call, including nonoptional links.
         return if (node.getIntProp(Node.OPTIONAL_CHAINING, 0) == Node.OPTIONAL_CHAIN_ROOT) Node(Token.QUESTION_DOT, result) else result
     }
@@ -586,8 +593,13 @@ public class IRFactory(
         val savedScope = parser.currentScope
         parser.currentScope = loop
         try {
-            if (loop.initializer!!.type == Token.LET && parser.compilerEnv.languageVersion >= Context.VERSION_ES6) {
-                loop.iterationBindings = loop.symbolTable?.values?.filter { it.declType == Token.LET }?.map { it.name!! }
+            val freshBindings = loop.initializer!!.type == Token.LET && parser.compilerEnv.languageVersion >= Context.VERSION_ES6
+            var initClosures = false
+            if (freshBindings) {
+                loop.initializer!!.visit { n ->
+                    if (n is FunctionNode || n is FunctionCall) initClosures = true
+                    !initClosures
+                }
             }
             // The names a const head destructures belong to the loop as well.
             val savedBlockScopedConst = parser.blockScopedConst
@@ -597,10 +609,12 @@ public class IRFactory(
             } finally {
                 parser.blockScopedConst = savedBlockScopedConst
             }
+            // Read now, because the names of a pattern are declared while it is transformed.
+            if (freshBindings) loop.iterationBindings = loop.symbolTable?.values?.filter { it.declType == Token.LET }?.map { it.name!! }
             val test = transform(loop.condition!!)
             val incr = transform(loop.increment!!)
             val body = transform(loop.body!!)
-            return createFor(loop, init, test, incr, body)
+            return createFor(loop, init, test, incr, body, initClosures)
         } finally {
             parser.currentScope = savedScope
         }
@@ -1079,6 +1093,9 @@ public class IRFactory(
                         right = createUnary(Token.SET, right)
                     } else if (prop.isNormalMethod) {
                         right = createUnary(Token.METHOD, right)
+                    } else if (prop.setsPrototype) {
+                        right = Node(Token.METHOD, right)
+                        right.putIntProp(Node.SETS_PROTOTYPE_PROP, 1)
                     }
                     object_.addChildToBack(right)
                 }
@@ -1167,6 +1184,7 @@ public class IRFactory(
         if (parser.currentScope != null) Kit.codeBug()
         parser.currentScope = node
         outerScopeIsStrict = node.isInStrictMode
+        if (parser.compilerEnv.completionResets && parser.compilerEnv.languageVersion >= Context.VERSION_ES6) completionResets = CompletionValues.of(node)
         val body = Node(Token.BLOCK)
         for (kid in node) {
             body.addChildToBack(transform(kid as AstNode))
@@ -2154,7 +2172,7 @@ public class IRFactory(
             }
         }
 
-        private fun createFor(loop: Scope, init: Node, test: Node, incr: Node, body: Node): Node {
+        private fun createFor(loop: Scope, init: Node, test: Node, incr: Node, body: Node, initClosures: Boolean): Node {
             if (init.type == Token.CONST) {
                 // for (const i = s; ...): the const belongs to a block around the loop, and is
                 // bound afresh each time the loop starts.
@@ -2166,8 +2184,18 @@ public class IRFactory(
                 block.addChildToBack(createLoop(loop, LOOP_FOR, body, test, Node(Token.EMPTY), incr))
                 return block
             }
+            if (init.type == Token.LET && loop.iterationBindings != null) {
+                // for (let i = s; ...): s is evaluated where i is in scope (ECMA-262, 14.7.4.2).
+                val block = Scope.splitScope(loop)
+                loop.parentScope = block
+                block.addChildToBack(init)
+                // A closure s makes keeps the first bindings, which the loop does not change.
+                if (initClosures) block.addChildToBack(Node(Token.EMPTY).also { it.iterationBindings = loop.iterationBindings })
+                block.addChildToBack(createLoop(loop, LOOP_FOR, body, test, Node(Token.EMPTY), incr))
+                return block
+            }
             if (init.type == Token.LET) {
-                // Rewrite "for (let i=s; i < N; i++)..." as "let (i=s) { for (; i < N; i++)..."
+                // JavaScript 1.7. Rewrite "for (let i=s; i < N; i++)..." as "let (i=s) { for (; i < N; i++)..."
                 // so that "s" is evaluated outside the scope of the for.
                 val let = Scope.splitScope(loop)
                 let.type = Token.LET

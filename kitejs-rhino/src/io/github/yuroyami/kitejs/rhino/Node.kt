@@ -837,6 +837,9 @@ public open class Node : Iterable<Node> {
         // The port's own: a const a loop declares, given its value afresh on every pass.
         internal const val FRESH_CONST_PROP: Int = 33
 
+        /** On the value of a plain `__proto__: value` in an object literal, which sets the prototype. */
+        internal const val SETS_PROTOTYPE_PROP: Int = 47
+
         /**
          * On a class: [CLASS_HAS_HERITAGE] and [CLASS_HAS_BINDING]. On a class element:
          * [CLASS_STATIC] and [CLASS_NAMED_INITIALIZER].
@@ -973,6 +976,7 @@ public open class Node : Iterable<Node> {
             SUPER_PROPERTY_ACCESS -> "super_property_access"
             NUMBER_OF_SPREAD -> "number_of_spread"
             FRESH_CONST_PROP -> "fresh_const"
+            SETS_PROTOTYPE_PROP -> "sets_prototype"
             CLASS_FLAGS_PROP -> "class_flags"
             SUPER_CALL_PROP -> "super_call"
             PRIVATE_NAMES_PROP -> "private_names"

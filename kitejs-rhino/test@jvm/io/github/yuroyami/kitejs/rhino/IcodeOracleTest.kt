@@ -160,10 +160,13 @@ class IcodeOracleTest {
         // Upstream has no temporal dead zone, so the port compiles without its stores (#137).
         val cx = Context.getContext()
         cx.lexicalDeadZones = false
+        // Nor does it reset the value of a script (#243).
+        cx.completionResets = false
         val script = try {
             cx.compileString(source, "corpus.js", 1) as JSScript
         } finally {
             cx.lexicalDeadZones = true
+            cx.completionResets = true
         }
         val sb = StringBuilder()
         renderPorted(script.descriptor, sb, 0)
@@ -235,9 +238,10 @@ class IcodeOracleTest {
             val e = expected.getOrThrow()
             val a = actual.getOrThrow()
             if (file.name == "let-const.js") {
-                // The port's fresh environment for each pass of a classic for(let) adds exactly two iteration-environment instructions and their names.
+                // The port's fresh environment for each pass of a classic for(let) adds exactly two iteration-environment instructions and their names,
+                // and its initializer runs in the scope of the loop (#234), which takes the string g before h.
                 // The IR oracle checks their positions; fixed V8 controls check the closures.
-                fun metadata(text: String) = text.lines().filterNot { it.startsWith("icode=") || it.startsWith("literals=") }
+                fun metadata(text: String) = text.lines().filterNot { it.startsWith("icode=") || it.startsWith("literals=") }.joinToString("\n").replace("f|h|g", "f|g|h")
                 assertEquals(metadata(e), metadata(a))
                 assertEquals(e.lines().single { it.startsWith("literals=") } + "|ids[g]|ids[g]", a.lines().single { it.startsWith("literals=") })
                 assertTrue(e != a)
@@ -253,6 +257,13 @@ class IcodeOracleTest {
                 // The port's ordered parameter initialization deliberately changes activation, temporaries and parameter instructions.
                 assertEquals(parameterMetadata(e), parameterMetadata(a))
                 assertTrue(e != a)
+                continue
+            }
+            if (file.name == "assignments.js") {
+                // A logical assignment that keeps the old value jumps over the store (#232); upstream writes the value back.
+                val skips = Regex("-1,(7|6|-84),0,5,-4,-59,-49,37,")
+                assertEquals(3, skips.findAll(e).count())
+                assertEquals(skips.replace(e) { "-1,${it.groupValues[1]},0,10,-4,-59,-49,37,5,0,5,-3,-4," }, a)
                 continue
             }
             if (file.name == "functions.js") {
@@ -362,6 +373,12 @@ class IcodeOracleTest {
                 val script = Context.getContext().compileString(source, "block-functions.js", 1) as JSScript
                 assertEquals(setOf("f"), script.descriptor.annexBOnlyVarNames)
                 assertEquals(io.github.yuroyami.kitejs.rhino.ast.FunctionNode.FUNCTION_EXPRESSION, script.descriptor.getFunction(0).functionType)
+                continue
+            }
+            if (source == "var o = { __proto__: p }") {
+                // The one key that sets the prototype has an instruction of its own (#238).
+                assertEquals(e.replace("-49,44,-36,73", "-49,44,${Icode.Icode_LITERAL_PROTO},73"), a)
+                assertTrue(e != a)
                 continue
             }
             if (source == "x = function named() { return named }") {

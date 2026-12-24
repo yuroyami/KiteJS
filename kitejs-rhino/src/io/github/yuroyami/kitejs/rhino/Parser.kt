@@ -5176,6 +5176,7 @@ public class Parser(
         }
         val objJsdocNode = getAndResetJsDoc()
         var commaAfterSpread = false
+        var setsPrototype = false
         commaLoop@ while (true) {
             var propertyName: String? = null
             var entryKind = PROP_ENTRY
@@ -5282,7 +5283,13 @@ public class Parser(
                     }
                 } else {
                     firstName.jsDocNode = jsdocNode
-                    elems.add(plainProperty(firstName, tt))
+                    val property = plainProperty(firstName, tt)
+                    elems.add(property)
+                    if (property.setsPrototype) {
+                        // Two of them are allowed in a pattern only (ECMA-262, B.3.1).
+                        if (setsPrototype && coverInitializer < 0) coverInitializer = firstName.position
+                        setsPrototype = true
+                    }
                 }
                 if (pname is GeneratorMethodDefinition && entryKind != METHOD_ENTRY) {
                     reportError("msg.bad.prop")
@@ -5464,6 +5471,8 @@ public class Parser(
         val pn = ObjectProperty()
         patternPossible = true
         pn.setKeyAndValue(property, assignExpr())
+        pn.setsPrototype = compilerEnv.languageVersion >= Context.VERSION_ES6 && property !is ComputedPropertyKey &&
+            getPropKey(property) == "__proto__"
         return pn
     }
 

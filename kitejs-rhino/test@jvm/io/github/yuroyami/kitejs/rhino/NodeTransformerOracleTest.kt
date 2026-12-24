@@ -52,6 +52,8 @@ class NodeTransformerOracleTest {
         env.languageVersion = version
         // Upstream has no temporal dead zone, so the port transforms without its stores (#137).
         env.lexicalDeadZones = false
+        // Nor does it reset the value of a script (#243).
+        env.completionResets = false
         val ast = Parser(env).parse(source, "corpus.js", 1)
         val tree = IRFactory(env, "corpus.js", source, env.errorReporter).transformTree(ast)!!
         NodeTransformer().transform(tree, env)
@@ -104,6 +106,10 @@ class NodeTransformerOracleTest {
             }
             compared++
             if (file.name == "optional-chaining.js") continue // Its corrected structure is checked by portedTransformed.
+            if (portedVersion >= Context.VERSION_ES6 && file.name == "let-const.js") {
+                BlockFunctionOracleExpectations.assertSameUpToTheLoop(expected.getOrThrow(), actual.getOrThrow())
+                continue
+            }
             if (portedVersion >= Context.VERSION_ES6 && file.name == "destructuring.js") {
                 // Patterns iterate and check their value (#81, #96); DestructuringIteratorTest
                 // checks them against fixed Node results.
@@ -159,6 +165,10 @@ class NodeTransformerOracleTest {
             }
             if (actual.isFailure) {
                 failures.add("${file.name}: the port threw ${actual.exceptionOrNull()}")
+                continue
+            }
+            if (file.name == "let-const.js") {
+                BlockFunctionOracleExpectations.assertSameUpToTheLoop(expected.getOrThrow(), actual.getOrThrow())
                 continue
             }
             if (file.name == "destructuring.js") {

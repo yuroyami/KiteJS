@@ -35,6 +35,9 @@ public open class Context internal constructor(public val factory: ContextFactor
      * oracle tests that compare the compiler's output with upstream Rhino, which has none, turn it off.
      */
     internal var lexicalDeadZones: Boolean = true
+
+    /** Off only for the tests that compare compiled scripts with upstream, which keeps a stale completion value (#243). */
+    internal var completionResets: Boolean = true
     /** Realm of the running script or built-in, independently of the outermost caller. */
     internal var currentRealm: Scriptable? = null
 

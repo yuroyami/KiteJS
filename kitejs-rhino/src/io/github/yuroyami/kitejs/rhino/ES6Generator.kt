@@ -19,7 +19,10 @@ public class ES6Generator : ScriptableObject {
     private var lineSource: String? = null
     private var lineNumber: Int = 0
     private var state: State = State.SUSPENDED_START
-    private var delegee: Any? = null
+
+    /** The iterator of the `yield*` the body is in, and its `next`, which is read only once. */
+    private var delegee: Scriptable? = null
+    private var delegeeNext: Any? = null
 
     /** Only for building the prototype object. */
     private constructor() : super()
@@ -41,81 +44,87 @@ public class ES6Generator : ScriptableObject {
 
     // ---- The delegee side, which is everything after a yield* ---------------------------------
 
-    private fun resumeDelegee(cx: Context, scope: Scriptable, value: Any?): Scriptable {
-        try {
-            // Only pass an argument to next() when there is one to pass.
-            val nextArgs: Array<Any?> = if (Undefined.isUndefined(value)) ScriptRuntime.emptyArgs else arrayOf(value)
-            val nextFn = ScriptRuntime.getPropAndThis(delegee, ES6Iterator.NEXT_METHOD, cx, scope)!!
-            val nr = nextFn.call(cx, scope, nextArgs)
-
-            val nextResult = ensureScriptable(nr)
-            if (ScriptRuntime.isIteratorDone(cx, nextResult)) {
-                delegee = null
-                return resumeLocal(cx, scope, getProperty(nextResult, ES6Iterator.VALUE_PROPERTY))
-            }
-            return nextResult
-        } catch (re: RhinoException) {
-            // Anything the delegee throws, including a missing method, belongs to the generator.
-            delegee = null
-            return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re)
+    private fun resumeDelegee(cx: Context, scope: Scriptable, value: Any?): Scriptable =
+        delegateCall(cx, scope, NativeGenerator.GENERATOR_SEND) {
+            val next = delegeeNext as? Callable
+                ?: throw ScriptRuntime.typeErrorById("msg.isnt.function", ES6Iterator.NEXT_METHOD, ScriptRuntime.typeOf(delegeeNext))
+            next.call(cx, scope, delegee, arrayOf(value))
         }
-    }
 
-    private fun resumeDelegeeThrow(cx: Context, scope: Scriptable, value: Any?): Scriptable {
-        var returnCalled = false
-        try {
-            val throwFn = ScriptRuntime.getPropAndThis(delegee, "throw", cx, scope)!!
-            val throwResult = throwFn.call(cx, scope, arrayOf(value))
-
-            if (ScriptRuntime.isIteratorDone(cx, throwResult)) {
-                try {
-                    returnCalled = true
-                    callReturnOptionally(cx, scope, Undefined.instance)
-                } finally {
-                    delegee = null
-                }
-                return resumeLocal(cx, scope, ScriptRuntime.getObjectProp(throwResult, ES6Iterator.VALUE_PROPERTY, cx, scope))
+    private fun resumeDelegeeThrow(cx: Context, scope: Scriptable, value: Any?): Scriptable =
+        delegateCall(cx, scope, NativeGenerator.GENERATOR_SEND) {
+            val method = delegeeMethod(cx, scope, "throw")
+            if (method == null) {
+                // The iterator cannot take the error, so it is closed, and the body gets an error of its own.
+                delegeeMethod(cx, scope, ES6Iterator.RETURN_METHOD)?.let { requireResult(it.call(cx, scope, delegee, ScriptRuntime.emptyArgs)) }
+                throw ScriptRuntime.typeErrorById("msg.iterator.no.throw")
             }
-            return ensureScriptable(throwResult)
-        } catch (re: RhinoException) {
-            try {
-                if (!returnCalled) {
-                    try {
-                        callReturnOptionally(cx, scope, Undefined.instance)
-                    } catch (re2: RhinoException) {
-                        return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re2)
-                    }
-                }
-            } finally {
-                delegee = null
-            }
-            return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re)
+            method.call(cx, scope, delegee, arrayOf(value))
         }
-    }
 
     private fun resumeDelegeeReturn(cx: Context, scope: Scriptable, value: Any?): Scriptable {
-        try {
-            // A missing "return" is not an error, and neither is one that answers undefined.
-            val retResult = callReturnOptionally(cx, scope, value)
-            if (retResult != null && !Undefined.isUndefined(retResult)) {
-                if (ScriptRuntime.isIteratorDone(cx, retResult)) {
-                    delegee = null
-                    return resumeAbruptLocal(
-                        cx,
-                        scope,
-                        NativeGenerator.GENERATOR_CLOSE,
-                        ScriptRuntime.getObjectPropNoWarn(retResult, ES6Iterator.VALUE_PROPERTY, cx, scope),
-                    )
-                }
-                // Not done after all.
-                return ensureScriptable(retResult)
-            }
-            delegee = null
-            return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_CLOSE, value)
+        checkNotRunning()
+        val method = try {
+            whileDelegating { delegeeMethod(cx, scope, ES6Iterator.RETURN_METHOD) }
         } catch (re: RhinoException) {
             delegee = null
             return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re)
         }
+        if (method == null) {
+            delegee = null
+            return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_CLOSE, value)
+        }
+        return delegateCall(cx, scope, NativeGenerator.GENERATOR_CLOSE) { method.call(cx, scope, delegee, arrayOf(value)) }
+    }
+
+    /**
+     * Makes a [call] of the inner iterator (ECMA-262, 15.5.5, `yield*`). A result that is not
+     * done goes to the caller as it is. The value of one that is done resumes the body with [doneOperation], and
+     * an error is thrown into the body.
+     */
+    private inline fun delegateCall(cx: Context, scope: Scriptable, doneOperation: Int, call: () -> Any?): Scriptable {
+        checkNotRunning()
+        val value = try {
+            whileDelegating {
+                val result = requireResult(call())
+                if (!ScriptRuntime.isIteratorDone(cx, result)) return result
+                ScriptRuntime.getObjectPropNoWarn(result, ES6Iterator.VALUE_PROPERTY, cx, scope)
+            }
+        } catch (re: RhinoException) {
+            delegee = null
+            return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re)
+        }
+        delegee = null
+        return if (doneOperation == NativeGenerator.GENERATOR_SEND) resumeLocal(cx, scope, value)
+        else resumeAbruptLocal(cx, scope, doneOperation, value)
+    }
+
+    /** The generator counts as running while the inner iterator does. */
+    private inline fun <T> whileDelegating(body: () -> T): T {
+        state = State.EXECUTING
+        try {
+            return body()
+        } finally {
+            state = State.SUSPENDED_YIELD
+        }
+    }
+
+    private fun checkNotRunning() {
+        if (state == State.EXECUTING) throw ScriptRuntime.typeErrorById("msg.generator.executing")
+    }
+
+    private fun requireResult(result: Any?): Scriptable {
+        if (result !is Scriptable || !ScriptRuntime.isObject(result)) {
+            throw ScriptRuntime.typeErrorById("msg.iterator.result.not.object", ScriptRuntime.toString(result))
+        }
+        return result
+    }
+
+    /** GetMethod: null for a method that is undefined or null. */
+    private fun delegeeMethod(cx: Context, scope: Scriptable, name: String): Callable? {
+        val method = ScriptRuntime.getObjectPropNoWarn(delegee, name, cx, scope)
+        if (method == null || Undefined.isUndefined(method)) return null
+        return method as? Callable ?: throw ScriptRuntime.typeErrorById("msg.isnt.function", name, ScriptRuntime.typeOf(method))
     }
 
     // ---- The generator's own body --------------------------------------------------------------
@@ -235,25 +244,16 @@ public class ES6Generator : ScriptableObject {
      */
     private fun delegate(cx: Context, scope: Scriptable, request: YieldStarResult): Scriptable {
         try {
-            delegee = ScriptRuntime.callIterator(request.result, cx, scope)
+            whileDelegating {
+                val iterator = requireResult(ScriptRuntime.callIterator(request.result, cx, scope))
+                delegeeNext = ScriptRuntime.getObjectPropNoWarn(iterator, ES6Iterator.NEXT_METHOD, cx, scope)
+                delegee = iterator
+            }
         } catch (re: RhinoException) {
             return resumeAbruptLocal(cx, scope, NativeGenerator.GENERATOR_THROW, re)
         }
         // The spec says the first value handed to the delegee is undefined.
         return resumeDelegee(cx, scope, Undefined.instance)
-    }
-
-    /** Calls the delegee's `return` when it has one. A missing or nullish one is not an error. */
-    private fun callReturnOptionally(cx: Context, scope: Scriptable, value: Any?): Any? {
-        val retArgs: Array<Any?> = if (Undefined.isUndefined(value)) ScriptRuntime.emptyArgs else arrayOf(value)
-        val retFnObj = ScriptRuntime.getObjectPropNoWarn(delegee, ES6Iterator.RETURN_METHOD, cx, scope)
-        if (retFnObj != null && !Undefined.isUndefined(retFnObj)) {
-            if (retFnObj !is Callable) {
-                throw ScriptRuntime.typeErrorById("msg.isnt.function", ES6Iterator.RETURN_METHOD, ScriptRuntime.typeOf(retFnObj))
-            }
-            return retFnObj.call(cx, scope, ensureScriptable(delegee), retArgs)
-        }
-        return null
     }
 
     private enum class State {

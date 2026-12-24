@@ -118,10 +118,14 @@ public class CompilerEnvirons {
         activationNames = cx.activationNames
         generateObserverCount = cx.isGenerateObserverCount
         lexicalDeadZones = cx.lexicalDeadZones
+        completionResets = cx.completionResets
     }
 
     /** Whether lexical bindings get a temporal dead zone: from ES6 on, unless an oracle test turns it off (#137). */
     internal var lexicalDeadZones: Boolean = true
+
+    /** Whether a script forgets its value at a statement without one, see [CompletionValues]. */
+    internal var completionResets: Boolean = true
 
     internal val hasLexicalDeadZones: Boolean get() = lexicalDeadZones && languageVersion >= Context.VERSION_ES6
 

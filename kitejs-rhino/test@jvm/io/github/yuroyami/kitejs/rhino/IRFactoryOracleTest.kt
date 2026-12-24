@@ -42,6 +42,8 @@ class IRFactoryOracleTest {
     private fun portedIr(source: String, version: Int, iterationFixture: Boolean = false): String {
         val env = CompilerEnvirons()
         env.languageVersion = version
+        // Upstream does not reset the value of a script (#243).
+        env.completionResets = false
         val ast = Parser(env).parse(source, "corpus.js", 1)
         val irf = IRFactory(env, "corpus.js", source, env.errorReporter)
         val tree = irf.transformTree(ast)
@@ -77,7 +79,11 @@ class IRFactoryOracleTest {
                 OptionalChainOracleExpectations.assertStructure(IRFactory(env, "corpus.js", source, env.errorReporter).transformTree(ast)!!)
                 continue
             }
-            if (file.name == "destructuring.js" && portedVersion >= Context.VERSION_ES6) {
+            if (portedVersion >= Context.VERSION_ES6 && file.name == "let-const.js") {
+                BlockFunctionOracleExpectations.assertSameUpToTheLoop(expected.getOrThrow(), actual.getOrThrow())
+                continue
+            }
+            if (portedVersion >= Context.VERSION_ES6 && file.name == "destructuring.js") {
                 // Patterns iterate and check their value (#81, #96); DestructuringIteratorTest
                 // checks them against fixed Node results.
                 assertTrue(expected.getOrThrow() != actual.getOrThrow())

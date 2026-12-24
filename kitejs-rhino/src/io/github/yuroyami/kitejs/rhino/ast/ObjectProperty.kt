@@ -20,6 +20,9 @@ public class ObjectProperty(pos: Int = -1, len: Int = 1) : AbstractObjectPropert
     // Vestigial upstream: nothing in Rhino 1.9.1 ever sets it, so it stays false.
     private val shorthand = false
 
+    /** Whether this is `__proto__: value` with a plain key, the one form that sets the prototype. */
+    internal var setsPrototype: Boolean = false
+
     init {
         typeField = Token.COLON
     }

@@ -3017,7 +3017,17 @@ public object ScriptRuntime {
 
     public fun elemIncrDecr(obj: Any?, index: Any?, cx: Context, incrDecrMask: Int): Any? = elemIncrDecr(obj, index, cx, getTopCallScope(cx), incrDecrMask)
 
-    public fun elemIncrDecr(obj: Any?, index: Any?, cx: Context, scope: Scriptable, incrDecrMask: Int): Any? {
+    /** `super.x++` and its like (ECMA-262, 13.4.2.1); [key] is a string, an index or a symbol. */
+    internal fun superIncrDecr(superObject: Any?, key: Any, cx: Context, scope: Scriptable, thisObject: Any?, incrDecrMask: Int): Any? {
+        val number = toNumeric(getSuperElem(superObject, key, cx, scope, thisObject))
+        val result = incrDecrResult(number, incrDecrMask)
+        setSuperElem(superObject, key, result, cx, scope, thisObject)
+        return if ((incrDecrMask and Node.POST_FLAG) != 0) number else result
+    }
+
+    public fun elemIncrDecr(obj: Any?, elem: Any?, cx: Context, scope: Scriptable, incrDecrMask: Int): Any? {
+        // The read and the write share one key.
+        val index = if (elem is Scriptable && obj != null && !Undefined.isUndefined(obj) && !Undefined.isUndefined(elem)) toPropertyKey(elem) else elem
         val value = getObjectElem(obj, index, cx, scope)
         val post = (incrDecrMask and Node.POST_FLAG) != 0
         val number = if (value is Number || value is KBigInt) value else toNumeric(value)
@@ -3489,11 +3499,17 @@ public object ScriptRuntime {
 
     public fun fillObjectLiteral(obj: Scriptable, propertyIds: Array<Any?>?, propertyValues: Array<Any?>, getterSetters: IntArray?, cx: Context, scope: Scriptable) {
         val end = propertyIds?.size ?: 0
+        var accessors = false
         for (i in 0 until end) {
             val id = propertyIds!![i]
             val getterSetter = getterSetters?.get(i) ?: 0
             val value = propertyValues[i]
-            if (getterSetter == 0) {
+            if (getterSetter == NewLiteralStorage.PROTOTYPE) {
+                if (value == null) obj.prototype = null else if (value is Scriptable) NativeObject.js_protoSetter(obj, value)
+            } else if (getterSetter == 0 && accessors && cx.languageVersion >= Context.VERSION_ES6) {
+                // An accessor before it in the literal is replaced, and not called.
+                AbstractEcmaObjectOperations.createDataProperty(cx, obj, if (id is Symbol) id else toPropertyKey(id), value)
+            } else if (getterSetter == 0) {
                 when {
                     id is Symbol -> (obj as SymbolScriptable).put(id, obj, value)
                     id is Int && id >= 0 -> obj.put(id, obj, value)
@@ -3505,12 +3521,6 @@ public object ScriptRuntime {
                             val stringId = s.stringId
                             if (cx.languageVersion < Context.VERSION_ES6 && isSpecialProperty(stringId)) {
                                 specialRef(obj, stringId, cx, scope).set(cx, scope, value)
-                            } else if (cx.languageVersion >= Context.VERSION_ES6 && NativeObject.PROTO_PROPERTY == stringId) {
-                                when {
-                                    value == null -> obj.prototype = null
-                                    value is JSFunction -> if (value.isShorthand) obj.put(stringId, obj, value) else NativeObject.js_protoSetter(obj, value)
-                                    value is Scriptable -> NativeObject.js_protoSetter(obj, value)
-                                }
                             } else {
                                 obj.put(stringId, obj, value)
                             }
@@ -3518,6 +3528,7 @@ public object ScriptRuntime {
                     }
                 }
             } else {
+                accessors = true
                 val so = obj as ScriptableObject
                 val getterOrSetter = value as Callable
                 val isSetter = getterSetter == 1

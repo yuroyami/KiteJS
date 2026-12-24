@@ -9,6 +9,14 @@ import kotlin.test.Test
 /** The regular expression engine. The expected answers are those of Node 26, except where a test says so. */
 class RegExpEngineTest {
 
+    @Test
+    fun replaceReadsFlagsBeforeExec() = assertAnswers(
+        """var log = [], r = /a/g, exec = r.exec;
+           Object.defineProperty(r, 'flags', { get() { log.push('flags'); return 'g' } });
+           Object.defineProperty(r, 'exec', { get() { log.push('exec'); return exec } });
+           'aa'.replace(r, 'b') + log.join()""" to "bbflags,exec,exec,exec",
+    )
+
     /** #322 */
     @Test
     fun anEmptyLookaroundBodyMatches() = assertAnswers(
