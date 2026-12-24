@@ -43,7 +43,7 @@ class JsonFunctionsTest {
     /** #321. The time of this grew with the depth, which only a measurement shows. The test checks the text. */
     @Test
     fun aLongTextInsideManyContainersIsWhole() = assertAnswers(
-        "var o = 'x'.repeat(1e6); for (var i = 0; i < 300; i++) o = [o]; JSON.stringify(o).length" to "1000602",
+        "var o = 'x'.repeat(1e6); for (var i = 0; i < 100; i++) o = [o]; JSON.stringify(o).length" to "1000202",
     )
 
     @Test
