@@ -74,8 +74,8 @@ declares a double. `(a | 0) / (b | 0) | 0` is integer division and `a / b` on tw
 The spelling `-0` also declares a floating value, since integer slots cannot retain its sign.
 
 The rule that matters most is the one about uncoerced values. The result of `+`, `-` or `*` on two
-integers may only be read where its overflow cannot be seen: under `|`, `&`, `^`, a shift, a byte
-heap index, or inside another `+` or `-`. This is what lets the engine add two integers with
+integers may only be read where its overflow cannot be seen: under `|`, `&`, `^` or a shift. A sum
+may also be read inside another `+` or `-`, and as a byte heap index. This is what lets the engine add two integers with
 one machine instruction and let the result wrap at 32 bits, where plain JavaScript would widen the
 sum to a double and keep every bit of it.
 
@@ -100,6 +100,10 @@ view.
 - Conditions using uncoerced integer arithmetic, since its wider JavaScript result can have
   different truthiness from a wrapped 32-bit value.
 - `!` and `*` on uncoerced integer arithmetic, for the same reason.
+- `+`, `-` and a byte heap index on an uncoerced quotient, remainder, product or heap word, such as
+  `(H32[p >> 2] + 5) | 0`. Write `(H32[p >> 2] | 0) + 5 | 0`.
+- `switch`, `<` and the arguments of a foreign function on a comparison or a `!`, which is a boolean in
+  JavaScript. Write `(a < b) | 0`.
 - A variable that is given an unsigned value, such as `y = a >>> 0`, and is then read where a signed
   and an unsigned number give different answers: under `<`, `/`, `%`, a unary `+` or as an argument of
   a foreign function. Write `y >>> 0` or `y | 0` there. The same holds for `a ? b | 0 : c >>> 0`.
@@ -113,7 +117,8 @@ view.
 KiteJs(Rhino) { asmJs = false }.use { js -> /* ... */ }
 ```
 
-A module then runs as ordinary JavaScript. The answers are the same either way, so this is only
+A module then runs as ordinary JavaScript. The answers are the same either way, but for a byte heap
+index `H8[p + q]` whose sum passes 32 bits, which wraps in a compiled module as in V8. So this is only
 useful for comparing the two, or as a way around a problem in the compiler.
 
 ## Budgets and stopping

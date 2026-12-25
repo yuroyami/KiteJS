@@ -16,12 +16,12 @@ package io.github.yuroyami.kitejs.rhino.asm
  * - [SIGNED] reads them as a two's complement number, so `0xFFFFFFFF` is -1.
  * - [UNSIGNED] reads them as a plain count, so `0xFFFFFFFF` is 4294967295.
  * - [FIXNUM] is a literal small enough to be read either way, so it fits wherever either fits.
- * - [INT] is a variable that got an unsigned number somewhere, or a choice between a signed and an
- *   unsigned one. Its bits are right, and nobody knows how to read them, so it may be used where both
+ * - [INT] is a comparison or a `!`, which JavaScript calls a boolean, a variable that got one or an
+ *   unsigned number somewhere, or a choice between a signed and an unsigned one. Its bits are right, and nobody knows how to read them, so it may be used where both
  *   readings give the same answer: wherever [INTISH] may, and as a condition.
  * - [INTISH] is the result of `+`, `-`, `*` or `~` on integers. Its bits are right but its value
  *   may have overflowed, so it may only be used where the overflow cannot be seen: under `|`,
- *   `&`, `^`, `<<`, `>>`, `>>>`, as a byte heap index, or inside another `+` or `-`.
+ *   `&`, `^`, `<<`, `>>`, `>>>`, as a byte heap index, or inside another `+` or `-` when it is a sum itself.
  *
  * That last rule is what makes wrapping arithmetic safe. Plain JavaScript would turn `a + b` into
  * a double and keep every bit of the sum. This compiler wraps it to 32 bits instead, which is a

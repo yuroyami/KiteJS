@@ -541,8 +541,8 @@ public open class NodeTransformer {
         return null
     }
 
-    /** A name the compiler made up for a temporary, `$` and digits, which no declaration wrote. */
-    private fun isTemporary(name: String): Boolean = name.length > 1 && name[0] == '$' && name.substring(1).all { it in '0'..'9' }
+    /** A name the compiler made up for a temporary, by [ScriptNode.getNextTempName]. */
+    private fun isTemporary(name: String): Boolean = name.startsWith('\u0000')
 
     protected open fun visitNew(node: Node, tree: ScriptNode) {}
 

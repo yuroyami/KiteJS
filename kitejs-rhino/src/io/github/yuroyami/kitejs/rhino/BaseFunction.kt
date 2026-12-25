@@ -702,9 +702,11 @@ public open class BaseFunction : ScriptableObject, Function {
         if (argumentsObj !== Scriptable.NOT_FOUND) return argumentsObj
         val cx = Context.getContext()
         val activation = ScriptRuntime.findFunctionActivation(cx, this) ?: return null
-        val arguments = if (activation.function!!.descriptor.hasParameterInitialization) {
-            activation.parameterBindingValue("arguments")
-        } else activation.get("arguments", activation)
+        // The binding is in the scope of the body or in one of the parameters, or nowhere when the
+        // function does not name it.
+        var holder: Scriptable? = activation
+        while (holder is NativeCall && holder.function === this && !holder.has("arguments", holder)) holder = holder.parentScope
+        val arguments = if (holder is NativeCall && holder.function === this) holder.get("arguments", holder) else Arguments(activation, cx)
         if (arguments is Arguments && cx.languageVersion >= Context.VERSION_ES6) {
             return Arguments.ReadonlyArguments(arguments, cx)
         }

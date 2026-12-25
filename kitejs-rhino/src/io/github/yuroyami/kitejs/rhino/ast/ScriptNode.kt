@@ -223,7 +223,8 @@ public open class ScriptNode(pos: Int = -1) : Scope(pos) {
             field = value
         }
 
-    public fun getNextTempName(): String = "$" + tempNumber++
+    /** A name for a variable of the compiler. No script can write one, since it starts with a NUL. */
+    public fun getNextTempName(): String = "\u0000$" + tempNumber++
 
     override fun visit(visitor: NodeVisitor) {
         if (visitor.visit(this)) {

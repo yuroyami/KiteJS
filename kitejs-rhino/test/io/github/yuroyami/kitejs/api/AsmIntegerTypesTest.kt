@@ -61,6 +61,42 @@ class AsmIntegerTypesTest {
     }
 
     @Test
+    fun aComparisonIsABooleanUntilItIsCoerced() {
+        val ab = "a = a | 0; b = b | 0;"
+        check("0", "function g(a, b) { $ab switch ((a | 0) < (b | 0)) { case 1: return 1; } return 0; }", "m.g(1, 2)", compiled = false)
+        check("0", "function g(a, b) { $ab var y = 0; y = (a | 0) < (b | 0); switch (y) { case 1: return 1; } return 0; }", "m.g(1, 2)", compiled = false)
+        check("0", "function g(a) { a = a | 0; switch (!a) { case 1: return 1; } return 0; }", "m.g(0)", compiled = false)
+        check("1", "function g(a, b) { $ab switch (((a | 0) < (b | 0)) | 0) { case 1: return 1; } return 0; }", "m.g(1, 2)", compiled = true)
+        for (value in listOf("!a", "(a | 0) < 5")) for (enabled in listOf(true, false)) KiteJs(Rhino) { asmJs = enabled }.use { js ->
+            js.evaluate(
+                "var seen = []; var m = (function M(stdlib, ffi) { \"use asm\"; var log = ffi.log;" +
+                    " function g(a) { a = a | 0; log($value); } return { g: g }; })(this, { log: function (v) { seen.push(typeof v); } });",
+            )
+            assertEquals("boolean", js.evaluate("m.g(0); seen.join()").asString(), "$value asmJs=$enabled")
+        }
+    }
+
+    @Test
+    fun aSumOfUncoercedValuesIsNotCompiledUnlessTheyAreSums() {
+        val ab = "a = a | 0; b = b | 0;"
+        check("7", "function f(a, b) { $ab return ((a | 0) / (b | 0) + (a | 0) / (b | 0)) | 0; }", "m.f(7, 2)", compiled = false)
+        check("0", "function f(a, b) { $ab return ((a | 0) % (b | 0) + 5) | 0; }", "m.f(7, 0)", compiled = false)
+        check("2142240772", "function f(a) { a = a | 0; return (a * 1048575 + a * 1048575 + a * 1048575 + a * 1048575 + a * 1048575) | 0; }", "m.f(2147483647)", compiled = false)
+        check("-2147483648,3", "function f(a, b) { $ab return (a + b + 1 - (-b)) | 0; }", "m.f(2147483645, 1), m.f(0, 1)", compiled = true)
+        val heap = "var H8 = new stdlib.Int8Array(heap), H32 = new stdlib.Int32Array(heap);"
+        for ((body, expected, compiled) in listOf(
+            Triple("(H32[a >> 2] + 5) | 0", "0", false),
+            Triple("((H32[a >> 2] | 0) + 5) | 0", "5", true),
+            Triple("H8[(a | 0) / 2] | 0", "0", false),
+            Triple("H8[a + 1] | 0", "0", true),
+        )) for (enabled in listOf(true, false)) KiteJs(Rhino) { asmJs = enabled }.use { js ->
+            js.evaluate("var heap = new ArrayBuffer(65536); new Int8Array(heap)[3] = 9; var m = (function M(stdlib, ffi, heap) { \"use asm\"; $heap function f(a) { a = a | 0; return $body; } return { f: f }; })(this, {}, heap);")
+            assertEquals(expected, js.evaluate("String(m.f(${if (body.startsWith("H8")) 7 else 99999999}))").asString(), "$body asmJs=$enabled")
+            if (enabled) assertEquals(compiled, js.asmReports.single().compiled, "$body ${js.asmReports}")
+        }
+    }
+
+    @Test
     fun aConditionalWithASignedAndAnUnsignedSideKeepsBoth() {
         check("-1", "function f(a, b) { a = a | 0; b = b | 0; return +(a ? a | 0 : b >>> 0); }", "m.f(-1, 0)", compiled = false)
         check("-1", "function f(a, b) { a = a | 0; b = b | 0; return (a ? a | 0 : b >>> 0) | 0; }", "m.f(-1, 0)", compiled = true)

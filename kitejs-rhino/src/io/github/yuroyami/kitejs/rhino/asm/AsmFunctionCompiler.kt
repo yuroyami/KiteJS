@@ -604,7 +604,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
                 if (!AsmType.isInt(type)) reject("! is applied to ${AsmType.name(type)}")
                 if (isUncoerced(operand, type)) reject("! is applied to an uncoerced value")
                 emit(AsmOp.I_EQZ)
-                AsmType.SIGNED
+                AsmType.INT // a boolean, which only a coercion turns into a number
             }
             else -> reject("${Token.typeToName(node.operator)} is not a unary operator asm.js allows")
         }
@@ -675,6 +675,8 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         val lt = exprAllowingIntish(left)
         val rt = exprAllowingIntish(right)
         if (AsmType.isInt(lt) && AsmType.isInt(rt)) {
+            requireExact(left, lt, "an addition")
+            requireExact(right, rt, "an addition")
             popInt(1)
             emit(if (operator == Token.ADD) AsmOp.I_ADD else AsmOp.I_SUB)
             // The sum of two 32 bit integers can be one bit wider than either. asm.js allows a
@@ -687,6 +689,19 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         popDbl(1)
         emit(if (operator == Token.ADD) AsmOp.D_ADD else AsmOp.D_SUB)
         return doubleResult(lt, rt, "an addition")
+    }
+
+    /**
+     * Rejects an operand whose own number is not its 32 bits: a quotient has a fraction, a product can
+     * have more bits than a double keeps in a sum, and a word past the end of the heap is `undefined`.
+     * A sum or a negation wraps the same whether it is coerced before the next sum or after it.
+     */
+    private fun requireExact(node: AstNode, type: Int, what: String) {
+        if (type != AsmType.INTISH) return
+        val inner = unwrap(node)
+        if (inner is UnaryExpression) return
+        if (inner is InfixExpression && (inner.operator == Token.ADD || inner.operator == Token.SUB)) return
+        reject("$what reads an uncoerced value")
     }
 
     private fun multiplicative(left: AstNode, right: AstNode): Int {
@@ -761,7 +776,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
                     else -> AsmOp.I_NE
                 },
             )
-            return AsmType.SIGNED
+            return AsmType.INT
         }
         if (!AsmType.isDbl(lt) || !AsmType.isDbl(rt)) {
             reject("a comparison mixes ${AsmType.name(lt)} and ${AsmType.name(rt)}")
@@ -780,7 +795,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             },
         )
         pushInt()
-        return AsmType.SIGNED
+        return AsmType.INT
     }
 
     private fun conditional(node: ConditionalExpression): Int {
@@ -880,6 +895,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         if (shift == 0) {
             val type = exprAllowingIntish(index)
             if (!AsmType.isInt(type)) reject("a heap index is ${AsmType.name(type)}")
+            requireExact(index, type, "a heap index")
             return
         }
         // A wide view is written `H32[p >> 2]`, so the value before the shift is already a byte

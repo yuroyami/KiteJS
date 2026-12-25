@@ -123,7 +123,7 @@ class AsmImportResultTest {
     @Test
     fun heapReadsObserveChangesMadeDuringNumericResultConversion() = parity(
         "10|1|1|9",
-        "function f() { var result = 0; result = cb() | 0; return (result + H32[0]) | 0; }",
+        "function f() { var result = 0; result = cb() | 0; return (result + (H32[0] | 0)) | 0; }",
         "m.f() + '|' + calls + '|' + conversions + '|' + new Int32Array(heap)[0]",
         "{ valueOf: function () { conversions++; new Int32Array(heap)[0] = 9; return 1; } }",
     )

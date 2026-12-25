@@ -220,4 +220,27 @@ class ParameterEnvironmentTest {
         Case("async eval isolation", "async function f(a=eval(\"var x=7\"),g=()=>x){var x=8;return [x,g()].join()}f().then(v=>log.push(v))", "8,7"),
     ), async = true)
 
+    @Test
+    fun aFunctionsArgumentsAreReadWhileItRuns() = check(listOf(
+        "function f(z=1){return [1].map(function(){return f.arguments.length+':'+f.arguments[0]}).join()}f(5)" to "1:5",
+        "function f(a,...z){return [1].map(function(){return f.arguments.length+z.length}).join()}f(5,6,7)" to "5",
+        "function f(z){return [1].map(function(){return z+typeof f.arguments}).join()}f(5)" to "5object",
+        "function f({z}){return [1].map(function(){return typeof f.arguments+z}).join()}f({z:5})" to "object5",
+        "function f(z=1){return Object.getOwnPropertyNames(f).map(k=>typeof f[k]).indexOf('object')>=0}f(5)" to "true",
+        // The arguments are its own, not those of the function around it.
+        "(function(){arguments;function f(z=(()=>1)()){var g=()=>z;return f.arguments.length}return f(5)})(1,2,3)" to "1",
+    ).map { Case(it.first, it.first, it.second) })
+
+    /** The names of the compiler's variables are none that a script can write. */
+    @Test
+    fun theVariablesOfTheCompilerDoNotHideThoseOfTheScript() = check(listOf(
+        "var $0='g';function f({a}){return $0}f({})" to "g",
+        "function f($0){[$0]=[$0+1];return String($0)}f(4)" to "5",
+        "var $2='g';function f(...[a]){return $2}f([])" to "g",
+        "function f($1=4,{a}={a:1}){return $1+a}f()" to "5",
+        "function f($0,{a}){return $0}f(4,{a:1})" to "4",
+        "function f($0,{a}={}){return $0}f(4)" to "4",
+        "var $0=1,$1=2,$2=3;var [a,b]=[4,5];for(let [x] of [[6]]){a+=x}[$0,$1,$2,a,b].join()" to "1,2,3,10,5",
+        "(function(){try{return $0}catch(e){return e.name}let $0=1})()" to "ReferenceError",
+    ).map { Case(it.first, it.first, it.second) })
 }
