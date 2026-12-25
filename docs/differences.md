@@ -106,7 +106,8 @@ There is no `Intl` object itself; this holds on both engines.
 
 `SharedArrayBuffer` and `Atomics` are there, but a script runs on one thread and cannot block.
 `Atomics.wait` checks its arguments and then throws a `TypeError`, as it does on a browser's
-main thread. On Rhino, use `Atomics.waitAsync` instead. QuickJS has no `waitAsync`.
+main thread. On Rhino, use `Atomics.waitAsync` instead. QuickJS has no `waitAsync`. Its
+`SharedArrayBuffer` cannot grow either: `maxByteLength` is a TypeError there.
 
 There is no event loop, so a `waitAsync` timeout does not use the wall clock. When every
 microtask has run, the waiter with the earliest deadline resolves to `"timed-out"`.

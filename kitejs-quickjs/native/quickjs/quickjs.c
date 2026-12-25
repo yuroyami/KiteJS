@@ -26615,6 +26615,10 @@ static __exception int js_parse_class(JSParseState *s, bool is_class_expr,
                 if (emit_class_init_start(s, cf))
                     goto fail;
             }
+            if (dbuf_error(&cf->fields_init_fd->byte_code)) { /* KiteJS */
+                JS_ThrowOutOfMemory(ctx);
+                goto fail;
+            }
             /* patch the start of the function to enable the
                OP_add_brand_instance code */
             cf->fields_init_fd->byte_code.buf[cf->brand_push_pos] = OP_push_true;
@@ -35160,6 +35164,8 @@ static int resolve_scope_var(JSContext *ctx, JSFunctionDef *s,
         }
         if (idx >= 0) {
         has_idx:
+            if (idx < 0) /* KiteJS: no memory for the closure variable, has_compile_error is set */
+                goto done;
             if ((op == OP_scope_put_var || op == OP_scope_make_ref) &&
                 s->closure_var[idx].is_const) {
                 dbuf_putc(bc, OP_throw_error);
@@ -36777,6 +36783,7 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
     int label;
     JumpSlot *jp;
 
+    pos_next = 0;
     label_slots = s->label_slots;
 
     line_num = s->line_num;
@@ -36869,6 +36876,7 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
         int val;
         if (dbuf_error(&bc_out)) { /* KiteJS: the jumps are written into it from here on */
             JS_ThrowOutOfMemory(ctx);
+            pos_next = pos;
             goto fail;
         }
         op = bc_buf[pos];
@@ -37690,8 +37698,11 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
     }
     return 0;
  fail:
-    /* XXX: not safe */
-    dbuf_free(&bc_out);
+    /* KiteJS: the copy has the atoms of the code before pos_next, and the rest keeps its own */
+    free_bytecode_atoms(ctx->rt, bc_buf + pos_next, bc_len - pos_next, false);
+    dbuf_free(&s->byte_code);
+    s->byte_code = bc_out;
+    s->use_short_opcodes = true;
     return -1;
 }
 

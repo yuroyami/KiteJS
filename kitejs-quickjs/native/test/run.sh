@@ -7,7 +7,7 @@ native=$(dirname "$here")
 out=${TMPDIR:-/tmp}/kitejs-native-test
 mkdir -p "$out"
 cc=${CC:-cc}
-flags="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -include $native/kitejs_config.h -I$native"
+flags="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -include $native/kitejs_config.h -I$native"
 
 for f in quickjs dtoa libregexp libunicode; do
     $cc $flags -w -c "$native/quickjs/$f.c" -o "$out/$f.o"

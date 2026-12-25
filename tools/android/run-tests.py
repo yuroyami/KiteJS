@@ -205,7 +205,9 @@ def test(image, output, only, qemu):
     if host not in ABIS:
         sys.exit(f"run-tests: no Android library runs on {host}")
     classes = [c for c in (output / "tests.txt").read_text().split() if not only or only in c]
-    failed = False
+    if not classes:
+        sys.exit(f"run-tests: no test class has {only} in its name")
+    failed, ran = False, 0
     with Root(image, qemu) as android:
         shutil.copytree(output, android.root / "data/local/tmp/t")
         for bits, abi in ABIS[host]:
@@ -220,12 +222,15 @@ def test(image, output, only, qemu):
             result = android.run(vm, "-Xmx512m", f"-Djava.library.path={tests}/lib/{abi}", "-Djava.io.tmpdir=/data/local/tmp",
                                  "-cp", f"{tests}/tests.jar", "org.junit.runner.JUnitCore", *classes,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            ran += 1
             text = result.stdout.decode("utf-8", "replace")
             summary = re.search(r"^OK \((\d+) tests?\)|^Tests run: .*", text, re.MULTILINE)
             print(f"{abi}: {summary[0] if summary else 'the run did not finish'} (exit {result.returncode})", flush=True)
             if result.returncode != 0 or not summary or not summary[0].startswith("OK"):
                 failed = True
                 print(text[-20000:])
+    if ran == 0:
+        sys.exit("run-tests: no virtual machine of the image runs here, so no test ran")
     if failed:
         sys.exit(1)
 

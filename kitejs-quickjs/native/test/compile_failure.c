@@ -5,7 +5,8 @@
 /*
  * Compiles small sources with one allocation failing, for every allocation the compile makes, and
  * with every later one failing too. Each compile has its own process, so that a crash is counted
- * and the next one still runs. A compile may answer a script or an exception, and must not crash.
+ * and the next one still runs. A compile that fails has to say that the memory ran out. One failed
+ * allocation can also go without notice, as a table that did not grow is only slower.
  */
 
 #include <stdio.h>
@@ -37,22 +38,31 @@ static int32_t host_interrupt(int32_t engine) { return 0; }
 static double host_now(int32_t engine) { return 0; }
 static int32_t host_tz_offset(int32_t engine, double time) { return 0; }
 
-/* Exits 0 when no allocation failed, as the compile makes fewer, and 1 when one did. */
+/* What a compile exits with. */
+enum { NONE_FAILED, OUT_OF_MEMORY, COMPILED, OTHER_ERROR };
+
+/* A source that starts with "module:" is compiled as a module. */
 static void compile(const char *code, long at)
 {
+    int is_module = !strncmp(code, "module:", 7);
+    code += is_module ? 7 : 0;
     uint16_t file[] = { 't' }, *source = malloc((strlen(code) + 1) * sizeof(*source));
     int32_t length = 0;
     for (const char *c = code; *c; c++)
         source[length++] = (uint16_t)*c;
     KiteEngine *e = kite_new(1, 0, 0, 0);
     kite_enter(e);
+    int32_t text = kite_new_string(e, source, length), name = kite_new_string(e, file, 1);
     until_failure = at;
-    int32_t script = kite_compile(e, source, length, file, 1);
+    int32_t script = is_module ? kite_compile_module(e, text, name, name) : kite_compile(e, source, length, file, 1);
     until_failure = -1;
+    int result = script >= 0 ? COMPILED : kite_stop_reason(e) == KITE_STOP_MEMORY ? OUT_OF_MEMORY : OTHER_ERROR;
     kite_release(e, script < 0 ? kite_exception(e) : script);
+    kite_release(e, text);
+    kite_release(e, name);
     kite_free(e);
     free(source);
-    exit(failed);
+    exit(failed ? result : NONE_FAILED);
 }
 
 int main(void)
@@ -71,13 +81,20 @@ int main(void)
         "var r=/a(?<n>b|c)*[d-f]{2,3}(?=x)\\u{61}/u,s=/[\\p{L}--[a-z]]/v;",
         "function f(a){arguments[0]=1;eval('a');return typeof q}var o={a,b(){super.x},get c(){return 1},[d]:2,__proto__:e,'f':1n};",
         "'use strict';let x=1;{let x=2;function y(){return x}}function z(){return x+y+123456789012345678901234567890n}",
+        "function f(){'use strict';typeof a==='undefined';var s='';s+='';return 1}",
+        "(function(){'use strict';let a=1;{let b=2;eval('y')}})()",
+        "class P{#a;#m(){return this.#a}get #z(){return 1}static #s(){}}class Q{#m(){}}",
+        "/(?<year>\\d{4})-(?<m>\\d\\d)|(?<year>x)[^\\w\\S]/v",
+        "module:import d,{a,b as c} from 't';import * as n from 't';export default function(){a();c.d;q=>n[c]}export class K extends a{#x=1;m(){return c(this.#x)}}export {d as 'e'};export * from 't';let t=await d;",
+        "module:'use strict';import {a,b} from 't';export let v=()=>{a=1;b++;v=2;return ()=>typeof b};with_=eval('a')",
     };
-    int crashes = 0, total = 0;
+    int crashes = 0, wrong = 0, compiled = 0, total = 0;
 
     for (only_one = 0; only_one < 2; only_one++) {
         for (size_t kind = 0; kind < sizeof(sources) / sizeof(*sources); kind++) {
             for (long at = 0;; at++) {
                 int status;
+                fflush(stdout); /* or each child prints it again */
                 pid_t child = fork();
                 if (child == 0)
                     compile(sources[kind], at);
@@ -85,13 +102,19 @@ int main(void)
                 if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
                     break;
                 total++;
-                if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
+                int result = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+                if (result == COMPILED) {
+                    compiled++;
+                } else if (result == OTHER_ERROR) {
+                    wrong++;
+                    printf("wrong error: source %zu, allocation %ld, %s\n", kind, at, only_one ? "one" : "all later");
+                } else if (result != OUT_OF_MEMORY) {
                     crashes++;
                     printf("crashed: source %zu, allocation %ld, %s\n", kind, at, only_one ? "one" : "all later");
                 }
             }
         }
     }
-    printf("%d compiles with a failed allocation, %d crashed\n", total, crashes);
-    return total == 0 || crashes != 0;
+    printf("%d compiles with a failed allocation, %d compiled, %d gave another error, %d crashed\n", total, compiled, wrong, crashes);
+    return total == 0 || crashes != 0 || wrong != 0;
 }

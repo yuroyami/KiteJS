@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** What only QuickJS does, on top of the contract every engine keeps. */
 class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
@@ -44,6 +45,47 @@ class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
             js.evaluate("(() => { const a = []; for (;;) a.push(new Array(1024).fill(1)) })()")
         }
         assertEquals(2, js.evaluate("1 + 1").asInt())
+    }
+
+    /** The room left for the compile changes from pass to pass, so that it runs out in different places. */
+    @Test
+    fun aCompileThatOutgrowsTheMemoryLimitStopsAndDoesNotCrash() = test {
+        val strict = "function F(){'use strict';" + "try{f()}catch(e){g(e)}try{f()}catch({a,b}){g(a)}finally{h()}".repeat(200) + "}"
+        val brands = "[" + "class{#m(){}get #g(){return 1}},".repeat(200) + "]"
+        val limit = 4 shl 20
+        // What an engine holds before it runs anything differs between platforms, so find the room.
+        fun fits(pad: Int): Boolean = open { memoryLimit = limit.toLong() }.use { js ->
+            try {
+                js.evaluate("var pad = new Uint8Array($pad); 0")
+                true
+            } catch (e: JsEngineError) {
+                false
+            }
+        }
+        val largest = (limit downTo 0 step 20_000).first(::fits)
+        for (source in listOf(strict, brands)) {
+            var stopped = 0
+            for (room in 0..700_000 step 20_000) {
+                open { memoryLimit = limit.toLong() }.use { js ->
+                    js.evaluate("var pad = new Uint8Array(${largest - room}); 0")
+                    try {
+                        js.evaluate(source)
+                    } catch (e: JsEngineError) {
+                        stopped++
+                    }
+                }
+            }
+            assertTrue(stopped > 0, "no compile ran out of memory")
+        }
+    }
+
+    /** The limits of the `v` flag on punctuation hold inside a class only. */
+    @Test
+    fun theVFlagAllowsPunctuationOutsideAClass() = withEngine { js ->
+        assertEquals("true,true,true,true", js.evaluate("[/a-b/v.test('a-b'), /x!!y/v.test('x!!y'), RegExp('a/b', 'v').test('a/b'), /::&&~~/v.test('::&&~~')].join()").asString())
+        for (invalid in listOf("[a-]", "[(]", "[a&&&b]", "[!!]", "[a/]")) {
+            assertEquals("SyntaxError", js.evaluate("try { RegExp('$invalid', 'v'); 'no error' } catch (e) { e.name }").asString(), invalid)
+        }
     }
 
     @Test

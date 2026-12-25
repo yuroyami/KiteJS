@@ -9,6 +9,7 @@ Both runs set KITEJS_TEST262, which makes build-plugins/test262 add the test262 
 the engine's module. Requires Python 3.11 or later.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -62,15 +63,17 @@ def replay(args):
         code = process.wait()
         out.write(f"TEST262_REPLAY_EXIT={code}\n")
     if args.update:
-        update(log)
+        update(log, bundle)
         return
     if code != 0:
         sys.exit(code)
     subprocess.run([PYTHON, corpus, "report", "--bundle", str(bundle), "--output", str(results)], cwd=ROOT, check=True)
 
 
-def update(log):
+def update(log, bundle):
     """Writes the failures of a finished QuickJS replay to the list, under the comment that it begins with."""
+    if json.loads((bundle / "manifest.json").read_text(encoding="utf-8")).get("filter"):
+        sys.exit("test262: the corpus holds a part of the cases only, so the list stays as it is")
     text = log.read_text(encoding="utf-8", errors="replace")
     if "TEST262_RESULT=" not in text:
         sys.exit("test262: the replay did not finish, so the list stays as it is")

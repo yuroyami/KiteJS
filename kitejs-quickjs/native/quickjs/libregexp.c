@@ -100,6 +100,7 @@ typedef struct {
     int has_named_captures; /* -1 = don't know, 0 = no, 1 = yes */
     void *opaque;
     DynBuf group_names;
+    bool has_error; /* KiteJS: error_msg holds a message, not a group name */
     union {
         char error_msg[TMP_BUF_SIZE];
         char tmp_buf[TMP_BUF_SIZE];
@@ -700,6 +701,7 @@ static int JS_PRINTF_FORMAT_ATTR(2, 3) re_parse_error(REParseState *s, JS_PRINTF
     va_start(ap, fmt);
     vsnprintf(s->u.error_msg, sizeof(s->u.error_msg), fmt, ap);
     va_end(ap);
+    s->has_error = true;
     return -1;
 }
 
@@ -1220,7 +1222,7 @@ static int get_class_atom(REParseState *s, REStringList *cr,
     case '^':
     case '`':
     case '~':
-        if (s->unicode_sets && p[1] == c) {
+        if (s->unicode_sets && inclass && p[1] == c) { /* KiteJS: only in a class */
             /* forbidden double characters */
             return re_parse_error(s, "invalid class set operation in regular expression");
         }
@@ -1235,7 +1237,7 @@ static int get_class_atom(REParseState *s, REStringList *cr,
     case '/':
     case '-':
     case '|':
-        if (s->unicode_sets) {
+        if (s->unicode_sets && inclass) { /* KiteJS: a term outside a class may be '-' or '/' */
             /* invalid characters in unicode sets */
             return re_parse_error(s, "invalid character in class in regular expression");
         }
@@ -2058,6 +2060,8 @@ static int re_parse_term(REParseState *s, bool is_backward_dir)
             dbuf_putc(&s->group_names, 0);
             dbuf_putc(&s->group_names, 0);
         parse_capture:
+            if (dbuf_error(&s->group_names)) /* KiteJS */
+                return re_parse_out_of_memory(s);
             if (s->capture_count >= CAPTURE_COUNT_MAX)
                 return re_parse_error(s, "too many captures");
             last_atom_start = s->byte_code.size;
@@ -2620,6 +2624,8 @@ uint8_t *lre_compile(int *plen, char *error_msg, int error_msg_size,
     re_emit_op_u8(s, REOP_save_start, 0);
 
     if (re_parse_disjunction(s, false)) {
+        if (!s->has_error) /* KiteJS: only an allocation fails without a message */
+            re_parse_out_of_memory(s);
     error:
         dbuf_free(&s->byte_code);
         dbuf_free(&s->group_names);
