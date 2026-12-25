@@ -43,6 +43,7 @@ public object CodeGenUtils {
         builder.bodyVarNames = fn.bodyVarNames.toSet()
         builder.hasParameterExpressions = fn.hasParameterExpressions
         builder.hasParameterInitialization = fn.hasParameterInitialization
+        builder.parametersCallEval = fn.parametersCallEval
         builder.requiresActivationFrame = fn.requiresActivation
         builder.requiresArgumentObject = fn.requiresArgumentObject
         if (fn.functionName != null) builder.name = fn.name

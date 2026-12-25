@@ -201,25 +201,11 @@ class IcodeOracleTest {
         return skipped > 0
     }
 
-    /** Shared declaration metadata for the exact fixtures whose parameter instructions changed. */
     /** Hand-written sources with a pattern, which the port lowers to Icode_DESTRUCTURE steps. */
     private val iteratorPatterns = setOf("try { f() } catch ({ x }) { g(x) }", "var [a, b = 2, ...c] = d; var { e, f: g, ...h } = i")
 
     private fun destructures(rendered: String): Boolean =
         rendered.lines().first { it.startsWith("icode=") }.removePrefix("icode=").split(',').contains(Icode.Icode_DESTRUCTURE.toString())
-
-    private fun parameterMetadata(rendered: String): List<String> = rendered.lines().mapNotNull { line ->
-        when {
-            line.trimStart().startsWith("fn=") -> {
-                val flags = line.substringAfter(" flags=").toInt()
-                line.substringBefore(" flags=").replace(Regex(" vars=\\d+"), "") + " flags=" + (flags and 1024.inv())
-            }
-            line.trimStart().startsWith("names=") -> line.substringBefore("names=") + "names=" +
-                line.substringAfter("names=").split(',').filterNot { it.matches(Regex("\\$\\d+")) }.joinToString(",")
-            line.trimStart().startsWith("ctor=") -> line
-            else -> null
-        }
-    }
 
     @Test
     fun corpusCompilesToIdenticalIcode() {
@@ -251,14 +237,8 @@ class IcodeOracleTest {
                 continue
             }
             if (file.name == "destructuring.js") {
-                // The port's ordered parameter initialization and the iterator lowering of patterns (#81, #96) change its temporaries and instructions.
+                // The iterator lowering of patterns (#81, #96) changes its temporaries and instructions.
                 assertTrue(destructures(a))
-                assertTrue(e != a)
-                continue
-            }
-            if (file.name == "spread.js") {
-                // The port's ordered parameter initialization deliberately changes activation, temporaries and parameter instructions.
-                assertEquals(parameterMetadata(e), parameterMetadata(a))
                 assertTrue(e != a)
                 continue
             }
@@ -391,11 +371,6 @@ class IcodeOracleTest {
             if (source in iteratorPatterns) {
                 // Patterns iterate, check their value and close their iterator (#81, #83, #96).
                 assertTrue(destructures(a), source)
-                assertTrue(e != a)
-                continue
-            }
-            if (source in setOf("function f(...rest) { return rest }", "function f(a = 1, b = a + 1) { return b }")) {
-                assertEquals(parameterMetadata(e), parameterMetadata(a))
                 assertTrue(e != a)
                 continue
             }

@@ -609,9 +609,13 @@ public class IRFactory(
             // BindingInitialization runs left to right before body declarations exist.
             val nonSimple = fn.defaultParams != null || fn.hasRestParameter || fn.params.any { it !is Name }
             val parameterInit = if (nonSimple && fn.parameterSlotNames.isNotEmpty()) Node(Token.BLOCK) else null
+            val inPlace = parameterInit != null && canInitializeInPlace(fn)
             if (parameterInit != null) {
-                fn.hasParameterInitialization = true
-                fn.requiresActivation = true
+                if (!inPlace) {
+                    fn.hasParameterInitialization = true
+                    fn.requiresActivation = true
+                    fn.parametersCallEval = parameterExpressionsOf(fn).any { mentionsEval(it) }
+                }
                 val defaultValues = mutableMapOf<String, AstNode>()
                 fn.defaultParams?.chunked(2)?.forEach { pair ->
                     defaultValues[pair[0] as String] = pair[1] as AstNode
@@ -623,10 +627,20 @@ public class IRFactory(
                     val next = pattern.next
                     patterns[pattern.getProp(Node.PARAMETER_NAME_PROP) as String] = pattern
                     destructuring!!.removeChild(pattern)
-                    markParameterBindings(pattern, boundNames)
+                    if (!inPlace) markParameterBindings(pattern, boundNames)
                     pattern = next
                 }
                 for ((i, name) in fn.parameterSlotNames.withIndex()) {
+                    if (inPlace) {
+                        // The frame has the argument under the name of the parameter already.
+                        defaultValues[name]?.let { default ->
+                            val assignment = createAssignment(Token.ASSIGN, parser.createName(name), transform(default))
+                            val isMissing = createBinary(Token.SHEQ, parser.createName(name), Node(Token.UNDEFINED))
+                            parameterInit.addChildToBack(createIf(isMissing, Node(Token.EXPR_VOID, assignment, lineno, column), null, lineno, column))
+                        }
+                        patterns[name]?.let { parameterInit.addChildToBack(Node(Token.EXPR_VOID, it, lineno, column)) }
+                        continue
+                    }
                     val raw = parser.createName(name)
                     raw.putIntProp(Node.PARAMETER_VALUE_PROP, i)
                     val default = defaultValues[name]
@@ -643,9 +657,11 @@ public class IRFactory(
                     parameterInit.addChildToBack(Node(Token.EXPR_VOID, assignment, lineno, column))
                     patterns[name]?.let { parameterInit.addChildToBack(Node(Token.EXPR_VOID, it, lineno, column)) }
                 }
-                val bodyStart = Node(Token.EMPTY)
-                bodyStart.putIntProp(Node.FUNCTION_BODY_START_PROP, 1)
-                parameterInit.addChildToBack(bodyStart)
+                if (!inPlace) {
+                    val bodyStart = Node(Token.EMPTY)
+                    bodyStart.putIntProp(Node.FUNCTION_BODY_START_PROP, 1)
+                    parameterInit.addChildToBack(bodyStart)
+                }
             }
 
             // Transform the nodes used as default parameters.
@@ -693,6 +709,70 @@ public class IRFactory(
             savedVars.restore()
             outerScopeIsStrict = savedStrict
         }
+    }
+
+    /** The expressions in the parameter list of [fn]: the defaults, and the patterns with what is inside them. */
+    private fun parameterExpressionsOf(fn: FunctionNode): List<AstNode> =
+        fn.defaultParams.orEmpty().filterIsInstance<AstNode>() +
+            fn.destructuringRvalues.orEmpty().mapNotNull { it[1] as? AstNode } + fn.params.filter { it !is Name }
+
+    private fun mentionsEval(expression: AstNode): Boolean {
+        var found = false
+        expression.visit { node ->
+            if (node is Name && node.identifier == "eval") found = true
+            !found
+        }
+        return found
+    }
+
+    /**
+     * Whether the parameters of [fn] can be ordinary variables of its body. ECMA-262 gives them a scope
+     * of their own (10.2.11), which a function can only notice through a closure or an `eval` in the
+     * parameter list, a default that reads a name of the body or a parameter not yet initialized, or
+     * the `arguments` object.
+     */
+    private fun canInitializeInPlace(fn: FunctionNode): Boolean {
+        if (fn.isGenerator || fn.isAsync || fn.requiresArgumentObject) return false
+        val functionNames = HashSet<String>()
+        for (inner in fn.functions) {
+            if (inner.functionType == FunctionNode.ARROW_FUNCTION) propagateRequiresArgumentObjectFromNestedArrowFunctions(fn)
+            else if (inner.functionType == FunctionNode.FUNCTION_STATEMENT) functionNames.add(inner.name)
+        }
+        if (fn.requiresArgumentObject) return false
+        if (fn.parameterBindingNames.any { it in functionNames || it == "arguments" }) return false
+        val hidden = HashSet(functionNames)
+        hidden.addAll(fn.bodyVarNames)
+        hidden.addAll(fn.parameterLocalNames)
+        fn.symbolTable?.keys?.let { hidden.addAll(it) }
+        fun isPlain(expression: AstNode, readable: Set<String>): Boolean {
+            var plain = true
+            expression.visit { node ->
+                if (node is FunctionNode || node is ClassNode || node.type == Token.YIELD || node.type == Token.AWAIT) plain = false
+                if (node is Name) {
+                    val name = node.identifier
+                    if (name == "eval" || name == "arguments" || name in hidden && name !in readable) plain = false
+                }
+                plain
+            }
+            return plain
+        }
+        val defaults = HashMap<String, AstNode>()
+        fn.defaultParams?.chunked(2)?.forEach { pair -> defaults[pair[0] as String] = pair[1] as AstNode }
+        val earlier = HashSet<String>()
+        for (name in fn.parameterSlotNames) {
+            if (defaults[name]?.let { isPlain(it, earlier) } == false) return false
+            earlier.add(name)
+        }
+        if (fn.destructuringRvalues.orEmpty().any { pair -> (pair[1] as? AstNode)?.let { isPlain(it, emptySet()) } == false }) return false
+        for (pattern in fn.params) {
+            var hasComputedKey = false
+            if (pattern !is Name) pattern.visit { node ->
+                if (node is ComputedPropertyKey) hasComputedKey = true
+                !hasComputedKey
+            }
+            if (hasComputedKey) return false
+        }
+        return true
     }
 
     private fun markParameterBindings(node: Node, names: Set<String>) {

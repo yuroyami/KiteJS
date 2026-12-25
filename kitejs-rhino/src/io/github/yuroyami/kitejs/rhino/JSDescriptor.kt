@@ -4,6 +4,8 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.rhino.ast.FunctionNode
+
 /**
  * Everything known about a compiled script or function that does not change per call: its code,
  * its names, its flags and its nested functions. Built once by the code generator through
@@ -27,6 +29,7 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
     internal val bodyVarNames: Set<String>,
     internal val hasParameterExpressions: Boolean,
     internal val hasParameterInitialization: Boolean,
+    internal val parametersCallEval: Boolean,
     internal val annexBOnlyVarNames: Set<String>,
     private val flags: Int,
     public val sourceName: String?,
@@ -76,6 +79,19 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
     public val hasDefaultParameters: Boolean get() = (flags and HAS_DEFAULT_PARAMETERS_FLAG) != 0
     internal val hasSimpleParameters: Boolean get() = (flags and NON_SIMPLE_PARAMETERS_FLAG) == 0
     public val requiresActivationFrame: Boolean get() = (flags and REQUIRES_ACTIVATION_FRAME_FLAG) != 0
+    /** Every name that the parameter list binds, for a scope of the parameters. */
+    internal val parameterNames: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { parameterBindingNames + parameterSlotNames }
+
+    /** The names that the body declares with `var` or as a function. */
+    internal val bodyNames: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val names = LinkedHashSet(bodyVarNames)
+        for (i in 0 until functionCount) {
+            val fn = getFunction(i)
+            if (fn.functionType == FunctionNode.FUNCTION_STATEMENT) names.add(fn.functionName)
+        }
+        names
+    }
+
     public val requiresArgumentObject: Boolean get() = (flags and REQUIRES_ARGUMENT_OBJECT_FLAG) != 0
     public val declaredAsFunctionExpression: Boolean get() = (flags and DECLARED_AS_FUNCTION_EXPRESSION_FLAG) != 0
 
@@ -151,6 +167,7 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
         internal var bodyVarNames: Set<String> = emptySet()
         internal var hasParameterExpressions: Boolean = false
         internal var hasParameterInitialization: Boolean = false
+        internal var parametersCallEval: Boolean = false
         internal var annexBOnlyVarNames: Set<String> = emptySet()
         public var isStrict: Boolean = false
         public var isScript: Boolean = false
@@ -242,7 +259,7 @@ public class JSDescriptor<T : ScriptOrFn<T>> private constructor(
                 paramIsVar ?: BooleanArray(paramAndVarCount),
                 paramIsLexical ?: BooleanArray(paramAndVarCount),
                 parameterSlotNames, parameterBindingNames, parameterLocalNames, bodyVarNames,
-                hasParameterExpressions, hasParameterInitialization,
+                hasParameterExpressions, hasParameterInitialization, parametersCallEval,
                 annexBOnlyVarNames,
                 f,
                 sourceFile,

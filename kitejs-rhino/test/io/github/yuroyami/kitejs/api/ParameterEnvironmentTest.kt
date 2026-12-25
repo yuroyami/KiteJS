@@ -83,6 +83,26 @@ class ParameterEnvironmentTest {
     ))
 
     @Test
+    fun parametersThatShareTheScopeOfTheBody() = check(listOf(
+        Case("var x=5;function f(a=x){var x=1;return a}f()", "var x=5;function f(a=x){var x=1;return a}f()", "5"),
+        Case("var x=5;function f(a=x){let x=1;return a}f()", "var x=5;function f(a=x){let x=1;return a}f()", "5"),
+        Case("function f(a=1,b=a+1,...c){return [a,b,c.length].join()}f(undefined,undefined,3,4)", "function f(a=1,b=a+1,...c){return [a,b,c.length].join()}f(undefined,undefined,3,4)", "1,2,2"),
+        Case("function f(a=1){function a(){return 2}return a()}f()", "function f(a=1){function a(){return 2}return a()}f()", "2"),
+        Case("function f(a=b,b=1){return a}f()", "function f(a=b,b=1){return a}f()", "throws ReferenceError"),
+        Case("function f(a=a){return a}f()", "function f(a=a){return a}f()", "throws ReferenceError"),
+        Case("function f({a,b=2}={a:1},[c]=[3]){return a+b+c}f()", "function f({a,b=2}={a:1},[c]=[3]){return a+b+c}f()", "6"),
+        Case("function f({a,b=a}){return b}f({a:4})", "function f({a,b=a}){return b}f({a:4})", "4"),
+        Case("function f({[k]:a},k=1){return a}f({})", "function f({[k]:a},k=1){return a}f({})", "throws ReferenceError"),
+        Case("function f(a=1){if(true){function a(){}}return a}f()", "function f(a=1){if(true){function a(){}}return a}f()", "1"),
+        Case("function f(a=1){var a;return a}f()", "function f(a=1){var a;return a}f()", "1"),
+        Case("class A{constructor(a=1){this.a=a}}class B extends A{constructor(b=2){super(b)}}new B().a", "class A{constructor(a=1){this.a=a}}class B extends A{constructor(b=2){super(b)}}new B().a", "2"),
+        Case("function f(a=1){return ()=>a++}var g=f();g();g()", "function f(a=1){return ()=>a++}var g=f();g();g()", "2"),
+        Case("function f(a,b=1,c){return f.length+a+b+c}f(1,undefined,2)", "function f(a,b=1,c){return f.length+a+b+c}f(1,undefined,2)", "5"),
+        Case("function f(a=1){eval('var a=3');return a}f()", "function f(a=1){eval('var a=3');return a}f()", "3"),
+        Case("function f(n=3,s=0){return n?f(n-1,s+n):s}f()", "function f(n=3,s=0){return n?f(n-1,s+n):s}f()", "6"),
+    ))
+
+    @Test
     fun argumentsBindings() = check(listOf(
         Case("function f(a=arguments.length){return a}f()", "function f(a=arguments.length){return a}f()", "0"),
         Case("function f(a=arguments.length){return a}f(undefined,1,2)", "function f(a=arguments.length){return a}f(undefined,1,2)", "3"),

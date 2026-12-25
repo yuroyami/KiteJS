@@ -50,6 +50,7 @@ Reading them gives `undefined`, so `typeof x === 'undefined'` is a safe check.
 | `fetch`, `XMLHttpRequest` | No network. Bind a function that does the request |
 | `document`, `window`, `navigator` | No DOM. Bind whatever object your host needs to expose |
 | `Intl` | Needs a full locale database. `toLocaleString` formats numbers and dates for en-US; format other locales in Kotlin |
+| `Temporal`, `Date.prototype.toTemporalInstant` | Use `Date`, or bind a function that computes with kotlinx-datetime. A polyfill needs `Intl.DateTimeFormat` for named time zones |
 | `performance` | It gives a script a fine clock, so a host decides. QuickJS has it. Bind `{ now() }`, or use `Date.now()` |
 | `structuredClone` | Use `JSON.parse(JSON.stringify(x))`, or bind your own |
 

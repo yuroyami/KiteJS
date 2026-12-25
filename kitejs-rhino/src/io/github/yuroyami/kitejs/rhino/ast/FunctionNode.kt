@@ -136,6 +136,9 @@ public open class FunctionNode(pos: Int = -1, name: Name? = null) : ScriptNode(p
     internal var hasParameterExpressions: Boolean = false
     internal var hasParameterInitialization: Boolean = false
 
+    /** Whether the parameter list holds a direct `eval`, which can declare variables beside the parameters. */
+    internal var parametersCallEval: Boolean = false
+
     /**
      * [NOT_CLASS_CONSTRUCTOR] for every function but a class constructor, which is
      * [BASE_CLASS_CONSTRUCTOR], or [DERIVED_CLASS_CONSTRUCTOR] when the class has `extends`.

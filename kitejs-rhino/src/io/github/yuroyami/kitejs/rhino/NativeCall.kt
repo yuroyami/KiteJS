@@ -56,14 +56,14 @@ public class NativeCall : IdScriptableObject {
         if (desc.hasParameterInitialization) {
             isParameterEnvironment = true
             isFormalParameterEnvironment = true
-            if (!isStrict && desc.hasParameterExpressions) {
+            if (!isStrict && desc.parametersCallEval) {
                 val variables = NativeCall(this)
                 variables.parentScope = scope
                 variables.isParameterEnvironment = true
                 parameterVariableScope = variables
                 parentScope = variables
             }
-            val names = desc.parameterBindingNames + desc.parameterSlotNames
+            val names = desc.parameterNames
             for (name in names) defineProperty(name, Undefined.instance, PERMANENT)
             for (name in desc.parameterLocalNames) defineProperty(name, Undefined.instance, PERMANENT)
             if (names.isNotEmpty()) uninitializedParameters = HashSet(names)
@@ -72,7 +72,7 @@ public class NativeCall : IdScriptableObject {
                     cx.newArray(scope, if (i < a.size) a.copyOfRange(i, a.size) else ScriptRuntime.emptyArgs)
                 } else if (i < a.size) a[i] else Undefined.instance
             }
-            if (!isArrow && !has("arguments", this)) {
+            if ((requiresArgumentObject || desc.parametersCallEval) && !isArrow && !has("arguments", this)) {
                 val holder = parameterVariableScope ?: this
                 holder.defineProperty("arguments", Arguments(this, cx), PERMANENT)
             }
@@ -137,12 +137,7 @@ public class NativeCall : IdScriptableObject {
         val body = if (desc.hasParameterExpressions) NativeCall(this) else this
         body.isParameterEnvironment = false
         body.isFormalParameterEnvironment = false
-        val bodyVars = desc.bodyVarNames.toMutableSet()
-        for (i in 0 until desc.functionCount) {
-            val fn = desc.getFunction(i)
-            if (fn.functionType == io.github.yuroyami.kitejs.rhino.ast.FunctionNode.FUNCTION_STATEMENT) bodyVars.add(fn.functionName)
-        }
-        for (name in bodyVars) {
+        for (name in desc.bodyNames) {
             if (!body.has(name, body)) {
                 val value = if (name in desc.parameterBindingNames || name == "arguments") {
                     parameterBindingValue(name)
