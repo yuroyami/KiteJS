@@ -456,12 +456,17 @@ public class Interpreter : Evaluator {
         object BreakWithoutExtension : NewState()
         class YieldResult(val yielding: Any?) : NewState()
         class StateBreakResult(val frame: CallFrame) : NewState()
-        class StateContinueResult(val frame: CallFrame, val indexReg: Int) : NewState()
+
+        /** Go on in [InterpreterState.nextFrame], which a call or a return has set. An object for each call would show in the time of a call. */
+        object ContinueInNextFrame : NewState()
         class ThrowableResult(val frame: CallFrame, val throwable: Any?) : NewState()
     }
 
     /** The registers of the loop, which upstream keeps as locals and passes around. */
-    private class InterpreterState(var stackTop: Int, var indexReg: Int, val instructionCounting: Boolean) {
+    private class InterpreterState(val instructionCounting: Boolean) {
+        var stackTop = 0
+        var indexReg = -1
+        var nextFrame: CallFrame? = null
         var bigIntReg: KBigInt? = null
         var stringReg: String? = null
         var generatorState: GeneratorState? = null
@@ -848,6 +853,7 @@ public class Interpreter : Evaluator {
                 var interpreterResult: Any? = null
                 var interpreterResultDbl = 0.0
 
+                val state = InterpreterState(instructionCounting)
                 stateLoop@ while (true) {
                     cx.currentRealm = frame.realm
                     var jsThrowable: Any? = null
@@ -859,12 +865,13 @@ public class Interpreter : Evaluator {
                         } else if (generatorState == null && frame.frozen) {
                             throw Kit.codeBug()
                         }
-                        when (val result = interpretFunction(cx, frame, throwable, generatorState, indexReg, instructionCounting)) {
-                            is NewState.StateContinueResult -> {
-                                frame = result.frame
-                                indexReg = result.indexReg
-                                continue@stateLoop
-                            }
+                        val result = interpretFunction(cx, frame, throwable, generatorState, indexReg, state)
+                        if (result === NewState.ContinueInNextFrame) {
+                            frame = state.nextFrame!!
+                            indexReg = state.indexReg
+                            continue@stateLoop
+                        }
+                        when (result) {
                             is NewState.StateBreakResult -> {
                                 frame = result.frame
                                 interpreterResult = frame.result
@@ -942,8 +949,12 @@ public class Interpreter : Evaluator {
             }
         }
 
-        private fun interpretFunction(cx: Context, frame: CallFrame, tble: Any?, genState: GeneratorState?, iReg: Int, instructionCounting: Boolean): NewState {
-            val state = InterpreterState(frame.savedStackTop, iReg, instructionCounting)
+        private fun interpretFunction(cx: Context, frame: CallFrame, tble: Any?, genState: GeneratorState?, iReg: Int, state: InterpreterState): NewState {
+            val instructionCounting = state.instructionCounting
+            state.stackTop = frame.savedStackTop
+            state.indexReg = iReg
+            state.stringReg = null
+            state.bigIntReg = null
             try {
                 val iCode = frame.idata.itsICode
                 state.generatorState = genState
@@ -991,7 +1002,8 @@ public class Interpreter : Evaluator {
                         }
                     }
                     setCallResult(newFrame, result, frame.resultDbl)
-                    return NewState.StateContinueResult(newFrame, state.indexReg)
+                    state.nextFrame = newFrame
+                    return NewState.ContinueInNextFrame
                 }
                 return NewState.StateBreakResult(frame)
             } catch (ex: Throwable) {
@@ -1001,8 +1013,545 @@ public class Interpreter : Evaluator {
             return NewState.ThrowableResult(frame, state.throwable)
         }
 
-        /** Runs one instruction. Null means go on to the next one. */
+        /**
+         * Runs one instruction. Null means go on to the next one.
+         *
+         * The first compiler of HotSpot gives up on a method that needs too many registers, and then
+         * the JVM interprets this interpreter until the second compiler is done (#386). So a body
+         * here is short, and other work has a method of its own. `InterpreterMethodSizeTest` checks it.
+         */
         private fun execute(cx: Context, frame: CallFrame, state: InterpreterState, op: Int): NewState? {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            when (op) {
+                Token.GE, Token.LE, Token.GT, Token.LT -> {
+                    doCompare(frame, state, op)
+                    return null
+                }
+                Token.EQ -> {
+                    stack[state.stackTop - 1] = doEquals(state, stack, sDbl)
+                    return null
+                }
+                Token.NE -> {
+                    stack[state.stackTop - 1] = !doEquals(state, stack, sDbl)
+                    return null
+                }
+                Token.SHEQ -> {
+                    stack[state.stackTop - 1] = doShallowEquals(state, stack, sDbl)
+                    return null
+                }
+                Token.SHNE -> {
+                    stack[state.stackTop - 1] = !doShallowEquals(state, stack, sDbl)
+                    return null
+                }
+                Token.IFNE -> {
+                    if (stackBoolean(frame, state.stackTop--)) {
+                        frame.pc += 2
+                        return null
+                    }
+                    return NewState.BreakJumplessRun
+                }
+                Token.IFEQ -> {
+                    if (!stackBoolean(frame, state.stackTop--)) {
+                        frame.pc += 2
+                        return null
+                    }
+                    return NewState.BreakJumplessRun
+                }
+                Icode_IFEQ_POP -> {
+                    if (!stackBoolean(frame, state.stackTop--)) {
+                        frame.pc += 2
+                        return null
+                    }
+                    stack[state.stackTop--] = null
+                    return NewState.BreakJumplessRun
+                }
+                Icode_IF_NULL_UNDEF -> {
+                    val v = stack[state.stackTop]
+                    --state.stackTop
+                    if (v != null && !Undefined.isUndefined(v)) {
+                        frame.pc += 2
+                        return null
+                    }
+                    return NewState.BreakJumplessRun
+                }
+                Icode_IF_NOT_NULL_UNDEF -> {
+                    val v = stack[state.stackTop]
+                    --state.stackTop
+                    if (v == null || Undefined.isUndefined(v)) {
+                        frame.pc += 2
+                        return null
+                    }
+                    return NewState.BreakJumplessRun
+                }
+                Token.GOTO -> return NewState.BreakJumplessRun
+                Icode_POP -> {
+                    stack[state.stackTop] = null
+                    state.stackTop--
+                    return null
+                }
+                Icode_POP_RESULT -> {
+                    frame.result = stack[state.stackTop]
+                    frame.resultDbl = sDbl[state.stackTop]
+                    stack[state.stackTop] = null
+                    --state.stackTop
+                    return null
+                }
+                Icode_DUP -> {
+                    stack[state.stackTop + 1] = stack[state.stackTop]
+                    sDbl[state.stackTop + 1] = sDbl[state.stackTop]
+                    state.stackTop++
+                    return null
+                }
+                Icode_DUP2 -> {
+                    if (stack[state.stackTop] is Scriptable) convertSharedKey(stack, state.stackTop)
+                    stack[state.stackTop + 1] = stack[state.stackTop - 1]
+                    sDbl[state.stackTop + 1] = sDbl[state.stackTop - 1]
+                    stack[state.stackTop + 2] = stack[state.stackTop]
+                    sDbl[state.stackTop + 2] = sDbl[state.stackTop]
+                    state.stackTop += 2
+                    return null
+                }
+                Icode_SWAP -> {
+                    val o = stack[state.stackTop]
+                    stack[state.stackTop] = stack[state.stackTop - 1]
+                    stack[state.stackTop - 1] = o
+                    val d = sDbl[state.stackTop]
+                    sDbl[state.stackTop] = sDbl[state.stackTop - 1]
+                    sDbl[state.stackTop - 1] = d
+                    return null
+                }
+                Token.RETURN -> {
+                    frame.result = stack[state.stackTop]
+                    frame.resultDbl = sDbl[state.stackTop]
+                    --state.stackTop
+                    return NewState.BreakLoop
+                }
+                Token.RETURN_RESULT -> return NewState.BreakLoop
+                Icode_RETUNDEF -> {
+                    frame.result = undefined
+                    return NewState.BreakLoop
+                }
+                Token.BITNOT -> {
+                    val result = ScriptRuntime.bitwiseNOT(stackNumeric(frame, state.stackTop))
+                    putNumber(stack, sDbl, state.stackTop, result)
+                    return null
+                }
+                Token.BITAND, Token.BITOR, Token.BITXOR, Token.LSH, Token.RSH -> {
+                    doBitwise(frame, state, op)
+                    return null
+                }
+                Token.URSH -> {
+                    doUnsignedShift(frame, state)
+                    return null
+                }
+                Token.POS -> {
+                    val rDbl = stackDouble(frame, state.stackTop)
+                    stack[state.stackTop] = DBL_MRK
+                    sDbl[state.stackTop] = rDbl
+                    return null
+                }
+                Token.NEG -> {
+                    putNumber(stack, sDbl, state.stackTop, ScriptRuntime.negate(stackNumeric(frame, state.stackTop)))
+                    return null
+                }
+                Token.ADD -> {
+                    doAdd(cx, frame, state)
+                    return null
+                }
+                Token.SUB, Token.MUL, Token.DIV, Token.MOD, Token.EXP -> {
+                    doArithmetic(frame, state, op)
+                    return null
+                }
+                Token.NOT -> {
+                    stack[state.stackTop] = !stackBoolean(frame, state.stackTop)
+                    return null
+                }
+                Token.BINDNAME -> {
+                    stack[++state.stackTop] = ScriptRuntime.bind(cx, frame.scope!!, state.stringReg!!)
+                    return null
+                }
+                Token.STRICT_SETNAME, Token.SETNAME -> {
+                    doSetName(cx, frame, state, op)
+                    return null
+                }
+                Token.GETPROP -> {
+                    doGetProperty(cx, frame, state)
+                    return null
+                }
+                Token.SETPROP -> {
+                    doSetProperty(cx, frame, state)
+                    return null
+                }
+                Token.GETELEM -> {
+                    doGetElement(cx, frame, state)
+                    return null
+                }
+                Token.SETELEM -> {
+                    doSetElement(cx, frame, state)
+                    return null
+                }
+                Token.LOCAL_LOAD -> {
+                    ++state.stackTop
+                    state.indexReg += frame.idata.itsMaxVars
+                    stack[state.stackTop] = stack[state.indexReg]
+                    sDbl[state.stackTop] = sDbl[state.indexReg]
+                    return null
+                }
+                Icode_LOCAL_CLEAR -> {
+                    state.indexReg += frame.idata.itsMaxVars
+                    stack[state.indexReg] = null
+                    return null
+                }
+                Icode_NAME_AND_THIS -> {
+                    stack[++state.stackTop] = ScriptRuntime.getNameAndThis(state.stringReg!!, cx, frame.scope!!)
+                    return null
+                }
+                Icode_PROP_AND_THIS -> {
+                    doPropertyAndThis(cx, frame, state)
+                    return null
+                }
+                Icode_ELEM_AND_THIS, Icode_ELEM_AND_THIS_OPTIONAL -> {
+                    doElementAndThis(cx, frame, state, op)
+                    return null
+                }
+                Icode_CALLSPECIAL, Icode_CALLSPECIAL_OPTIONAL -> {
+                    doCallSpecial(cx, frame, state, op)
+                    return null
+                }
+                Token.CALL, Icode_CALL_ON_SUPER, Icode_TAIL_CALL, Token.REF_CALL -> return doCall(cx, frame, state, op)
+                Token.NEW -> return doNew(cx, frame, state, op)
+                Token.TYPEOF -> {
+                    var lhs = stack[state.stackTop]
+                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    stack[state.stackTop] = ScriptRuntime.typeOf(lhs)
+                    return null
+                }
+                Token.STRING -> {
+                    stack[++state.stackTop] = state.stringReg
+                    return null
+                }
+                Icode_SHORTNUMBER -> {
+                    ++state.stackTop
+                    stack[state.stackTop] = DBL_MRK
+                    sDbl[state.stackTop] = getShort(frame.idata.itsICode, frame.pc).toDouble()
+                    frame.pc += 2
+                    return null
+                }
+                Icode_INTNUMBER -> {
+                    ++state.stackTop
+                    stack[state.stackTop] = DBL_MRK
+                    sDbl[state.stackTop] = getInt(frame.idata.itsICode, frame.pc).toDouble()
+                    frame.pc += 4
+                    return null
+                }
+                Token.NUMBER -> {
+                    ++state.stackTop
+                    stack[state.stackTop] = DBL_MRK
+                    sDbl[state.stackTop] = frame.idata.itsDoubleTable!![state.indexReg]
+                    return null
+                }
+                Token.NAME -> {
+                    stack[++state.stackTop] = ScriptRuntime.name(cx, frame.scope!!, state.stringReg!!)
+                    return null
+                }
+                Icode_SETVAR1, Token.SETVAR -> {
+                    if (op == Icode_SETVAR1) state.indexReg = frame.idata.itsICode[frame.pc++].toInt()
+                    val varAttributes = frame.varSource.stackAttributes
+                    if (frame.varSource.stack[state.indexReg] === UniqueTag.UNINITIALIZED) throw uninitializedVarError(frame, state.indexReg)
+                    if ((varAttributes[state.indexReg].toInt() and ScriptableObject.READONLY) == 0) {
+                        frame.varSource.stack[state.indexReg] = stack[state.stackTop]
+                        frame.varSource.sDbl[state.indexReg] = sDbl[state.stackTop]
+                    } else {
+                        throw constVarAssignError(frame, state.indexReg)
+                    }
+                    return null
+                }
+                Icode_GETVAR1, Token.GETVAR -> {
+                    if (op == Icode_GETVAR1) state.indexReg = frame.idata.itsICode[frame.pc++].toInt()
+                    val value = frame.varSource.stack[state.indexReg]
+                    if (value === UniqueTag.UNINITIALIZED) throw uninitializedVarError(frame, state.indexReg)
+                    ++state.stackTop
+                    stack[state.stackTop] = value
+                    sDbl[state.stackTop] = frame.varSource.sDbl[state.indexReg]
+                    return null
+                }
+                Icode_VAR_INC_DEC -> {
+                    doVarIncDec(frame, state)
+                    return null
+                }
+                Icode_ZERO -> {
+                    stack[++state.stackTop] = 0
+                    return null
+                }
+                Icode_ONE -> {
+                    stack[++state.stackTop] = 1
+                    return null
+                }
+                Token.NULL -> {
+                    stack[++state.stackTop] = null
+                    return null
+                }
+                Token.THIS -> {
+                    stack[++state.stackTop] = thisOf(frame)
+                    return null
+                }
+                Token.THISFN -> {
+                    stack[++state.stackTop] = frame.fnOrScript
+                    return null
+                }
+                Token.FALSE -> {
+                    stack[++state.stackTop] = false
+                    return null
+                }
+                Token.TRUE -> {
+                    stack[++state.stackTop] = true
+                    return null
+                }
+                Icode_UNDEF -> {
+                    stack[++state.stackTop] = undefined
+                    return null
+                }
+                Icode_LOCAL_STORE -> {
+                    val local = state.indexReg + frame.idata.itsMaxVars
+                    stack[local] = stack[state.stackTop]
+                    sDbl[local] = sDbl[state.stackTop]
+                    return null
+                }
+                Icode_DEBUGGER -> return null
+                Icode_LINE -> {
+                    frame.pcSourceLineStart = frame.pc
+                    frame.pc += 2
+                    return null
+                }
+                Icode.Icode_LINE4 -> {
+                    frame.pcSourceLineStart = frame.pc
+                    frame.pc += 4
+                    return null
+                }
+                Icode_REG_IND_C0, Icode_REG_IND_C1, Icode_REG_IND_C2, Icode_REG_IND_C3, Icode_REG_IND_C4, Icode_REG_IND_C5 -> {
+                    state.indexReg = Icode_REG_IND_C0 - op
+                    return null
+                }
+                Icode_REG_IND1 -> {
+                    state.indexReg = 0xFF and frame.idata.itsICode[frame.pc].toInt()
+                    ++frame.pc
+                    return null
+                }
+                Icode_REG_IND2 -> {
+                    state.indexReg = getIndex(frame.idata.itsICode, frame.pc)
+                    frame.pc += 2
+                    return null
+                }
+                Icode_REG_IND4 -> {
+                    state.indexReg = getInt(frame.idata.itsICode, frame.pc)
+                    frame.pc += 4
+                    return null
+                }
+                Icode_REG_STR_C0, Icode_REG_STR_C1, Icode_REG_STR_C2, Icode_REG_STR_C3 -> {
+                    state.stringReg = frame.idata.itsStringTable[Icode_REG_STR_C0 - op]
+                    return null
+                }
+                Icode_REG_STR1 -> {
+                    state.stringReg = frame.idata.itsStringTable[0xFF and frame.idata.itsICode[frame.pc].toInt()]
+                    ++frame.pc
+                    return null
+                }
+                Icode_REG_STR2 -> {
+                    state.stringReg = frame.idata.itsStringTable[getIndex(frame.idata.itsICode, frame.pc)]
+                    frame.pc += 2
+                    return null
+                }
+                Icode_REG_STR4 -> {
+                    state.stringReg = frame.idata.itsStringTable[getInt(frame.idata.itsICode, frame.pc)]
+                    frame.pc += 4
+                    return null
+                }
+                Icode_GENERATOR, Icode_AWAIT, Icode.Icode_AWAIT_SETTLED, Token.YIELD, Icode_YIELD_STAR, Icode_GENERATOR_END, Icode_GENERATOR_RETURN,
+                Icode_GENERATOR_RETURN_RESULT, Token.RETHROW, Token.THROW, Icode_GOSUB, Icode_STARTSUB, Icode_RETSUB, Icode_PARAMETER_VALUE,
+                Icode_INITIALIZE_PARAMETER, Icode_NEW_TARGET, Icode_ENUM_CLOSE, Icode_DESTRUCTURE, Icode_ENTER_FUNCTION_BODY, Token.ENTERWITH,
+                Token.LEAVEWITH, Token.CATCH_SCOPE, Token.ENUM_INIT_KEYS, Token.ENUM_INIT_VALUES, Token.ENUM_INIT_ARRAY,
+                Token.ENUM_INIT_VALUES_IN_ORDER, Token.ENUM_NEXT, Token.ENUM_ID, Icode_SCOPE_LOAD, Icode_SCOPE_SAVE, Icode_CLOSURE_STMT,
+                Icode_INIT_BLOCK_FUNCTION, Icode_RESULT_SAVE, Icode_RESULT_RESTORE, Icode_ANNEX_B_COPY, Icode_CREATE_ITERATION_SCOPE ->
+                    return executeFlow(cx, frame, state, op)
+                Token.IN, Token.INSTANCEOF, Token.STRING_CONCAT, Icode_SETCONST, Token.DELPROP, Icode_DELNAME, Icode_DELPROP_SUPER,
+                Token.GETPROPNOWARN, Token.GETPROP_SUPER, Token.GETPROPNOWARN_SUPER, Token.SETPROP_SUPER, Icode_PROP_INC_DEC, Token.GETELEM_SUPER,
+                Token.SETELEM_SUPER, Icode_ELEM_INC_DEC, Token.GET_REF, Token.SET_REF, Token.DEL_REF, Icode_REF_INC_DEC, Icode_OPTIONAL_CALL_LOOKUP,
+                Icode_NAME_AND_THIS_OPTIONAL, Icode_PROP_AND_THIS_OPTIONAL, Icode_VALUE_AND_THIS, Icode_VALUE_AND_THIS_OPTIONAL, Icode_TYPEOFNAME,
+                Icode_NAME_INC_DEC, Icode_SETCONSTVAR1, Icode_SETCONSTVAR, Token.SUPER, Token.REF_SPECIAL, Token.REF_MEMBER, Token.REF_NS_MEMBER,
+                Token.REF_NAME, Token.REF_NS_NAME, Icode_ENTERDQ, Icode_LEAVEDQ, Token.DEFAULTNAMESPACE, Token.ESCXMLATTR, Token.ESCXMLTEXT,
+                Icode_INITCONST, Icode.Icode_INIT_LEXICAL, Icode.Icode_RESET_LEXICAL, Icode.Icode_INIT_LEXICAL_VAR, Icode.Icode_RESET_LEXICAL_VAR,
+                Icode_INITCONSTVAR, Icode.Icode_SUPER_PROP_AND_THIS, Icode.Icode_SUPER_ELEM_AND_THIS, Icode.Icode_SUPER_PROP_INC_DEC,
+                Icode.Icode_SUPER_ELEM_INC_DEC ->
+                    return executeAccess(cx, frame, state, op)
+                Token.BIGINT, Icode_CLASS_BEGIN, Icode.Icode_CLASS_PRIVATE_NAMES, Icode_CLASS_CTOR, Icode_CLASS_ELEMENT, Icode_CLASS_END,
+                Icode_SUPER_CTOR, Icode_SUPER_CALL, Icode_SUPER_CALL_SPREAD, Icode_CALL_SPREAD, Icode_NEW_SPREAD, Icode_SPREAD, Icode_CLOSURE_EXPR,
+                Icode_METHOD_EXPR, Icode.Icode_DYNAMIC_IMPORT, Token.REGEXP, Icode_TEMPLATE_LITERAL_CALLSITE, Icode_LITERAL_NEW_OBJECT,
+                Icode_LITERAL_NEW_ARRAY, Icode_LITERAL_SET, Icode_LITERAL_GETTER, Icode_LITERAL_SETTER, Icode.Icode_LITERAL_PROTO,
+                Icode_LITERAL_KEY_SET, Token.OBJECTLIT, Token.ARRAYLIT, Icode_SPARE_ARRAYLIT, Icode_REG_BIGINT_C0, Icode_REG_BIGINT_C1,
+                Icode_REG_BIGINT_C2, Icode_REG_BIGINT_C3, Icode_REG_BIGINT1, Icode_REG_BIGINT2, Icode_REG_BIGINT4 ->
+                    return executeMake(cx, frame, state, op)
+                else -> throw Kit.codeBug("Unknown icode $op")
+            }
+        }
+
+        private fun doCompare(frame: CallFrame, state: InterpreterState, op: Int) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            val rhs = stack[state.stackTop]
+            val lhs = stack[--state.stackTop]
+            val valBln: Boolean
+            if (lhs === DBL_MRK && rhs === DBL_MRK) {
+                valBln = ScriptRuntime.compareTo(sDbl[state.stackTop], sDbl[state.stackTop + 1], op)
+            } else if (rhs === DBL_MRK) {
+                valBln = ScriptRuntime.compareNumeric(stackNumeric(frame, state.stackTop), sDbl[state.stackTop + 1], op)
+            } else if (lhs === DBL_MRK) {
+                valBln = ScriptRuntime.compareNumeric(sDbl[state.stackTop], ScriptRuntime.toNumeric(rhs), op)
+            } else {
+                valBln = ScriptRuntime.compare(lhs, rhs, op)
+            }
+            stack[state.stackTop] = valBln
+        }
+
+        private fun doBitwise(frame: CallFrame, state: InterpreterState, op: Int) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            if (stack[state.stackTop] === DBL_MRK && stack[state.stackTop - 1] === DBL_MRK) {
+                val lValue = sDbl[state.stackTop - 1]
+                val rValue = sDbl[state.stackTop]
+                state.stackTop--
+                val result = when (op) {
+                    Token.BITAND -> ScriptRuntime.bitwiseAND(lValue, rValue)
+                    Token.BITOR -> ScriptRuntime.bitwiseOR(lValue, rValue)
+                    Token.BITXOR -> ScriptRuntime.bitwiseXOR(lValue, rValue)
+                    Token.LSH -> ScriptRuntime.leftShift(lValue, rValue)
+                    else -> ScriptRuntime.signedRightShift(lValue, rValue)
+                }
+                stack[state.stackTop] = DBL_MRK
+                sDbl[state.stackTop] = result
+                return
+            }
+            val lValue = stackNumeric(frame, state.stackTop - 1)
+            val rValue = stackNumeric(frame, state.stackTop)
+            state.stackTop--
+            val result = when (op) {
+                Token.BITAND -> ScriptRuntime.bitwiseAND(lValue, rValue)
+                Token.BITOR -> ScriptRuntime.bitwiseOR(lValue, rValue)
+                Token.BITXOR -> ScriptRuntime.bitwiseXOR(lValue, rValue)
+                Token.LSH -> ScriptRuntime.leftShift(lValue, rValue)
+                else -> ScriptRuntime.signedRightShift(lValue, rValue)
+            }
+            putNumber(stack, sDbl, state.stackTop, result)
+        }
+
+        private fun doArithmetic(frame: CallFrame, state: InterpreterState, op: Int) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            if (stack[state.stackTop] === DBL_MRK && stack[state.stackTop - 1] === DBL_MRK) {
+                val lNum = sDbl[state.stackTop - 1]
+                val rNum = sDbl[state.stackTop]
+                state.stackTop--
+                val result = when (op) {
+                    Token.SUB -> lNum - rNum
+                    Token.MUL -> lNum * rNum
+                    Token.DIV -> lNum / rNum
+                    Token.MOD -> lNum.rem(rNum)
+                    else -> ArmPow.pow(lNum, rNum)
+                }
+                stack[state.stackTop] = DBL_MRK
+                sDbl[state.stackTop] = result
+                return
+            }
+            val lNum = stackNumeric(frame, state.stackTop - 1)
+            val rNum = stackNumeric(frame, state.stackTop)
+            --state.stackTop
+            val result = when (op) {
+                Token.SUB -> ScriptRuntime.subtract(lNum, rNum)
+                Token.MUL -> ScriptRuntime.multiply(lNum, rNum)
+                Token.DIV -> ScriptRuntime.divide(lNum, rNum)
+                Token.MOD -> ScriptRuntime.remainder(lNum, rNum)
+                else -> ScriptRuntime.exponentiate(lNum, rNum)
+            }
+            putNumber(stack, sDbl, state.stackTop, result)
+        }
+
+        private fun doSetName(cx: Context, frame: CallFrame, state: InterpreterState, op: Int) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            var rhs = stack[state.stackTop]
+            if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            val lhs = stack[state.stackTop - 1] as Scriptable?
+            stack[state.stackTop - 1] =
+                if (op == Token.SETNAME) ScriptRuntime.setName(lhs, rhs, cx, frame.scope!!, state.stringReg!!)
+                else ScriptRuntime.strictSetName(lhs, rhs, cx, frame.scope!!, state.stringReg!!)
+            --state.stackTop
+        }
+
+        private fun doGetProperty(cx: Context, frame: CallFrame, state: InterpreterState) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            var lhs = stack[state.stackTop]
+            if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            stack[state.stackTop] = ScriptRuntime.getObjectProp(lhs, state.stringReg!!, cx, frame.scope!!)
+        }
+
+        private fun doSetProperty(cx: Context, frame: CallFrame, state: InterpreterState) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            var rhs = stack[state.stackTop]
+            if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            var lhs = stack[state.stackTop - 1]
+            if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop - 1])
+            stack[--state.stackTop] = ScriptRuntime.setObjectProp(lhs, state.stringReg!!, rhs, cx, frame.scope!!)
+        }
+
+        private fun doGetElement(cx: Context, frame: CallFrame, state: InterpreterState) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            var lhs = stack[--state.stackTop]
+            if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            val id = stack[state.stackTop + 1]
+            stack[state.stackTop] =
+                if (id !== DBL_MRK) ScriptRuntime.getObjectElem(lhs, id, cx, frame.scope!!)
+                else ScriptRuntime.getObjectIndex(lhs, sDbl[state.stackTop + 1], cx, frame.scope!!)
+        }
+
+        private fun doSetElement(cx: Context, frame: CallFrame, state: InterpreterState) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            var rhs = stack[state.stackTop]
+            if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            state.stackTop -= 2
+            var lhs = stack[state.stackTop]
+            if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            val id = stack[state.stackTop + 1]
+            stack[state.stackTop] =
+                if (id !== DBL_MRK) ScriptRuntime.setObjectElem(lhs, id, rhs, cx, frame.scope!!)
+                else ScriptRuntime.setObjectIndex(lhs, sDbl[state.stackTop + 1], rhs, cx, frame.scope!!)
+        }
+
+        private fun doPropertyAndThis(cx: Context, frame: CallFrame, state: InterpreterState) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            var obj = stack[state.stackTop]
+            if (obj === DBL_MRK) obj = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            stack[state.stackTop] = ScriptRuntime.getPropAndThis(obj, state.stringReg!!, cx, frame.scope!!)
+        }
+
+        private fun doElementAndThis(cx: Context, frame: CallFrame, state: InterpreterState, op: Int) {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            var obj = stack[state.stackTop - 1]
+            if (obj === DBL_MRK) obj = ScriptRuntime.wrapNumber(sDbl[state.stackTop - 1])
+            var id = stack[state.stackTop]
+            if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+            stack[--state.stackTop] =
+                if (op == Icode_ELEM_AND_THIS) ScriptRuntime.getElemAndThis(obj, id, cx, frame.scope!!)
+                else ScriptRuntime.getElemAndThisOptional(obj, id, cx, frame.scope!!)
+        }
+
+        /** Instructions that suspend, throw, enter or leave a scope, or run once for a loop or a function. */
+        private fun executeFlow(cx: Context, frame: CallFrame, state: InterpreterState, op: Int): NewState? {
             val stack = frame.stack
             val sDbl = frame.sDbl
             when (op) {
@@ -1014,6 +1563,16 @@ public class Interpreter : Evaluator {
                         generatorCreate(cx, frame)
                         return NewState.BreakLoop
                     }
+                    val obj = thawGenerator(frame, state, state.generatorState!!, op)
+                    if (obj !== Scriptable.NOT_FOUND) {
+                        state.throwable = obj
+                        return NewState.BreakWithoutExtension
+                    }
+                    return null
+                }
+                Icode_AWAIT, Icode.Icode_AWAIT_SETTLED -> {
+                    // Suspends like a yield, which an async function never has.
+                    if (!frame.frozen) return NewState.YieldResult(freezeGenerator(cx, frame, state, state.generatorState!!, op))
                     val obj = thawGenerator(frame, state, state.generatorState!!, op)
                     if (obj !== Scriptable.NOT_FOUND) {
                         state.throwable = obj
@@ -1075,87 +1634,6 @@ public class Interpreter : Evaluator {
                     --state.stackTop
                     return NewState.BreakWithoutExtension
                 }
-                Token.GE, Token.LE, Token.GT, Token.LT -> {
-                    val rhs = stack[state.stackTop]
-                    val lhs = stack[--state.stackTop]
-                    val valBln: Boolean
-                    if (lhs === DBL_MRK && rhs === DBL_MRK) {
-                        valBln = ScriptRuntime.compareTo(sDbl[state.stackTop], sDbl[state.stackTop + 1], op)
-                    } else if (rhs === DBL_MRK) {
-                        valBln = ScriptRuntime.compareNumeric(stackNumeric(frame, state.stackTop), sDbl[state.stackTop + 1], op)
-                    } else if (lhs === DBL_MRK) {
-                        valBln = ScriptRuntime.compareNumeric(sDbl[state.stackTop], ScriptRuntime.toNumeric(rhs), op)
-                    } else {
-                        valBln = ScriptRuntime.compare(lhs, rhs, op)
-                    }
-                    stack[state.stackTop] = valBln
-                    return null
-                }
-                Token.IN, Token.INSTANCEOF -> {
-                    var rhs = stack[state.stackTop]
-                    if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    var lhs = stack[--state.stackTop]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[state.stackTop] = if (op == Token.IN) ScriptRuntime.`in`(lhs, rhs, cx) else ScriptRuntime.instanceOf(lhs, rhs, cx)
-                    return null
-                }
-                Token.EQ -> {
-                    stack[state.stackTop - 1] = doEquals(state, stack, sDbl)
-                    return null
-                }
-                Token.NE -> {
-                    stack[state.stackTop - 1] = !doEquals(state, stack, sDbl)
-                    return null
-                }
-                Token.SHEQ -> {
-                    stack[state.stackTop - 1] = doShallowEquals(state, stack, sDbl)
-                    return null
-                }
-                Token.SHNE -> {
-                    stack[state.stackTop - 1] = !doShallowEquals(state, stack, sDbl)
-                    return null
-                }
-                Token.IFNE -> {
-                    if (stackBoolean(frame, state.stackTop--)) {
-                        frame.pc += 2
-                        return null
-                    }
-                    return NewState.BreakJumplessRun
-                }
-                Token.IFEQ -> {
-                    if (!stackBoolean(frame, state.stackTop--)) {
-                        frame.pc += 2
-                        return null
-                    }
-                    return NewState.BreakJumplessRun
-                }
-                Icode_IFEQ_POP -> {
-                    if (!stackBoolean(frame, state.stackTop--)) {
-                        frame.pc += 2
-                        return null
-                    }
-                    stack[state.stackTop--] = null
-                    return NewState.BreakJumplessRun
-                }
-                Icode_IF_NULL_UNDEF -> {
-                    val v = stack[state.stackTop]
-                    --state.stackTop
-                    if (v != null && !Undefined.isUndefined(v)) {
-                        frame.pc += 2
-                        return null
-                    }
-                    return NewState.BreakJumplessRun
-                }
-                Icode_IF_NOT_NULL_UNDEF -> {
-                    val v = stack[state.stackTop]
-                    --state.stackTop
-                    if (v == null || Undefined.isUndefined(v)) {
-                        frame.pc += 2
-                        return null
-                    }
-                    return NewState.BreakJumplessRun
-                }
-                Token.GOTO -> return NewState.BreakJumplessRun
                 Icode_GOSUB -> {
                     ++state.stackTop
                     stack[state.stackTop] = DBL_MRK
@@ -1190,142 +1668,6 @@ public class Interpreter : Evaluator {
                     if (state.instructionCounting) frame.pcPrevBranch = frame.pc
                     return null
                 }
-                Icode_POP -> {
-                    stack[state.stackTop] = null
-                    state.stackTop--
-                    return null
-                }
-                Icode_POP_RESULT -> {
-                    frame.result = stack[state.stackTop]
-                    frame.resultDbl = sDbl[state.stackTop]
-                    stack[state.stackTop] = null
-                    --state.stackTop
-                    return null
-                }
-                Icode_DUP -> {
-                    stack[state.stackTop + 1] = stack[state.stackTop]
-                    sDbl[state.stackTop + 1] = sDbl[state.stackTop]
-                    state.stackTop++
-                    return null
-                }
-                Icode_DUP2 -> {
-                    if (stack[state.stackTop] is Scriptable) convertSharedKey(stack, state.stackTop)
-                    stack[state.stackTop + 1] = stack[state.stackTop - 1]
-                    sDbl[state.stackTop + 1] = sDbl[state.stackTop - 1]
-                    stack[state.stackTop + 2] = stack[state.stackTop]
-                    sDbl[state.stackTop + 2] = sDbl[state.stackTop]
-                    state.stackTop += 2
-                    return null
-                }
-                Icode_SWAP -> {
-                    val o = stack[state.stackTop]
-                    stack[state.stackTop] = stack[state.stackTop - 1]
-                    stack[state.stackTop - 1] = o
-                    val d = sDbl[state.stackTop]
-                    sDbl[state.stackTop] = sDbl[state.stackTop - 1]
-                    sDbl[state.stackTop - 1] = d
-                    return null
-                }
-                Token.RETURN -> {
-                    frame.result = stack[state.stackTop]
-                    frame.resultDbl = sDbl[state.stackTop]
-                    --state.stackTop
-                    return NewState.BreakLoop
-                }
-                Token.RETURN_RESULT -> return NewState.BreakLoop
-                Icode_RETUNDEF -> {
-                    frame.result = undefined
-                    return NewState.BreakLoop
-                }
-                Token.BITNOT -> {
-                    val result = ScriptRuntime.bitwiseNOT(stackNumeric(frame, state.stackTop))
-                    putNumber(stack, sDbl, state.stackTop, result)
-                    return null
-                }
-                Token.BITAND, Token.BITOR, Token.BITXOR, Token.LSH, Token.RSH -> {
-                    if (stack[state.stackTop] === DBL_MRK && stack[state.stackTop - 1] === DBL_MRK) {
-                        val lValue = sDbl[state.stackTop - 1]
-                        val rValue = sDbl[state.stackTop]
-                        state.stackTop--
-                        val result = when (op) {
-                            Token.BITAND -> ScriptRuntime.bitwiseAND(lValue, rValue)
-                            Token.BITOR -> ScriptRuntime.bitwiseOR(lValue, rValue)
-                            Token.BITXOR -> ScriptRuntime.bitwiseXOR(lValue, rValue)
-                            Token.LSH -> ScriptRuntime.leftShift(lValue, rValue)
-                            else -> ScriptRuntime.signedRightShift(lValue, rValue)
-                        }
-                        stack[state.stackTop] = DBL_MRK
-                        sDbl[state.stackTop] = result
-                        return null
-                    }
-                    val lValue = stackNumeric(frame, state.stackTop - 1)
-                    val rValue = stackNumeric(frame, state.stackTop)
-                    state.stackTop--
-                    val result = when (op) {
-                        Token.BITAND -> ScriptRuntime.bitwiseAND(lValue, rValue)
-                        Token.BITOR -> ScriptRuntime.bitwiseOR(lValue, rValue)
-                        Token.BITXOR -> ScriptRuntime.bitwiseXOR(lValue, rValue)
-                        Token.LSH -> ScriptRuntime.leftShift(lValue, rValue)
-                        else -> ScriptRuntime.signedRightShift(lValue, rValue)
-                    }
-                    putNumber(stack, sDbl, state.stackTop, result)
-                    return null
-                }
-                Token.URSH -> {
-                    doUnsignedShift(frame, state)
-                    return null
-                }
-                Token.POS -> {
-                    val rDbl = stackDouble(frame, state.stackTop)
-                    stack[state.stackTop] = DBL_MRK
-                    sDbl[state.stackTop] = rDbl
-                    return null
-                }
-                Token.NEG -> {
-                    putNumber(stack, sDbl, state.stackTop, ScriptRuntime.negate(stackNumeric(frame, state.stackTop)))
-                    return null
-                }
-                Token.ADD -> {
-                    doAdd(cx, frame, state)
-                    return null
-                }
-                Token.SUB, Token.MUL, Token.DIV, Token.MOD, Token.EXP -> {
-                    if (stack[state.stackTop] === DBL_MRK && stack[state.stackTop - 1] === DBL_MRK) {
-                        val lNum = sDbl[state.stackTop - 1]
-                        val rNum = sDbl[state.stackTop]
-                        state.stackTop--
-                        val result = when (op) {
-                            Token.SUB -> lNum - rNum
-                            Token.MUL -> lNum * rNum
-                            Token.DIV -> lNum / rNum
-                            Token.MOD -> lNum.rem(rNum)
-                            else -> ArmPow.pow(lNum, rNum)
-                        }
-                        stack[state.stackTop] = DBL_MRK
-                        sDbl[state.stackTop] = result
-                        return null
-                    }
-                    val lNum = stackNumeric(frame, state.stackTop - 1)
-                    val rNum = stackNumeric(frame, state.stackTop)
-                    --state.stackTop
-                    val result = when (op) {
-                        Token.SUB -> ScriptRuntime.subtract(lNum, rNum)
-                        Token.MUL -> ScriptRuntime.multiply(lNum, rNum)
-                        Token.DIV -> ScriptRuntime.divide(lNum, rNum)
-                        Token.MOD -> ScriptRuntime.remainder(lNum, rNum)
-                        else -> ScriptRuntime.exponentiate(lNum, rNum)
-                    }
-                    putNumber(stack, sDbl, state.stackTop, result)
-                    return null
-                }
-                Token.NOT -> {
-                    stack[state.stackTop] = !stackBoolean(frame, state.stackTop)
-                    return null
-                }
-                Token.BINDNAME -> {
-                    stack[++state.stackTop] = ScriptRuntime.bind(cx, frame.scope!!, state.stringReg!!)
-                    return null
-                }
                 Icode_PARAMETER_VALUE -> {
                     stack[++state.stackTop] = (frame.scope as NativeCall).parameterValue(state.indexReg)
                     return null
@@ -1337,14 +1679,153 @@ public class Interpreter : Evaluator {
                     stack[--state.stackTop] = value
                     return null
                 }
-                Token.STRICT_SETNAME, Token.SETNAME -> {
+                Icode_NEW_TARGET -> {
+                    stack[++state.stackTop] = frame.newTarget ?: Undefined.instance
+                    return null
+                }
+                Icode_ENUM_CLOSE -> {
+                    // A break, continue or return out of a for-of loop (ECMAScript 2015, 13.7.5.13).
+                    state.indexReg += frame.idata.itsMaxVars
+                    val record = ScriptRuntime.enumIterator(stack[state.indexReg])!!
+                    forget(frame, record)
+                    record.close(cx, frame.scope!!, quiet = false)
+                    return null
+                }
+                Icode_DESTRUCTURE -> {
+                    val iCode = frame.idata.itsICode
+                    val step = iCode[frame.pc].toInt() and 0xFF
+                    val operands = getIndex(iCode, frame.pc + 1)
+                    val first = state.stackTop - operands + 1
+                    for (i in first..state.stackTop) if (stack[i] === DBL_MRK) stack[i] = ScriptRuntime.wrapNumber(sDbl[i])
+                    stack[first] = destructure(cx, frame, step, stack, first, operands, frame.pc - 1)
+                    state.stackTop = first
+                    frame.pc += 3
+                    return null
+                }
+                Icode_ENTER_FUNCTION_BODY -> {
+                    val parameters = frame.scope as NativeCall
+                    val body = parameters.enterBody()
+                    frame.scope = body
+                    if (body !== parameters) {
+                        body.parentActivationCall = parameters.parentActivationCall
+                        parameters.parentActivationCall = null
+                        cx.currentActivationCall = body
+                    }
+                    val desc = frame.fnOrScript.descriptor!!
+                    for (i in 0 until desc.functionCount) {
+                        if (desc.getFunction(i).functionType == FunctionNode.FUNCTION_STATEMENT) {
+                            initFunction(cx, body, desc, i)
+                        }
+                    }
+                    return null
+                }
+                Token.ENTERWITH -> {
+                    var lhs = stack[state.stackTop]
+                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    frame.scope = if (frame.pc - 1 in frame.idata.lexicalScopePcs) {
+                        NativeWith.create(frame.scope, lhs as Scriptable, false)
+                    } else ScriptRuntime.enterWith(lhs, cx, frame.scope!!)
+                    state.stackTop--
+                    return null
+                }
+                Token.LEAVEWITH -> {
+                    frame.scope = ScriptRuntime.leaveWith(frame.scope!!)
+                    return null
+                }
+                Token.CATCH_SCOPE -> {
+                    --state.stackTop
+                    state.indexReg += frame.idata.itsMaxVars
+                    val afterFirstScope = frame.idata.itsICode[frame.pc].toInt() != 0
+                    val caughtException = stack[state.stackTop + 1] as Throwable
+                    val lastCatchScope = if (!afterFirstScope) null else stack[state.indexReg] as Scriptable?
+                    stack[state.indexReg] = ScriptRuntime.newCatchScope(caughtException, lastCatchScope, state.stringReg, cx, frame.scope!!)
+                    ++frame.pc
+                    return null
+                }
+                Token.ENUM_INIT_KEYS, Token.ENUM_INIT_VALUES, Token.ENUM_INIT_ARRAY, Token.ENUM_INIT_VALUES_IN_ORDER -> {
+                    var lhs = stack[state.stackTop]
+                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    state.indexReg += frame.idata.itsMaxVars
+                    val enumType = when (op) {
+                        Token.ENUM_INIT_KEYS -> ScriptRuntime.ENUMERATE_KEYS
+                        Token.ENUM_INIT_VALUES -> ScriptRuntime.ENUMERATE_VALUES
+                        Token.ENUM_INIT_VALUES_IN_ORDER -> ScriptRuntime.ENUMERATE_VALUES_IN_ORDER
+                        else -> ScriptRuntime.ENUMERATE_ARRAY
+                    }
+                    stack[state.indexReg] = if (op == Token.ENUM_INIT_VALUES_IN_ORDER) openForOf(cx, frame, lhs) else ScriptRuntime.enumInit(lhs, cx, frame.scope!!, enumType)
+                    --state.stackTop
+                    return null
+                }
+                Token.ENUM_NEXT, Token.ENUM_ID -> {
+                    state.indexReg += frame.idata.itsMaxVars
+                    val v = stack[state.indexReg]
+                    stack[++state.stackTop] = if (op == Token.ENUM_NEXT) enumNext(cx, frame, v) else ScriptRuntime.enumId(v, cx)
+                    return null
+                }
+                Icode_SCOPE_LOAD -> {
+                    state.indexReg += frame.idata.itsMaxVars
+                    frame.scope = stack[state.indexReg] as Scriptable
+                    return null
+                }
+                Icode_SCOPE_SAVE -> {
+                    state.indexReg += frame.idata.itsMaxVars
+                    stack[state.indexReg] = frame.scope
+                    return null
+                }
+                Icode_CLOSURE_STMT -> {
+                    initFunction(cx, frame.scope!!, frame.fnOrScript.descriptor!!, state.indexReg)
+                    return null
+                }
+                Icode_INIT_BLOCK_FUNCTION -> {
+                    val function = createClosure(cx, frame, state.indexReg)
+                    val lexical = frame.scope as NativeWith
+                    if (lexical.isObjectEnvironment) throw Kit.codeBug()
+                    ScriptableObject.defineProperty(lexical.prototype!!, function.functionName, function, ScriptableObject.PERMANENT)
+                    return null
+                }
+                Icode_RESULT_SAVE -> {
+                    val local = state.indexReg + frame.idata.itsMaxVars
+                    stack[local] = frame.result
+                    sDbl[local] = frame.resultDbl
+                    return null
+                }
+                Icode_RESULT_RESTORE -> {
+                    val local = state.indexReg + frame.idata.itsMaxVars
+                    frame.result = stack[local]
+                    frame.resultDbl = sDbl[local]
+                    return null
+                }
+                Icode_ANNEX_B_COPY -> {
+                    ScriptRuntime.copyAnnexBFunction(cx, frame.scope!!, state.stringReg!!)
+                    return null
+                }
+                Icode_CREATE_ITERATION_SCOPE -> {
+                    val previous = frame.scope as NativeWith
+                    if (previous.isObjectEnvironment) throw Kit.codeBug()
+                    val bindings = frame.idata.literalIds!![state.indexReg] as Array<*>
+                    val next = NativeObject()
+                    for (binding in bindings) {
+                        val name = binding as String
+                        next.defineProperty(name, ScriptableObject.getProperty(previous.prototype!!, name), ScriptableObject.PERMANENT)
+                    }
+                    frame.scope = NativeWith.create(previous.parentScope, next, false)
+                    return null
+                }
+                else -> throw Kit.codeBug("Unknown icode $op")
+            }
+        }
+
+        /** The less frequent ways to reach a variable or a property. */
+        private fun executeAccess(cx: Context, frame: CallFrame, state: InterpreterState, op: Int): NewState? {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            when (op) {
+                Token.IN, Token.INSTANCEOF -> {
                     var rhs = stack[state.stackTop]
                     if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    val lhs = stack[state.stackTop - 1] as Scriptable?
-                    stack[state.stackTop - 1] =
-                        if (op == Token.SETNAME) ScriptRuntime.setName(lhs, rhs, cx, frame.scope!!, state.stringReg!!)
-                        else ScriptRuntime.strictSetName(lhs, rhs, cx, frame.scope!!, state.stringReg!!)
-                    --state.stackTop
+                    var lhs = stack[--state.stackTop]
+                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    stack[state.stackTop] = if (op == Token.IN) ScriptRuntime.`in`(lhs, rhs, cx) else ScriptRuntime.instanceOf(lhs, rhs, cx)
                     return null
                 }
                 Token.STRING_CONCAT -> {
@@ -1384,24 +1865,10 @@ public class Interpreter : Evaluator {
                     stack[state.stackTop] = ScriptRuntime.getObjectPropNoWarn(lhs, state.stringReg!!, cx, frame.scope!!)
                     return null
                 }
-                Token.GETPROP -> {
-                    var lhs = stack[state.stackTop]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[state.stackTop] = ScriptRuntime.getObjectProp(lhs, state.stringReg!!, cx, frame.scope!!)
-                    return null
-                }
                 Token.GETPROP_SUPER, Token.GETPROPNOWARN_SUPER -> {
                     val superObject = stack[state.stackTop]
                     if (superObject === DBL_MRK) throw Kit.codeBug()
                     stack[state.stackTop] = ScriptRuntime.getSuperProp(superObject, state.stringReg!!, cx, frame.scope!!, superThis(frame), op == Token.GETPROPNOWARN_SUPER)
-                    return null
-                }
-                Token.SETPROP -> {
-                    var rhs = stack[state.stackTop]
-                    if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    var lhs = stack[state.stackTop - 1]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop - 1])
-                    stack[--state.stackTop] = ScriptRuntime.setObjectProp(lhs, state.stringReg!!, rhs, cx, frame.scope!!)
                     return null
                 }
                 Token.SETPROP_SUPER -> {
@@ -1419,15 +1886,6 @@ public class Interpreter : Evaluator {
                     ++frame.pc
                     return null
                 }
-                Token.GETELEM -> {
-                    var lhs = stack[--state.stackTop]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    val id = stack[state.stackTop + 1]
-                    stack[state.stackTop] =
-                        if (id !== DBL_MRK) ScriptRuntime.getObjectElem(lhs, id, cx, frame.scope!!)
-                        else ScriptRuntime.getObjectIndex(lhs, sDbl[state.stackTop + 1], cx, frame.scope!!)
-                    return null
-                }
                 Token.GETELEM_SUPER -> {
                     val superObject = stack[--state.stackTop]
                     if (superObject === DBL_MRK) throw Kit.codeBug()
@@ -1435,18 +1893,6 @@ public class Interpreter : Evaluator {
                     stack[state.stackTop] =
                         if (id !== DBL_MRK) ScriptRuntime.getSuperElem(superObject, id, cx, frame.scope!!, superThis(frame))
                         else ScriptRuntime.getSuperIndex(superObject, sDbl[state.stackTop + 1], cx, frame.scope!!, superThis(frame))
-                    return null
-                }
-                Token.SETELEM -> {
-                    var rhs = stack[state.stackTop]
-                    if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    state.stackTop -= 2
-                    var lhs = stack[state.stackTop]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    val id = stack[state.stackTop + 1]
-                    stack[state.stackTop] =
-                        if (id !== DBL_MRK) ScriptRuntime.setObjectElem(lhs, id, rhs, cx, frame.scope!!)
-                        else ScriptRuntime.setObjectIndex(lhs, sDbl[state.stackTop + 1], rhs, cx, frame.scope!!)
                     return null
                 }
                 Token.SETELEM_SUPER -> {
@@ -1491,22 +1937,6 @@ public class Interpreter : Evaluator {
                     ++frame.pc
                     return null
                 }
-                Token.LOCAL_LOAD -> {
-                    ++state.stackTop
-                    state.indexReg += frame.idata.itsMaxVars
-                    stack[state.stackTop] = stack[state.indexReg]
-                    sDbl[state.stackTop] = sDbl[state.indexReg]
-                    return null
-                }
-                Icode_LOCAL_CLEAR -> {
-                    state.indexReg += frame.idata.itsMaxVars
-                    stack[state.indexReg] = null
-                    return null
-                }
-                Icode_NAME_AND_THIS -> {
-                    stack[++state.stackTop] = ScriptRuntime.getNameAndThis(state.stringReg!!, cx, frame.scope!!)
-                    return null
-                }
                 Icode_OPTIONAL_CALL_LOOKUP -> {
                     val value = (stack[state.stackTop] as ScriptRuntime.LookupResult).result
                     if (value == null || Undefined.isUndefined(value) || value === Scriptable.NOT_FOUND) {
@@ -1518,26 +1948,10 @@ public class Interpreter : Evaluator {
                     stack[++state.stackTop] = ScriptRuntime.getNameAndThisOptional(state.stringReg!!, cx, frame.scope!!)
                     return null
                 }
-                Icode_PROP_AND_THIS -> {
-                    var obj = stack[state.stackTop]
-                    if (obj === DBL_MRK) obj = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[state.stackTop] = ScriptRuntime.getPropAndThis(obj, state.stringReg!!, cx, frame.scope!!)
-                    return null
-                }
                 Icode_PROP_AND_THIS_OPTIONAL -> {
                     var obj = stack[state.stackTop]
                     if (obj === DBL_MRK) obj = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
                     stack[state.stackTop] = ScriptRuntime.getPropAndThisOptional(obj, state.stringReg!!, cx, frame.scope!!)
-                    return null
-                }
-                Icode_ELEM_AND_THIS, Icode_ELEM_AND_THIS_OPTIONAL -> {
-                    var obj = stack[state.stackTop - 1]
-                    if (obj === DBL_MRK) obj = ScriptRuntime.wrapNumber(sDbl[state.stackTop - 1])
-                    var id = stack[state.stackTop]
-                    if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[--state.stackTop] =
-                        if (op == Icode_ELEM_AND_THIS) ScriptRuntime.getElemAndThis(obj, id, cx, frame.scope!!)
-                        else ScriptRuntime.getElemAndThisOptional(obj, id, cx, frame.scope!!)
                     return null
                 }
                 Icode_VALUE_AND_THIS, Icode_VALUE_AND_THIS_OPTIONAL -> {
@@ -1547,52 +1961,8 @@ public class Interpreter : Evaluator {
                         if (op == Icode_VALUE_AND_THIS) ScriptRuntime.getValueAndThis(value, cx) else ScriptRuntime.getValueAndThisOptional(value, cx)
                     return null
                 }
-                Icode_CALLSPECIAL, Icode_CALLSPECIAL_OPTIONAL -> {
-                    doCallSpecial(cx, frame, state, op)
-                    return null
-                }
-                Token.CALL, Icode_CALL_ON_SUPER, Icode_TAIL_CALL, Token.REF_CALL -> return doCall(cx, frame, state, op)
-                Token.NEW -> return doNew(cx, frame, state, op)
-                Token.TYPEOF -> {
-                    var lhs = stack[state.stackTop]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[state.stackTop] = ScriptRuntime.typeOf(lhs)
-                    return null
-                }
                 Icode_TYPEOFNAME -> {
                     stack[++state.stackTop] = ScriptRuntime.typeofName(frame.scope!!, state.stringReg!!)
-                    return null
-                }
-                Token.STRING -> {
-                    stack[++state.stackTop] = state.stringReg
-                    return null
-                }
-                Icode_SHORTNUMBER -> {
-                    ++state.stackTop
-                    stack[state.stackTop] = DBL_MRK
-                    sDbl[state.stackTop] = getShort(frame.idata.itsICode, frame.pc).toDouble()
-                    frame.pc += 2
-                    return null
-                }
-                Icode_INTNUMBER -> {
-                    ++state.stackTop
-                    stack[state.stackTop] = DBL_MRK
-                    sDbl[state.stackTop] = getInt(frame.idata.itsICode, frame.pc).toDouble()
-                    frame.pc += 4
-                    return null
-                }
-                Token.NUMBER -> {
-                    ++state.stackTop
-                    stack[state.stackTop] = DBL_MRK
-                    sDbl[state.stackTop] = frame.idata.itsDoubleTable!![state.indexReg]
-                    return null
-                }
-                Token.BIGINT -> {
-                    stack[++state.stackTop] = state.bigIntReg
-                    return null
-                }
-                Token.NAME -> {
-                    stack[++state.stackTop] = ScriptRuntime.name(cx, frame.scope!!, state.stringReg!!)
                     return null
                 }
                 Icode_NAME_INC_DEC -> {
@@ -1615,99 +1985,6 @@ public class Interpreter : Evaluator {
                     }
                     return null
                 }
-                Icode_SETVAR1, Token.SETVAR -> {
-                    if (op == Icode_SETVAR1) state.indexReg = frame.idata.itsICode[frame.pc++].toInt()
-                    val varAttributes = frame.varSource.stackAttributes
-                    if (frame.varSource.stack[state.indexReg] === UniqueTag.UNINITIALIZED) throw uninitializedVarError(frame, state.indexReg)
-                    if ((varAttributes[state.indexReg].toInt() and ScriptableObject.READONLY) == 0) {
-                        frame.varSource.stack[state.indexReg] = stack[state.stackTop]
-                        frame.varSource.sDbl[state.indexReg] = sDbl[state.stackTop]
-                    } else {
-                        throw constVarAssignError(frame, state.indexReg)
-                    }
-                    return null
-                }
-                Icode_GETVAR1, Token.GETVAR -> {
-                    if (op == Icode_GETVAR1) state.indexReg = frame.idata.itsICode[frame.pc++].toInt()
-                    val value = frame.varSource.stack[state.indexReg]
-                    if (value === UniqueTag.UNINITIALIZED) throw uninitializedVarError(frame, state.indexReg)
-                    ++state.stackTop
-                    stack[state.stackTop] = value
-                    sDbl[state.stackTop] = frame.varSource.sDbl[state.indexReg]
-                    return null
-                }
-                Icode_VAR_INC_DEC -> {
-                    doVarIncDec(frame, state)
-                    return null
-                }
-                Icode_ZERO -> {
-                    stack[++state.stackTop] = 0
-                    return null
-                }
-                Icode_ONE -> {
-                    stack[++state.stackTop] = 1
-                    return null
-                }
-                Token.NULL -> {
-                    stack[++state.stackTop] = null
-                    return null
-                }
-                Token.THIS -> {
-                    stack[++state.stackTop] = thisOf(frame)
-                    return null
-                }
-                Token.THISFN -> {
-                    stack[++state.stackTop] = frame.fnOrScript
-                    return null
-                }
-                Token.FALSE -> {
-                    stack[++state.stackTop] = false
-                    return null
-                }
-                Token.TRUE -> {
-                    stack[++state.stackTop] = true
-                    return null
-                }
-                Icode_UNDEF -> {
-                    stack[++state.stackTop] = undefined
-                    return null
-                }
-                else -> return executeCold(cx, frame, state, op)
-            }
-        }
-
-        /**
-         * `o[k] += v` reads and writes with one key, so an object as the key becomes a string or
-         * symbol before both. A base that is undefined or null fails first, without the conversion.
-         */
-        private fun convertSharedKey(stack: Array<Any?>, top: Int) {
-            val base = stack[top - 1]
-            if (base != null && !Undefined.isUndefined(base) && !Undefined.isUndefined(stack[top])) stack[top] = ScriptRuntime.toPropertyKey(stack[top])
-        }
-
-        /**
-         * The second half of the dispatch. The two exist because HotSpot refuses to JIT-compile a
-         * method over 8000 bytecodes, and one `when` over every opcode lands well past that, which
-         * leaves the whole interpreter running interpreted.
-         */
-        private fun executeCold(cx: Context, frame: CallFrame, state: InterpreterState, op: Int): NewState? {
-            if (op == Icode_AWAIT || op == Icode.Icode_AWAIT_SETTLED) {
-                // Suspends like a yield, which an async function never has, so it lives here.
-                if (!frame.frozen) return NewState.YieldResult(freezeGenerator(cx, frame, state, state.generatorState!!, op))
-                val obj = thawGenerator(frame, state, state.generatorState!!, op)
-                if (obj !== Scriptable.NOT_FOUND) {
-                    state.throwable = obj
-                    return NewState.BreakWithoutExtension
-                }
-                return null
-            }
-            val stack = frame.stack
-            val sDbl = frame.sDbl
-            when (op) {
-                Icode_NEW_TARGET -> {
-                    stack[++state.stackTop] = frame.newTarget ?: Undefined.instance
-                    return null
-                }
                 Token.SUPER -> {
                     // A super property reference asks for `this` first, so in a derived class
                     // constructor before super() it is a ReferenceError ahead of anything else in
@@ -1717,40 +1994,97 @@ public class Interpreter : Evaluator {
                     stack[++state.stackTop] = if (homeObject == null) Undefined.instance else homeObject.prototype
                     return null
                 }
-                Icode_ENUM_CLOSE -> {
-                    // A break, continue or return out of a for-of loop (ECMAScript 2015, 13.7.5.13).
-                    state.indexReg += frame.idata.itsMaxVars
-                    val record = ScriptRuntime.enumIterator(stack[state.indexReg])!!
-                    forget(frame, record)
-                    record.close(cx, frame.scope!!, quiet = false)
+                Token.REF_SPECIAL -> {
+                    var obj = stack[state.stackTop]
+                    if (obj === DBL_MRK) obj = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    stack[state.stackTop] = ScriptRuntime.specialRef(obj, state.stringReg!!, cx, frame.scope!!)
                     return null
                 }
-                Icode_DESTRUCTURE -> {
-                    val iCode = frame.idata.itsICode
-                    val step = iCode[frame.pc].toInt() and 0xFF
-                    val operands = getIndex(iCode, frame.pc + 1)
-                    val first = state.stackTop - operands + 1
-                    for (i in first..state.stackTop) if (stack[i] === DBL_MRK) stack[i] = ScriptRuntime.wrapNumber(sDbl[i])
-                    stack[first] = destructure(cx, frame, step, stack, first, operands, frame.pc - 1)
-                    state.stackTop = first
-                    frame.pc += 3
+                Token.REF_MEMBER, Token.REF_NS_MEMBER, Token.REF_NAME, Token.REF_NS_NAME,
+                Icode_ENTERDQ, Icode_LEAVEDQ, Token.DEFAULTNAMESPACE, Token.ESCXMLATTR, Token.ESCXMLTEXT ->
+                    throw ScriptRuntime.typeError("XML is not available")
+                Icode_INITCONST -> {
+                    // A const a loop declares takes the value of this pass, even if an earlier
+                    // pass already bound it.
+                    var rhs = stack[state.stackTop]
+                    if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    val lhs = stack[state.stackTop - 1] as Scriptable
+                    stack[state.stackTop - 1] = ScriptRuntime.initConst(lhs, rhs, state.stringReg!!)
+                    --state.stackTop
                     return null
                 }
-                Icode_ENTER_FUNCTION_BODY -> {
-                    val parameters = frame.scope as NativeCall
-                    val body = parameters.enterBody()
-                    frame.scope = body
-                    if (body !== parameters) {
-                        body.parentActivationCall = parameters.parentActivationCall
-                        parameters.parentActivationCall = null
-                        cx.currentActivationCall = body
+                Icode.Icode_INIT_LEXICAL, Icode.Icode_RESET_LEXICAL -> {
+                    var rhs = stack[state.stackTop]
+                    if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    val lhs = stack[state.stackTop - 1] as Scriptable?
+                    if (op == Icode.Icode_INIT_LEXICAL) {
+                        stack[state.stackTop - 1] = ScriptRuntime.initLexical(lhs, rhs, cx, frame.scope!!, state.stringReg!!)
+                    } else {
+                        ScriptRuntime.resetLexical(lhs, state.stringReg!!)
+                        stack[state.stackTop - 1] = Undefined.instance
                     }
-                    val desc = frame.fnOrScript.descriptor!!
-                    for (i in 0 until desc.functionCount) {
-                        if (desc.getFunction(i).functionType == FunctionNode.FUNCTION_STATEMENT) {
-                            initFunction(cx, body, desc, i)
-                        }
+                    --state.stackTop
+                    return null
+                }
+                Icode.Icode_INIT_LEXICAL_VAR -> {
+                    val source = frame.varSource
+                    source.stack[state.indexReg] = stack[state.stackTop]
+                    source.sDbl[state.indexReg] = sDbl[state.stackTop]
+                    return null
+                }
+                Icode.Icode_RESET_LEXICAL_VAR -> {
+                    // The value the reset was compiled with stays on the stack, as a SETVAR's does.
+                    val source = frame.varSource
+                    source.stack[state.indexReg] = UniqueTag.UNINITIALIZED
+                    val attributes = source.stackAttributes[state.indexReg].toInt()
+                    if ((attributes and ScriptableObject.READONLY) != 0) {
+                        source.stackAttributes[state.indexReg] = (attributes or ScriptableObject.UNINITIALIZED_CONST).toByte()
                     }
+                    return null
+                }
+                Icode_INITCONSTVAR -> {
+                    val source = frame.varSource
+                    source.stack[state.indexReg] = stack[state.stackTop]
+                    source.sDbl[state.indexReg] = sDbl[state.stackTop]
+                    source.stackAttributes[state.indexReg] =
+                        (ScriptableObject.CONST and ScriptableObject.UNINITIALIZED_CONST.inv()).toByte()
+                    return null
+                }
+                Icode.Icode_SUPER_PROP_AND_THIS -> {
+                    stack[state.stackTop] = ScriptRuntime.getSuperAndThis(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, superThis(frame))
+                    return null
+                }
+                Icode.Icode_SUPER_ELEM_AND_THIS -> {
+                    var id = stack[state.stackTop]
+                    if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    --state.stackTop
+                    stack[state.stackTop] = ScriptRuntime.getSuperAndThis(stack[state.stackTop], id, cx, frame.scope!!, superThis(frame))
+                    return null
+                }
+                Icode.Icode_SUPER_PROP_INC_DEC -> {
+                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, superThis(frame), frame.idata.itsICode[frame.pc].toInt())
+                    ++frame.pc
+                    return null
+                }
+                Icode.Icode_SUPER_ELEM_INC_DEC -> {
+                    var id = stack[state.stackTop]
+                    if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
+                    --state.stackTop
+                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], ScriptRuntime.toPropertyKey(id), cx, frame.scope!!, superThis(frame), frame.idata.itsICode[frame.pc].toInt())
+                    ++frame.pc
+                    return null
+                }
+                else -> throw Kit.codeBug("Unknown icode $op")
+            }
+        }
+
+        /** Instructions that make an object, a function or a class, and calls with a spread argument. */
+        private fun executeMake(cx: Context, frame: CallFrame, state: InterpreterState, op: Int): NewState? {
+            val stack = frame.stack
+            val sDbl = frame.sDbl
+            when (op) {
+                Token.BIGINT -> {
+                    stack[++state.stackTop] = state.bigIntReg
                     return null
                 }
                 // Class definitions and super() calls run once per class or per construction, so
@@ -1832,68 +2166,6 @@ public class Interpreter : Evaluator {
                     stack[state.stackTop] = result
                     return null
                 }
-                Token.ENTERWITH -> {
-                    var lhs = stack[state.stackTop]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    frame.scope = if (frame.pc - 1 in frame.idata.lexicalScopePcs) {
-                        NativeWith.create(frame.scope, lhs as Scriptable, false)
-                    } else ScriptRuntime.enterWith(lhs, cx, frame.scope!!)
-                    state.stackTop--
-                    return null
-                }
-                Token.LEAVEWITH -> {
-                    frame.scope = ScriptRuntime.leaveWith(frame.scope!!)
-                    return null
-                }
-                Token.CATCH_SCOPE -> {
-                    --state.stackTop
-                    state.indexReg += frame.idata.itsMaxVars
-                    val afterFirstScope = frame.idata.itsICode[frame.pc].toInt() != 0
-                    val caughtException = stack[state.stackTop + 1] as Throwable
-                    val lastCatchScope = if (!afterFirstScope) null else stack[state.indexReg] as Scriptable?
-                    stack[state.indexReg] = ScriptRuntime.newCatchScope(caughtException, lastCatchScope, state.stringReg, cx, frame.scope!!)
-                    ++frame.pc
-                    return null
-                }
-                Token.ENUM_INIT_KEYS, Token.ENUM_INIT_VALUES, Token.ENUM_INIT_ARRAY, Token.ENUM_INIT_VALUES_IN_ORDER -> {
-                    var lhs = stack[state.stackTop]
-                    if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    state.indexReg += frame.idata.itsMaxVars
-                    val enumType = when (op) {
-                        Token.ENUM_INIT_KEYS -> ScriptRuntime.ENUMERATE_KEYS
-                        Token.ENUM_INIT_VALUES -> ScriptRuntime.ENUMERATE_VALUES
-                        Token.ENUM_INIT_VALUES_IN_ORDER -> ScriptRuntime.ENUMERATE_VALUES_IN_ORDER
-                        else -> ScriptRuntime.ENUMERATE_ARRAY
-                    }
-                    stack[state.indexReg] = if (op == Token.ENUM_INIT_VALUES_IN_ORDER) openForOf(cx, frame, lhs) else ScriptRuntime.enumInit(lhs, cx, frame.scope!!, enumType)
-                    --state.stackTop
-                    return null
-                }
-                Token.ENUM_NEXT, Token.ENUM_ID -> {
-                    state.indexReg += frame.idata.itsMaxVars
-                    val v = stack[state.indexReg]
-                    stack[++state.stackTop] = if (op == Token.ENUM_NEXT) enumNext(cx, frame, v) else ScriptRuntime.enumId(v, cx)
-                    return null
-                }
-                Token.REF_SPECIAL -> {
-                    var obj = stack[state.stackTop]
-                    if (obj === DBL_MRK) obj = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    stack[state.stackTop] = ScriptRuntime.specialRef(obj, state.stringReg!!, cx, frame.scope!!)
-                    return null
-                }
-                Token.REF_MEMBER, Token.REF_NS_MEMBER, Token.REF_NAME, Token.REF_NS_NAME,
-                Icode_ENTERDQ, Icode_LEAVEDQ, Token.DEFAULTNAMESPACE, Token.ESCXMLATTR, Token.ESCXMLTEXT ->
-                    throw ScriptRuntime.typeError("XML is not available")
-                Icode_SCOPE_LOAD -> {
-                    state.indexReg += frame.idata.itsMaxVars
-                    frame.scope = stack[state.indexReg] as Scriptable
-                    return null
-                }
-                Icode_SCOPE_SAVE -> {
-                    state.indexReg += frame.idata.itsMaxVars
-                    stack[state.indexReg] = frame.scope
-                    return null
-                }
                 Icode_CALL_SPREAD -> {
                     // The arguments were built into an array, because a spread made their number
                     // a runtime matter. The stack holds the callee and its `this` under it.
@@ -1904,53 +2176,6 @@ public class Interpreter : Evaluator {
                         else -> Token.CALL
                     }
                     return doCall(cx, frame, state, callOp, takeSpreadArguments(cx, frame, state))
-                }
-                Icode_INITCONST -> {
-                    // A const a loop declares takes the value of this pass, even if an earlier
-                    // pass already bound it.
-                    var rhs = stack[state.stackTop]
-                    if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    val lhs = stack[state.stackTop - 1] as Scriptable
-                    stack[state.stackTop - 1] = ScriptRuntime.initConst(lhs, rhs, state.stringReg!!)
-                    --state.stackTop
-                    return null
-                }
-                Icode.Icode_INIT_LEXICAL, Icode.Icode_RESET_LEXICAL -> {
-                    var rhs = stack[state.stackTop]
-                    if (rhs === DBL_MRK) rhs = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    val lhs = stack[state.stackTop - 1] as Scriptable?
-                    if (op == Icode.Icode_INIT_LEXICAL) {
-                        stack[state.stackTop - 1] = ScriptRuntime.initLexical(lhs, rhs, cx, frame.scope!!, state.stringReg!!)
-                    } else {
-                        ScriptRuntime.resetLexical(lhs, state.stringReg!!)
-                        stack[state.stackTop - 1] = Undefined.instance
-                    }
-                    --state.stackTop
-                    return null
-                }
-                Icode.Icode_INIT_LEXICAL_VAR -> {
-                    val source = frame.varSource
-                    source.stack[state.indexReg] = stack[state.stackTop]
-                    source.sDbl[state.indexReg] = sDbl[state.stackTop]
-                    return null
-                }
-                Icode.Icode_RESET_LEXICAL_VAR -> {
-                    // The value the reset was compiled with stays on the stack, as a SETVAR's does.
-                    val source = frame.varSource
-                    source.stack[state.indexReg] = UniqueTag.UNINITIALIZED
-                    val attributes = source.stackAttributes[state.indexReg].toInt()
-                    if ((attributes and ScriptableObject.READONLY) != 0) {
-                        source.stackAttributes[state.indexReg] = (attributes or ScriptableObject.UNINITIALIZED_CONST).toByte()
-                    }
-                    return null
-                }
-                Icode_INITCONSTVAR -> {
-                    val source = frame.varSource
-                    source.stack[state.indexReg] = stack[state.stackTop]
-                    source.sDbl[state.indexReg] = sDbl[state.stackTop]
-                    source.stackAttributes[state.indexReg] =
-                        (ScriptableObject.CONST and ScriptableObject.UNINITIALIZED_CONST.inv()).toByte()
-                    return null
                 }
                 Icode_NEW_SPREAD -> {
                     return doNew(cx, frame, state, Token.NEW, takeSpreadArguments(cx, frame, state))
@@ -1975,28 +2200,6 @@ public class Interpreter : Evaluator {
                     stack[++state.stackTop] = createMethod(cx, frame, state.indexReg, homeObject)
                     return null
                 }
-                Icode_CLOSURE_STMT -> {
-                    initFunction(cx, frame.scope!!, frame.fnOrScript.descriptor!!, state.indexReg)
-                    return null
-                }
-                Icode_INIT_BLOCK_FUNCTION -> {
-                    val function = createClosure(cx, frame, state.indexReg)
-                    val lexical = frame.scope as NativeWith
-                    if (lexical.isObjectEnvironment) throw Kit.codeBug()
-                    ScriptableObject.defineProperty(lexical.prototype!!, function.functionName, function, ScriptableObject.PERMANENT)
-                    return null
-                }
-                Icode.Icode_SUPER_PROP_AND_THIS -> {
-                    stack[state.stackTop] = ScriptRuntime.getSuperAndThis(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, superThis(frame))
-                    return null
-                }
-                Icode.Icode_SUPER_ELEM_AND_THIS -> {
-                    var id = stack[state.stackTop]
-                    if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    --state.stackTop
-                    stack[state.stackTop] = ScriptRuntime.getSuperAndThis(stack[state.stackTop], id, cx, frame.scope!!, superThis(frame))
-                    return null
-                }
                 Icode.Icode_DYNAMIC_IMPORT -> {
                     var options = stack[state.stackTop]
                     if (options === DBL_MRK) options = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
@@ -2004,40 +2207,6 @@ public class Interpreter : Evaluator {
                     var specifier = stack[state.stackTop]
                     if (specifier === DBL_MRK) specifier = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
                     stack[state.stackTop] = Modules.importDynamically(cx, frame.scope!!, frame.fnOrScript.descriptor!!.referrer, specifier, options)
-                    return null
-                }
-                Icode_RESULT_SAVE -> {
-                    val local = state.indexReg + frame.idata.itsMaxVars
-                    stack[local] = frame.result
-                    sDbl[local] = frame.resultDbl
-                    return null
-                }
-                Icode_RESULT_RESTORE -> {
-                    val local = state.indexReg + frame.idata.itsMaxVars
-                    frame.result = stack[local]
-                    frame.resultDbl = sDbl[local]
-                    return null
-                }
-                Icode_LOCAL_STORE -> {
-                    val local = state.indexReg + frame.idata.itsMaxVars
-                    stack[local] = stack[state.stackTop]
-                    sDbl[local] = sDbl[state.stackTop]
-                    return null
-                }
-                Icode_ANNEX_B_COPY -> {
-                    ScriptRuntime.copyAnnexBFunction(cx, frame.scope!!, state.stringReg!!)
-                    return null
-                }
-                Icode_CREATE_ITERATION_SCOPE -> {
-                    val previous = frame.scope as NativeWith
-                    if (previous.isObjectEnvironment) throw Kit.codeBug()
-                    val bindings = frame.idata.literalIds!![state.indexReg] as Array<*>
-                    val next = NativeObject()
-                    for (binding in bindings) {
-                        val name = binding as String
-                        next.defineProperty(name, ScriptableObject.getProperty(previous.prototype!!, name), ScriptableObject.PERMANENT)
-                    }
-                    frame.scope = NativeWith.create(previous.parentScope, next, false)
                     return null
                 }
                 Token.REGEXP -> {
@@ -2094,19 +2263,6 @@ public class Interpreter : Evaluator {
                     (stack[state.stackTop] as NewLiteralStorage).pushSetter(value)
                     return null
                 }
-                Icode.Icode_SUPER_PROP_INC_DEC -> {
-                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], state.stringReg!!, cx, frame.scope!!, superThis(frame), frame.idata.itsICode[frame.pc].toInt())
-                    ++frame.pc
-                    return null
-                }
-                Icode.Icode_SUPER_ELEM_INC_DEC -> {
-                    var id = stack[state.stackTop]
-                    if (id === DBL_MRK) id = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
-                    --state.stackTop
-                    stack[state.stackTop] = ScriptRuntime.superIncrDecr(stack[state.stackTop], ScriptRuntime.toPropertyKey(id), cx, frame.scope!!, superThis(frame), frame.idata.itsICode[frame.pc].toInt())
-                    ++frame.pc
-                    return null
-                }
                 Icode.Icode_LITERAL_PROTO -> {
                     var value = stack[state.stackTop]
                     if (value === DBL_MRK) value = ScriptRuntime.wrapNumber(sDbl[state.stackTop])
@@ -2137,55 +2293,6 @@ public class Interpreter : Evaluator {
                     stack[state.stackTop] = ScriptRuntime.newArrayLiteral(store.values, skipIndexes, cx, frame.scope!!)
                     return null
                 }
-                Icode_DEBUGGER -> return null
-                Icode_LINE -> {
-                    frame.pcSourceLineStart = frame.pc
-                    frame.pc += 2
-                    return null
-                }
-                Icode.Icode_LINE4 -> {
-                    frame.pcSourceLineStart = frame.pc
-                    frame.pc += 4
-                    return null
-                }
-                Icode_REG_IND_C0, Icode_REG_IND_C1, Icode_REG_IND_C2, Icode_REG_IND_C3, Icode_REG_IND_C4, Icode_REG_IND_C5 -> {
-                    state.indexReg = Icode_REG_IND_C0 - op
-                    return null
-                }
-                Icode_REG_IND1 -> {
-                    state.indexReg = 0xFF and frame.idata.itsICode[frame.pc].toInt()
-                    ++frame.pc
-                    return null
-                }
-                Icode_REG_IND2 -> {
-                    state.indexReg = getIndex(frame.idata.itsICode, frame.pc)
-                    frame.pc += 2
-                    return null
-                }
-                Icode_REG_IND4 -> {
-                    state.indexReg = getInt(frame.idata.itsICode, frame.pc)
-                    frame.pc += 4
-                    return null
-                }
-                Icode_REG_STR_C0, Icode_REG_STR_C1, Icode_REG_STR_C2, Icode_REG_STR_C3 -> {
-                    state.stringReg = frame.idata.itsStringTable[Icode_REG_STR_C0 - op]
-                    return null
-                }
-                Icode_REG_STR1 -> {
-                    state.stringReg = frame.idata.itsStringTable[0xFF and frame.idata.itsICode[frame.pc].toInt()]
-                    ++frame.pc
-                    return null
-                }
-                Icode_REG_STR2 -> {
-                    state.stringReg = frame.idata.itsStringTable[getIndex(frame.idata.itsICode, frame.pc)]
-                    frame.pc += 2
-                    return null
-                }
-                Icode_REG_STR4 -> {
-                    state.stringReg = frame.idata.itsStringTable[getInt(frame.idata.itsICode, frame.pc)]
-                    frame.pc += 4
-                    return null
-                }
                 Icode_REG_BIGINT_C0, Icode_REG_BIGINT_C1, Icode_REG_BIGINT_C2, Icode_REG_BIGINT_C3 -> {
                     state.bigIntReg = frame.idata.itsBigIntTable[Icode_REG_BIGINT_C0 - op]
                     return null
@@ -2207,6 +2314,15 @@ public class Interpreter : Evaluator {
                 }
                 else -> throw Kit.codeBug("Unknown icode $op")
             }
+        }
+
+        /**
+         * `o[k] += v` reads and writes with one key, so an object as the key becomes a string or
+         * symbol before both. A base that is undefined or null fails first, without the conversion.
+         */
+        private fun convertSharedKey(stack: Array<Any?>, top: Int) {
+            val base = stack[top - 1]
+            if (base != null && !Undefined.isUndefined(base) && !Undefined.isUndefined(stack[top])) stack[top] = ScriptRuntime.toPropertyKey(stack[top])
         }
 
         private fun putNumber(stack: Array<Any?>, sDbl: DoubleArray, top: Int, result: Any) {
@@ -2513,7 +2629,8 @@ public class Interpreter : Evaluator {
                     frame.savedStackTop = state.stackTop
                     frame.savedCallOp = op
                 }
-                return NewState.StateContinueResult(calleeFrame, state.indexReg)
+                state.nextFrame = calleeFrame
+                return NewState.ContinueInNextFrame
             }
             frame.savedCallOp = op
             frame.savedStackTop = state.stackTop
@@ -2550,7 +2667,8 @@ public class Interpreter : Evaluator {
                 frame.stack[state.stackTop] = newInstance
                 frame.savedStackTop = state.stackTop
                 frame.savedCallOp = op
-                return NewState.StateContinueResult(calleeFrame, state.indexReg)
+                state.nextFrame = calleeFrame
+                return NewState.ContinueInNextFrame
             }
             if (lhs !is Constructable) {
                 if (lhs === DBL_MRK) lhs = ScriptRuntime.wrapNumber(frame.sDbl[state.stackTop])
@@ -2827,8 +2945,7 @@ public class Interpreter : Evaluator {
         private fun stackBoolean(frame: CallFrame, i: Int): Boolean {
             val x = frame.stack[i]
             return when {
-                x == true -> true
-                x == false -> false
+                x is Boolean -> x
                 x === DBL_MRK -> {
                     val d = frame.sDbl[i]
                     !d.isNaN() && d != 0.0
