@@ -133,7 +133,8 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
             }
             js.assertUsable()
         }
-        assertEquals(1001, js.evaluate("1" + "+1".repeat(1_000)).asInt())
+        // The main thread of a Windows program has a stack of 1 MB, which ends near 500 terms in a debug build.
+        assertEquals(251, js.evaluate("1" + "+1".repeat(250)).asInt())
     }
 
     @Test
