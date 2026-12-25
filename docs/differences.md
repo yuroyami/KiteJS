@@ -124,8 +124,10 @@ await Atomics.waitAsync(i32, 0, 0, 10).value      // "timed-out", with no 10 ms 
 `Intl.DateTimeFormat("en-US", options)` prints in a browser, whatever locale they are given. The
 `calendar` and `numberingSystem` options are checked and have no effect: the calendar is the
 Gregorian one. A few sets of fields that en-US has no pattern for, such as an era and a month with
-no year, can print their fields in another order than a browser. `Date.prototype.toString` prints the zone's id rather than its
-abbreviation. See [Dates and time zones](dates-and-time-zones.md).
+no year, can print their fields in another order than a browser. With `hourCycle: "h11"` or `"h24"` the
+hour of midnight is the 0 or 24 that the option asks for, where a browser prints 12 or 00 when the
+minute and the second are there too. The generic names of a zone, such as "Eastern Time", are those of 2026 for every date.
+`Date.prototype.toString` prints the zone's id rather than its abbreviation. See [Dates and time zones](dates-and-time-zones.md).
 
 ### A script's own `let`, `const` or class is readable before its declaration
 

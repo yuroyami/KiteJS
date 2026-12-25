@@ -46,6 +46,11 @@ public abstract class LocaleDatesContract<C : KiteJsConfig>(engine: JsEngine<C>)
         assertEquals("01:46", js.evaluate("d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false })").asString())
         assertEquals("9/8/2001, 9:46:40 PM", js.evaluate("d.toLocaleString('en', { timeZone: 'America/New_York' })").asString())
         assertEquals("9:46:40 PM EDT", js.evaluate("d.toLocaleTimeString('en', { timeZone: 'america/new_york', timeZoneName: 'short' })").asString())
+        assertEquals("9:46:40 PM EDT", js.evaluate("d.toLocaleTimeString('en', { timeZone: 'US/Eastern', timeStyle: 'long' })").asString())
+        assertEquals("7:16:40 AM India Standard Time", js.evaluate("d.toLocaleTimeString('en', { timeZone: 'Asia/Calcutta', timeStyle: 'full' })").asString())
+        assertEquals("8:46:40 PM EST", js.evaluate("d.toLocaleTimeString('en', { timeZone: 'EST', timeStyle: 'long' })").asString())
+        assertEquals("8:46:40 PM", js.evaluate("d.toLocaleTimeString('en', { timeZone: '+19:00' })").asString())
+        assertEquals("9/9/2001", js.evaluate("Array.prototype[1] = { year: 'numeric' }; var s = d.toLocaleDateString(); delete Array.prototype[1]; s").asString())
     }
 
     @Test

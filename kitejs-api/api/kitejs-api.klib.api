@@ -242,6 +242,12 @@ final class io.github.yuroyami.kitejs.api.format/EnUsDateFormat { // io.github.y
         final fun values(): kotlin/Array<io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind> // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.values|values#static(){}[0]
     }
 
+    final class Defaults { // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Defaults|null[0]
+        constructor <init>() // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Defaults.<init>|<init>(){}[0]
+
+        final fun get(io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind, kotlinx.datetime/TimeZone): io.github.yuroyami.kitejs.api.format/EnUsDateFormat // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Defaults.get|get(io.github.yuroyami.kitejs.api.format.EnUsDateFormat.Kind;kotlinx.datetime.TimeZone){}[0]
+    }
+
     final object Companion { // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Companion|null[0]
         final fun resolve(io.github.yuroyami.kitejs.api.format/FormatOptionReader?, io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind, kotlinx.datetime/TimeZone): io.github.yuroyami.kitejs.api.format/EnUsDateFormat // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Companion.resolve|resolve(io.github.yuroyami.kitejs.api.format.FormatOptionReader?;io.github.yuroyami.kitejs.api.format.EnUsDateFormat.Kind;kotlinx.datetime.TimeZone){}[0]
     }

@@ -11,9 +11,8 @@
  * kitejs-api/.../format/EnUsDateData.kt     the names of each zone, by its offset
  * kitejs-api/.../format/EnUsDateOracle.kt   times, options and what ICU prints for them
  *
- * The identifiers are in tools/intl/time-zones.txt, those of the tz database, with the old names
- * that ICU accepts and Intl.supportedValuesOf leaves out. An offset that a zone had only before
- * 2005 is not in the data.
+ * The identifiers are in tools/intl/time-zones.txt: those of the tz database and the JVM and the short
+ * ones of ICU, old names included, which Intl.supportedValuesOf leaves out.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -50,59 +49,99 @@ function kt(s) {
 
 const zones = readFileSync(join(root, "tools/intl/time-zones.txt"), "utf8").trim().split("\n");
 
+const DAY = 86400000;
+const START = Date.UTC(1969, 0, 1);
+const END = Date.UTC(2038, 0, 1);
 const isOffset = (name) => /^GMT[+-]/.test(name);
-const groups = new Map();
-for (const zone of zones) {
+
+/**
+ * The names of [zone] by offset, in segments: a segment starts where an offset gets another name than
+ * it had since the last one started. The names of ICU start in 1970.
+ */
+function namesOf(zone) {
+    const cache = {};
     const name = (style, time) => (cache[style] ??= new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: style }))
         .formatToParts(time).find((p) => p.type === "timeZoneName").value;
-    const cache = {};
-    const byOffset = new Map();
-    for (let year = 2005; year <= 2027; year++) {
-        for (const month of [0, 6]) {
-            const time = Date.UTC(year, month, 5);
-            const [, sign, hours, minutes] = /GMT([+-])(\d+):(\d+)/.exec(name("longOffset", time));
-            const names = [name("short", time), name("long", time)].map((n) => (isOffset(n) ? "" : n));
-            const offset = (sign === "-" ? -1 : 1) * (hours * 60 + Number(minutes));
-            byOffset.set(offset, names[0] || names[1] ? `|${offset}~${names.join("~")}` : "");
+    const at = (time) => {
+        const [, sign, hours, minutes] = /GMT([+-])(\d+):(\d+)/.exec(name("longOffset", time));
+        const names = [name("short", time), name("long", time)].map((n) => (isOffset(n) ? "" : n));
+        return [(sign === "-" ? -1 : 1) * (hours * 60 + Number(minutes)), names.join("~")];
+    };
+    const segments = [[START, new Map([at(START)])]];
+    for (let time = START; time < END; time += 14 * DAY) {
+        for (;;) {
+            const [offset, names] = at(time);
+            const known = segments.at(-1)[1];
+            if ((known.get(offset) ?? names) === names) {
+                known.set(offset, names);
+                break;
+            }
+            let [low, high] = [time - 14 * DAY, time];
+            while (high - low > 60000) {
+                const middle = Math.floor((low + high) / 120000) * 60000;
+                const [o, n] = at(middle);
+                if ((known.get(o) ?? n) === n) low = middle; else high = middle;
+            }
+            segments.push([high, new Map([at(high)])]);
         }
     }
     const now = Date.UTC(2026, 11, 25);
-    const generic = [name("longGeneric", now), name("shortGeneric", now)].map((n) => (isOffset(n) ? "" : n));
-    const key = generic[0] + [...byOffset.values()].join("");
-    if (!key && !generic[1]) continue;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(generic[1] ? `${zone}=${generic[1]}` : zone);
+    const [long, short] = [name("longGeneric", now), name("shortGeneric", now)].map((n) => (isOffset(n) ? "" : n));
+    const written = segments.map(([start, names]) =>
+        [(start / 60000).toString(36), ...[...names].filter(([, n]) => n !== "~").map(([o, n]) => `${o}~${n}`)].join(","));
+    return { short, key: `${long}|${written.join(";")}` };
 }
-const lines = [...groups].map(([key, members]) => `        ${kt(members.join(",") + "|" + key)},\n`);
+
+const groups = new Map();
+for (const zone of zones) {
+    const { short, key } = namesOf(zone);
+    const canonical = new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+    if (!groups.has(key)) groups.set(key, new Map());
+    // Zones with one canonical name are the same zone, so that one can stand in for another.
+    const same = groups.get(key);
+    if (!same.has(canonical)) same.set(canonical, [short, []]);
+    same.get(canonical)[1].push(zone);
+}
+const lines = [...groups].map(([key, same]) =>
+    `        ${kt([...same.values()].map(([short, members]) => `${members.join(",")}=${short}`).join(";") + "|" + key)},\n`);
 writeFileSync(join(root, pkg, "EnUsDateData.kt"), `${HEADER}
 /** The en-US names of time zones that [EnUsDateFormat] prints. */
 internal object EnUsDateData {
 
-    class Zone(val shortGeneric: String?, private val longName: String, private val offsets: List<String>) {
-        val longGeneric: String? get() = longName.ifEmpty { null }
-        fun short(offsetSeconds: Int): String? = name(offsetSeconds, 1)
-        fun long(offsetSeconds: Int): String? = name(offsetSeconds, 2)
+    /** A zone. [ids] are its names, any of which stands for the others. */
+    class Zone(val ids: List<String>, val shortGeneric: String?, private val line: String) {
+        val longGeneric: String? get() = line.split('|')[1].ifEmpty { null }
+        fun short(epochMillis: Long, offsetSeconds: Int): String? = name(epochMillis, offsetSeconds, 1)
+        fun long(epochMillis: Long, offsetSeconds: Int): String? = name(epochMillis, offsetSeconds, 2)
 
-        private fun name(offsetSeconds: Int, index: Int): String? = offsets.map { it.split('~') }
-            .firstOrNull { it[0].toInt() * 60 == offsetSeconds }?.get(index)?.ifEmpty { null }
+        private fun name(epochMillis: Long, offsetSeconds: Int, index: Int): String? {
+            val segments = line.split('|')[2].split(';').map { it.split(',') }
+            // The first segment is for every time before the second one.
+            val segment = segments.lastOrNull { it[0].toLong(36) * 60_000 <= epochMillis } ?: segments[0]
+            return segment.drop(1).map { it.split('~') }
+                .firstOrNull { it[0].toInt() * 60 == offsetSeconds }?.get(index)?.ifEmpty { null }
+        }
     }
 
+    /** The zone that [id] names in ASCII lower case. */
     fun zone(id: String): Zone? = byId[id]
 
     private val byId: Map<String, Zone> by lazy {
         val map = HashMap<String, Zone>()
         for (line in LINES) {
-            val parts = line.split('|')
-            for (member in parts[0].split(',')) {
-                map[member.substringBefore('=')] = Zone(member.substringAfter('=', "").ifEmpty { null }, parts[1], parts.drop(2))
+            for (same in line.substringBefore('|').split(';')) {
+                val ids = same.substringBefore('=').split(',')
+                val zone = Zone(ids, same.substringAfter('=').ifEmpty { null }, line)
+                for (id in ids) map[id.lowercase()] = zone
             }
         }
         map
     }
 
     /**
-     * The zones with their short generic names, the long generic name, then for each offset in
-     * minutes the short and the long name. A name that is only an offset is left out.
+     * The zones, with commas between the names of one and its short generic name after them, then the
+     * long generic name, then the names that go with an offset: from a time in minutes since 1970, in
+     * base 36, each offset in minutes with its short and its long name.
      */
     private val LINES = arrayOf(
 ${lines.join("")}    )
@@ -121,7 +160,8 @@ const times = [
     Date.UTC(12345, 5, 7, 8, 9, 10, 11), new Date(0).setUTCFullYear(0), new Date(0).setUTCFullYear(-43), new Date(0).setUTCFullYear(99), 8.64e15, -8.64e15,
 ];
 const zoneNames = ["UTC", "America/New_York", "America/Los_Angeles", "Europe/Paris", "Europe/London", "Asia/Kabul", "Asia/Tokyo", "Asia/Dhaka",
-    "Australia/Lord_Howe", "America/Sao_Paulo", "Pacific/Honolulu", "Africa/Abidjan", "Europe/Dublin", "Etc/GMT+5", "+05:30", "-0330", "+00:00", "-11", "america/chicago", "utc"];
+    "Australia/Lord_Howe", "America/Sao_Paulo", "Pacific/Honolulu", "Africa/Abidjan", "Europe/Dublin", "Etc/GMT+5", "+05:30", "-0330", "+00:00", "-11", "america/chicago", "utc",
+    "US/Eastern", "asia/calcutta", "EST", "PST", "+23:59", "-19"];
 const text = ["narrow", "short", "long"];
 const number = ["numeric", "2-digit"];
 const values = {
@@ -151,7 +191,7 @@ const cases = new Set();
 function add(time, method, options) {
     let result;
     // The platforms agree on the offsets of a zone in these years only, and GMT has a name in them.
-    if (/^([A-Za-z]+\/|\+00)/.test(options.timeZone) && (time < 9e11 || time > 2e12)) return;
+    if (/^([A-Za-z]+\/|\+00|.ST$)/.test(options.timeZone) && (time < 9e11 || time > 2e12)) return;
     // Brasilia had summer time in 2001, and its generic name was another one then.
     if (/Sao_Paulo/.test(options.timeZone) && /Generic/.test(options.timeZoneName)) return;
     try {

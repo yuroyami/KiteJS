@@ -470,7 +470,7 @@ internal const val PRELUDE: String = """
     var bigintValue = Function.prototype.call.bind(BigInt.prototype.valueOf);
     var Object_ = Object;
     var localeFormat = function (target, x, args) {
-        var options = args[1];
+        var options = args.length > 1 ? args[1] : undefined;
         if (options === null) throw new TypeError_('cannot convert to object');
         if (options !== undefined) options = Object_(options);
         var r = apply(target, undefined, [x, options]);

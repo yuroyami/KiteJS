@@ -551,9 +551,12 @@ internal class QuickJsKiteJs private constructor(
         if (x.type == JsType.BIGINT) format.format(x.asBigInt()) else format.format(x.asDouble())
     }
 
+    private val localeDates = EnUsDateFormat.Defaults()
+
     /** The prelude's locale method of [kind] of a date, whose time is first in [args]. */
     private fun formatLocaleDate(kind: EnUsDateFormat.Kind, args: List<JsValue>): Any = withLocaleOptions(args) { options ->
-        EnUsDateFormat.resolve(options, kind, config.timeZone).format(args[0].asDouble())
+        val format = if (options == null) localeDates.get(kind, config.timeZone) else EnUsDateFormat.resolve(options, kind, config.timeZone)
+        format.format(args[0].asDouble())
     }
 
     /**

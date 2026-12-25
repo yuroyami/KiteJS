@@ -5,9 +5,8 @@
 package io.github.yuroyami.kitejs.api.format
 
 import io.github.yuroyami.kitejs.api.InternalKiteJsApi
-import kotlinx.datetime.FixedOffsetTimeZone
+import kotlinx.datetime.IllegalTimeZoneException
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.UtcOffset
 import kotlin.math.absoluteValue
 import kotlin.math.floor
 import kotlin.time.Instant
@@ -27,9 +26,7 @@ import kotlin.time.Instant
 public class EnUsDateFormat private constructor(
     private val fields: Fields,
     private val hourCycle: HourCycle,
-    private val zone: TimeZone,
-    /** The name [zone] has in the tables, which the zone itself writes in another way for UTC. */
-    private val zoneId: String,
+    private val zone: Zone,
 ) {
 
     /** The method that prints: which fields stand in when the options name none. */
@@ -41,6 +38,11 @@ public class EnUsDateFormat private constructor(
     private enum class Width { NUMERIC, TWO_DIGIT, NARROW, SHORT, LONG }
 
     private enum class ZoneName { SHORT, LONG, SHORT_OFFSET, LONG_OFFSET, SHORT_GENERIC, LONG_GENERIC }
+
+    /** A zone with rules, or a fixed offset, which can be larger than kotlinx-datetime takes. */
+    private class Zone(private val rules: TimeZone?, private val fixedSeconds: Int, val names: EnUsDateData.Zone?) {
+        fun offsetAt(millis: Long): Int = rules?.offsetAt(Instant.fromEpochMilliseconds(millis))?.totalSeconds ?: fixedSeconds
+    }
 
     private class Fields(
         val weekday: Width? = null,
@@ -57,7 +59,7 @@ public class EnUsDateFormat private constructor(
     )
 
     /** The parts of one time in the zone. */
-    private class Local(val year: Long, val month: Int, val day: Int, val weekday: Int, val millisOfDay: Int, val offsetSeconds: Int) {
+    private class Local(val epochMillis: Long, val year: Long, val month: Int, val day: Int, val weekday: Int, val millisOfDay: Int, val offsetSeconds: Int) {
         val hour: Int get() = millisOfDay / 3_600_000
         val minute: Int get() = millisOfDay / 60_000 % 60
         val second: Int get() = millisOfDay / 1000 % 60
@@ -77,7 +79,7 @@ public class EnUsDateFormat private constructor(
     }
 
     private fun localOf(millis: Long): Local {
-        val offset = zone.offsetAt(Instant.fromEpochMilliseconds(millis)).totalSeconds
+        val offset = zone.offsetAt(millis)
         val shifted = millis + offset * 1000L
         val days = shifted.floorDiv(DAY)
         // The Gregorian date of a day number, in years that begin in March and eras of 400 years.
@@ -89,6 +91,7 @@ public class EnUsDateFormat private constructor(
         val m = ((5 * dayOfYear + 2) / 153).toInt()
         val month = if (m < 10) m + 3 else m - 9
         return Local(
+            epochMillis = millis,
             year = yearOfEra + era * 400 + if (month <= 2) 1 else 0,
             month = month,
             day = (dayOfYear - (153 * m + 2) / 5 + 1).toInt(),
@@ -199,11 +202,11 @@ public class EnUsDateFormat private constructor(
     }
 
     private fun zoneName(t: Local, style: ZoneName): String {
-        val names = if (style == ZoneName.SHORT_OFFSET || style == ZoneName.LONG_OFFSET) null else EnUsDateData.zone(zoneId)
+        val names = if (style == ZoneName.SHORT_OFFSET || style == ZoneName.LONG_OFFSET) null else zone.names
         val isLong = style == ZoneName.LONG || style == ZoneName.LONG_OFFSET || style == ZoneName.LONG_GENERIC
         val name = when (style) {
-            ZoneName.SHORT -> names?.short(t.offsetSeconds) ?: if (t.offsetSeconds == 0) "GMT" else null
-            ZoneName.LONG -> names?.long(t.offsetSeconds) ?: if (t.offsetSeconds == 0) "GMT" else null
+            ZoneName.SHORT -> names?.short(t.epochMillis, t.offsetSeconds) ?: if (t.offsetSeconds == 0) "GMT" else null
+            ZoneName.LONG -> names?.long(t.epochMillis, t.offsetSeconds) ?: if (t.offsetSeconds == 0) "GMT" else null
             ZoneName.SHORT_GENERIC -> names?.shortGeneric
             ZoneName.LONG_GENERIC -> names?.longGeneric
             else -> null
@@ -222,6 +225,21 @@ public class EnUsDateFormat private constructor(
         return sb.toString()
     }
 
+    /** Keeps the formats of calls without options, for one engine. */
+    @InternalKiteJsApi
+    public class Defaults {
+        private var zone: TimeZone? = null
+        private val formats = arrayOfNulls<EnUsDateFormat>(Kind.entries.size)
+
+        public fun get(kind: Kind, zone: TimeZone): EnUsDateFormat {
+            if (zone !== this.zone) {
+                formats.fill(null)
+                this.zone = zone
+            }
+            return formats[kind.ordinal] ?: resolve(null, kind, zone).also { formats[kind.ordinal] = it }
+        }
+    }
+
     public companion object {
         private const val DAY = 86_400_000L
         private val WEEKDAYS = arrayOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
@@ -236,10 +254,11 @@ public class EnUsDateFormat private constructor(
         private val STYLES = listOf("full", "long", "medium", "short")
         private val ZONE_NAMES = listOf("short", "long", "shortOffset", "longOffset", "shortGeneric", "longGeneric")
         private val OFFSET = Regex("([+-])([01][0-9]|2[0-3])(?::?([0-5][0-9]))?")
-        private val UTC_NAMES = setOf("utc", "gmt", "etc/utc", "etc/gmt")
 
-        /** The identifiers of the zones, by their lower case, as `timeZone` ignores the case. */
-        private val zoneIds: Map<String, String> by lazy { TimeZone.availableZoneIds.associateBy { it.lowercase() } }
+        /** The identifiers of the zones of the platform, by their lower case, as `timeZone` ignores the case. */
+        private val zoneIds: Map<String, String> by lazy { TimeZone.availableZoneIds.associateBy { asciiLowercase(it) } }
+
+        private fun asciiLowercase(s: String): String = buildString(s.length) { for (c in s) append(if (c in 'A'..'Z') c + 32 else c) }
 
         private fun twoDigits(n: Int): String = if (n < 10) "0$n" else n.toString()
 
@@ -281,13 +300,7 @@ public class EnUsDateFormat private constructor(
                 false -> HourCycle.H23
             }
             val zoneName = read.string("timeZone", null, null)
-            val zoneId = if (zoneName == null) zone.id.let { if (it == "Z") "UTC" else it } else zoneIdOf(zoneName)
-            val usedZone = when {
-                zoneName == null -> zone
-                zoneId == "UTC" || zoneId == "Etc/Greenwich" -> TimeZone.UTC
-                zoneId[0] == '+' || zoneId[0] == '-' -> FixedOffsetTimeZone(offsetOf(zoneId))
-                else -> TimeZone.of(zoneId)
-            }
+            val usedZone = if (zoneName == null) zoneOf(zone) else zoneNamed(zoneName)
 
             val weekday = read.string("weekday", TEXT, null)
             val era = read.string("era", TEXT, null)
@@ -335,7 +348,7 @@ public class EnUsDateFormat private constructor(
                     zoneName = timeZoneName?.let { ZoneName.entries[ZONE_NAMES.indexOf(it)] },
                 )
             }
-            return EnUsDateFormat(fields, hourCycle, usedZone, zoneId)
+            return EnUsDateFormat(fields, hourCycle, usedZone)
         }
 
         private fun styled(dateStyle: String?, timeStyle: String?): Fields = Fields(
@@ -362,21 +375,30 @@ public class EnUsDateFormat private constructor(
             },
         )
 
-        /** The identifier that the option `timeZone` names: `UTC`, `Etc/Greenwich` for an offset of zero, another offset as `+05:30`, or an IANA name in its own case. */
-        private fun zoneIdOf(name: String): String {
+        private fun zoneOf(zone: TimeZone): Zone = Zone(zone, 0, EnUsDateData.zone(if (zone.id == "Z") "utc" else asciiLowercase(zone.id)))
+
+        /** The zone that the option `timeZone` names: an offset such as `+05:30`, or an IANA name in any case. */
+        private fun zoneNamed(name: String): Zone {
             val offset = OFFSET.matchEntire(name)
             if (offset != null) {
-                val id = offset.groupValues[1] + offset.groupValues[2] + ":" + offset.groupValues[3].ifEmpty { "00" }
-                return if (id.endsWith("00:00")) "Etc/Greenwich" else id
+                val (sign, hours, minutes) = offset.destructured
+                val seconds = (hours.toInt() * 60 + (minutes.toIntOrNull() ?: 0)) * 60
+                return Zone(null, if (sign == "-") -seconds else seconds, if (seconds == 0) EnUsDateData.zone("etc/greenwich") else null)
             }
-            val lower = name.lowercase()
-            if (lower in UTC_NAMES) return "UTC"
-            return zoneIds[lower] ?: throw FormatOptionError(false, "Invalid time zone specified: $name")
-        }
-
-        private fun offsetOf(id: String): UtcOffset {
-            val minutes = id.substring(1, 3).toInt() * 60 + id.substring(4, 6).toInt()
-            return UtcOffset(seconds = (if (id[0] == '-') -minutes else minutes) * 60)
+            val lower = asciiLowercase(name)
+            val names = EnUsDateData.zone(lower)
+            if (names != null && "UTC" in names.ids) return Zone(null, 0, names)
+            // A platform may know the zone under another of its names only, or not know a new one.
+            val ids = listOfNotNull(zoneIds[lower]) + names?.ids.orEmpty()
+            for (id in ids) {
+                val rules = try {
+                    TimeZone.of(id)
+                } catch (e: IllegalTimeZoneException) {
+                    continue
+                }
+                return Zone(rules, 0, names)
+            }
+            throw FormatOptionError(false, "Invalid time zone specified: $name")
         }
     }
 }

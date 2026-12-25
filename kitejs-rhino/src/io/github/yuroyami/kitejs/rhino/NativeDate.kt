@@ -1080,7 +1080,9 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                     Id_toLocaleDateString -> EnUsDateFormat.Kind.DATE
                     else -> EnUsDateFormat.Kind.TIME
                 }
-                return withLocaleOptions(cx, scope, args) { EnUsDateFormat.resolve(it, kind, cx.timeZone) }.format(t)
+                return withLocaleOptions(cx, scope, args) {
+                    if (it == null) cx.localeDates.get(kind, cx.timeZone) else EnUsDateFormat.resolve(it, kind, cx.timeZone)
+                }.format(t)
             }
             val local = LocalTime(cx, t)
             val sb = StringBuilder(40)

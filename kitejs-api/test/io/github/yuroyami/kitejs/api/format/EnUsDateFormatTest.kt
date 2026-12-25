@@ -27,6 +27,15 @@ class EnUsDateFormatTest {
         if (e.isTypeError) "!TypeError" else "!RangeError"
     }
 
+    /**
+     * Whether the platform knows named zones. In a browser it does once an engine module has loaded
+     * `@js-joda/timezone`, and the suites of the engines test the names there.
+     */
+    private val hasZones = "Asia/Tokyo" in TimeZone.availableZoneIds
+
+    private fun namesAZone(options: String): Boolean = Regex("timeZone=s([A-Za-z]*)").find(options)?.groupValues?.get(1)
+        .let { it != null && it != "" && !it.equals("utc", ignoreCase = true) }
+
     @Test
     fun everyCaseFormatsAsIcuDoes() {
         val failures = mutableListOf<String>()
@@ -34,6 +43,7 @@ class EnUsDateFormatTest {
         for (line in EN_US_DATE_ORACLE.joinToString("\n").lineSequence()) {
             count++
             val (time, method, options, expected) = line.split('|')
+            if (!hasZones && namesAZone(options)) continue
             val actual = try {
                 format(time.toDouble(), method, parseOptions(options))
             } catch (e: Throwable) {
@@ -48,6 +58,7 @@ class EnUsDateFormatTest {
 
     @Test
     fun theZoneOfTheEngineIsTheDefault() {
+        if (!hasZones) return
         val time = 1000000000000.0
         val format = EnUsDateFormat.resolve(null, EnUsDateFormat.Kind.DATE_AND_TIME, TimeZone.of("Asia/Tokyo"))
         assertEquals("9/9/2001, 10:46:40 AM", format.format(time))
@@ -55,6 +66,28 @@ class EnUsDateFormatTest {
         assertEquals("10:46:40 AM Japan Standard Time", EnUsDateFormat.resolve(named, EnUsDateFormat.Kind.TIME, TimeZone.of("Asia/Tokyo")).format(time))
         assertEquals("1:46:40 AM Coordinated Universal Time", EnUsDateFormat.resolve(named, EnUsDateFormat.Kind.TIME, TimeZone.of("Z")).format(time))
         assertEquals("7:16:40 AM GMT+05:30", EnUsDateFormat.resolve(named, EnUsDateFormat.Kind.TIME, TimeZone.of("+05:30")).format(time))
+    }
+
+    /** The names go with the time, and any name of a zone does. The offsets are given, so no zone data matters. */
+    @Test
+    fun aZoneHasTheNamesOfItsTime() {
+        fun long(id: String, millis: Long, minutes: Int) = EnUsDateData.zone(id)!!.long(millis, minutes * 60)
+        val july2007 = 1183248000000
+        val july2026 = 1782864000000
+        assertEquals("Moscow Summer Time", long("europe/moscow", july2007, 240))
+        assertEquals("Moscow Standard Time", long("w-su", july2026, 180))
+        assertEquals("CDT", EnUsDateData.zone("america/cancun")!!.short(1277942400000, -300 * 60))
+        assertEquals("EST", EnUsDateData.zone("america/cancun")!!.short(july2026, -300 * 60))
+        assertEquals("India Standard Time", long("asia/calcutta", july2026, 330))
+        assertEquals(null, long("america/new_york", -1000000000000, -300))
+    }
+
+    @Test
+    fun aZoneNameIgnoresTheCaseOfAsciiOnly() {
+        assertEquals("!RangeError", format(0.0, "a", mapOf("timeZone" to "Asia/To\u212Ayo")))
+        assertEquals("!RangeError", format(0.0, "a", mapOf("timeZone" to "+24:00")))
+        assertEquals("11:59:00 PM", format(0.0, "t", mapOf("timeZone" to "+23:59")))
+        assertEquals("12:01:00 AM", format(0.0, "t", mapOf("timeZone" to "-23:59")))
     }
 
     @Test

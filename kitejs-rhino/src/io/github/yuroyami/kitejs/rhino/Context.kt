@@ -91,6 +91,9 @@ public open class Context internal constructor(public val factory: ContextFactor
      */
     public var timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault()
 
+    /** The formats of `toLocaleString` and its relatives for a date without options. */
+    internal val localeDates = io.github.yuroyami.kitejs.api.format.EnUsDateFormat.Defaults()
+
     /**
      * Where `Date.now()` and `new Date()` get the time, as epoch milliseconds. Defaults to the
      * system clock; a test pins it so results do not depend on when the test runs.
