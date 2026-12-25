@@ -113,6 +113,21 @@ class NativeLibraryTest {
     }
 
     @Test
+    fun musl_is_known_by_what_the_process_has_mapped() {
+        val maps = File(root, "maps")
+        val lib = File(root, "lib").apply { mkdirs() }
+        maps.writeText("7f00-7f01 r-xp 00000000 08:01 1 /lib/x86_64-linux-gnu/libc.so.6\n")
+        // A glibc system with musl installed next to it.
+        File(lib, "ld-musl-x86_64.so.1").writeText("")
+        assertFalse(isMusl("x86_64", maps, lib))
+        maps.writeText("7f00-7f01 r-xp 00000000 08:01 1 /lib/ld-musl-x86_64.so.1\n")
+        assertTrue(isMusl("x86_64", maps, lib))
+        // Without /proc, the file says.
+        assertTrue(isMusl("x86_64", File(root, "none"), lib))
+        assertFalse(isMusl("aarch64", File(root, "none"), lib))
+    }
+
+    @Test
     fun a_second_class_loader_loads_the_library_too() {
         assertTrue(QuickJs.isLoaded)
         val urls = System.getProperty("java.class.path").split(File.pathSeparator).map { File(it).toURI().toURL() }

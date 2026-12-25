@@ -48,7 +48,7 @@ internal fun loadNativeLibrary() {
         else -> a
     }
     val (platform, file) = when {
-        os.contains("linux") -> "linux" to "libkitejs_quickjs.so"
+        os.contains("linux") -> (if (isMusl(arch)) "linux-musl" else "linux") to "libkitejs_quickjs.so"
         os.contains("mac") || os.contains("darwin") -> "macos" to "libkitejs_quickjs.dylib"
         os.contains("windows") -> "windows" to "kitejs_quickjs.dll"
         else -> throw JsEngineError("QuickJS has no JNI library for $os; set kitejs.quickjs.library to one built for it")
@@ -65,6 +65,19 @@ internal fun loadNativeLibrary() {
     val tmp = System.getProperty("kitejs.quickjs.tmpdir")?.let(::File)
     val base = File(tmp ?: File(System.getProperty("java.io.tmpdir")), "kitejs-quickjs-$user")
     loadCopy(libraryCopy(base, file, bytes), { freshCopy(file, bytes, tmp) }) { System.load(it.absolutePath) }
+}
+
+/**
+ * Whether this process runs on musl, the C library of Alpine Linux, which cannot load a library
+ * built for glibc. A glibc system can have musl installed next to it, so what the process has
+ * mapped decides. The dynamic loader of musl, `ld-musl-x86_64.so.1`, is its C library too.
+ */
+internal fun isMusl(arch: String, maps: File = File("/proc/self/maps"), lib: File = File("/lib")): Boolean = try {
+    maps.useLines { lines -> lines.any { "ld-musl-" in it || "libc.musl-" in it } }
+} catch (_: IOException) {
+    File(lib, "ld-musl-$arch.so.1").exists()
+} catch (_: SecurityException) {
+    false
 }
 
 /**

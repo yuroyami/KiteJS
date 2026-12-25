@@ -12,10 +12,12 @@ import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.zip.GZIPOutputStream
+import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
+import kotlin.io.path.exists
 import kotlin.io.path.extension
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readBytes
@@ -28,9 +30,13 @@ private class JniPlatform(val folder: String, val zigTarget: String, val fileNam
 private val jniPlatforms = listOf(
     JniPlatform("linux-x86_64", "x86_64-linux-gnu.2.17", "libkitejs_quickjs.so"),
     JniPlatform("linux-aarch64", "aarch64-linux-gnu.2.17", "libkitejs_quickjs.so"),
+    // Alpine Linux, and any other system whose C library is musl.
+    JniPlatform("linux-musl-x86_64", "x86_64-linux-musl", "libkitejs_quickjs.so"),
+    JniPlatform("linux-musl-aarch64", "aarch64-linux-musl", "libkitejs_quickjs.so"),
     JniPlatform("macos-x86_64", "x86_64-macos", "libkitejs_quickjs.dylib"),
     JniPlatform("macos-aarch64", "aarch64-macos", "libkitejs_quickjs.dylib"),
     JniPlatform("windows-x86_64", "x86_64-windows-gnu", "kitejs_quickjs.dll"),
+    JniPlatform("windows-aarch64", "aarch64-windows-gnu", "kitejs_quickjs.dll"),
 )
 
 /**
@@ -44,6 +50,10 @@ fun buildJniLibraries(
     @Output outputDir: Path,
 ) = buildJni(nativeDir, outputDir, jniPlatforms)
 
+/** Whether the C library of this Linux is musl, as the loader in src@jni tells. */
+private fun isMusl(): Boolean =
+    Path("/proc/self/maps").let { it.exists() && "ld-musl-" in it.readText() }
+
 /** Builds the JNI library for the machine the build runs on, in the same layout as [buildJniLibraries]. */
 @OptIn(kotlin.io.path.ExperimentalPathApi::class)
 @TaskAction
@@ -54,6 +64,7 @@ fun buildHostJniLibrary(
     val os = when {
         hostOs.startsWith("mac") -> "macos"
         isWindows -> "windows"
+        isMusl() -> "linux-musl"
         else -> "linux"
     }
     buildJni(nativeDir, outputDir, jniPlatforms.filter { it.folder == "$os-$hostArch" })

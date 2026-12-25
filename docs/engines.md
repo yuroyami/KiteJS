@@ -109,8 +109,8 @@ uses much more stack than the KiteJS frames around it can still run the browser 
 ### Where the native code comes from
 
 - **Kotlin/Native** (iOS, macOS, Linux, Windows): linked into your binary as a static library.
-- **JVM**: the jar carries a JNI library for Linux on x64 and arm64, macOS on x64 and arm64, and
-  Windows on x64, and loads the one for the machine it runs on. The library has to be a file to
+- **JVM**: the jar carries a JNI library for Linux, macOS and Windows, each on x64 and arm64, and
+  for Alpine Linux and other systems with musl on both too, and loads the one for the machine it runs on. The library has to be a file to
   load, so the first process copies it to a folder under the temporary folder that only the user
   can write, named for the library's SHA-256. Later processes load that file again, which macOS
   then does not check a second time. A JVM loads one library file into one class loader only, so
