@@ -20,7 +20,7 @@ internal const val PRELUDE_FILE = "kitejs:prelude"
  * formatter Rhino uses too.
  */
 internal const val PRELUDE: String = """
-(function (print, monotonic, formatNumber, sealBuiltins, natives) {
+(function (print, monotonic, formatNumber, formatDate, sealBuiltins, natives) {
     var promiseThen = natives[0];
     var contentKind = natives[1];
     var apply = Reflect.apply;
@@ -459,33 +459,44 @@ internal const val PRELUDE: String = """
         defineProperty(globalThis, 'console', { __proto__: null, value: console, writable: true, enumerable: false, configurable: true });
     }
 
-    // ---- toLocaleString of Number and BigInt ------------------------------------------------
+    // ---- toLocaleString of Number, BigInt and Date ------------------------------------------
 
-    // What Intl.NumberFormat("en-US", options) prints, from the host's EnUsNumberFormat, which
-    // Rhino uses too. The method is a proxy of the host function, so it prints as native code,
+    // What Intl.NumberFormat and Intl.DateTimeFormat print for "en-US" and the options, from the
+    // host's EnUsNumberFormat and EnUsDateFormat, which Rhino uses too. The method is a proxy of the host function, so it prints as native code,
     // and its trap turns what the host reports into an error a script can catch.
     var Proxy_ = Proxy;
     var RangeError_ = RangeError;
     var numberValue = Function.prototype.call.bind(Number.prototype.valueOf);
     var bigintValue = Function.prototype.call.bind(BigInt.prototype.valueOf);
     var Object_ = Object;
+    var localeFormat = function (target, x, args) {
+        var options = args[1];
+        if (options === null) throw new TypeError_('cannot convert to object');
+        if (options !== undefined) options = Object_(options);
+        var r = apply(target, undefined, [x, options]);
+        if (typeof r === 'string') return r;
+        if (r[0] === 0) throw r[1];
+        throw r[0] === 1 ? new RangeError_(r[1]) : new TypeError_(r[1]);
+    };
     var localeMethod = function (thisValue) {
         return new Proxy_(formatNumber, {
             __proto__: null,
-            apply: function (target, self, args) {
-                var x = thisValue(self);
-                var options = args[1];
-                if (options === null) throw new TypeError_('cannot convert to object');
-                if (options !== undefined) options = Object_(options);
-                var r = apply(target, undefined, [x, options]);
-                if (typeof r === 'string') return r;
-                if (r[0] === 0) throw r[1];
-                throw r[0] === 1 ? new RangeError_(r[1]) : new TypeError_(r[1]);
-            },
+            apply: function (target, self, args) { return localeFormat(target, thisValue(self), args); },
         });
     };
     defineProperty(Number.prototype, 'toLocaleString', { __proto__: null, value: localeMethod(numberValue), writable: true, configurable: true });
     defineProperty(BigInt.prototype, 'toLocaleString', { __proto__: null, value: localeMethod(bigintValue), writable: true, configurable: true });
+    var dateValue = Function.prototype.call.bind(Date.prototype.getTime);
+    formatDate.forEach(function (format) {
+        var method = new Proxy_(format, {
+            __proto__: null,
+            apply: function (target, self, args) {
+                var time = dateValue(self);
+                return time !== time ? 'Invalid Date' : localeFormat(target, time, args);
+            },
+        });
+        defineProperty(Date.prototype, format.name, { __proto__: null, value: method, writable: true, configurable: true });
+    });
 
     // ---- Sealing the built-ins --------------------------------------------------------------
 

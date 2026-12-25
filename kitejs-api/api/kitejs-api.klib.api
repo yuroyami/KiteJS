@@ -80,13 +80,13 @@ abstract interface <#A: io.github.yuroyami.kitejs.api/KiteJsConfig> io.github.yu
     open suspend fun load() // io.github.yuroyami.kitejs.api/JsEngine.load|load(){}[0]
 }
 
-abstract interface io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader { // io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader|null[0]
-    abstract fun get(kotlin/String): kotlin/Any? // io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader.get|get(kotlin.String){}[0]
-    abstract fun isTrue(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader.isTrue|isTrue(kotlin.Any?){}[0]
-    abstract fun isUndefined(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader.isUndefined|isUndefined(kotlin.Any?){}[0]
-    abstract fun toBoolean(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader.toBoolean|toBoolean(kotlin.Any?){}[0]
-    abstract fun toJsString(kotlin/Any?): kotlin/String // io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader.toJsString|toJsString(kotlin.Any?){}[0]
-    abstract fun toNumber(kotlin/Any?): kotlin/Double // io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader.toNumber|toNumber(kotlin.Any?){}[0]
+abstract interface io.github.yuroyami.kitejs.api.format/FormatOptionReader { // io.github.yuroyami.kitejs.api.format/FormatOptionReader|null[0]
+    abstract fun get(kotlin/String): kotlin/Any? // io.github.yuroyami.kitejs.api.format/FormatOptionReader.get|get(kotlin.String){}[0]
+    abstract fun isTrue(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/FormatOptionReader.isTrue|isTrue(kotlin.Any?){}[0]
+    abstract fun isUndefined(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/FormatOptionReader.isUndefined|isUndefined(kotlin.Any?){}[0]
+    abstract fun toBoolean(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/FormatOptionReader.toBoolean|toBoolean(kotlin.Any?){}[0]
+    abstract fun toJsString(kotlin/Any?): kotlin/String // io.github.yuroyami.kitejs.api.format/FormatOptionReader.toJsString|toJsString(kotlin.Any?){}[0]
+    abstract fun toNumber(kotlin/Any?): kotlin/Double // io.github.yuroyami.kitejs.api.format/FormatOptionReader.toNumber|toNumber(kotlin.Any?){}[0]
 }
 
 abstract class io.github.yuroyami.kitejs.api/JsArray : io.github.yuroyami.kitejs.api/JsObject { // io.github.yuroyami.kitejs.api/JsArray|null[0]
@@ -227,6 +227,26 @@ final class io.github.yuroyami.kitejs.api.dtoa/Decimal { // io.github.yuroyami.k
     }
 }
 
+final class io.github.yuroyami.kitejs.api.format/EnUsDateFormat { // io.github.yuroyami.kitejs.api.format/EnUsDateFormat|null[0]
+    final fun format(kotlin/Double): kotlin/String // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.format|format(kotlin.Double){}[0]
+
+    final enum class Kind : kotlin/Enum<io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind> { // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind|null[0]
+        enum entry DATE // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.DATE|null[0]
+        enum entry DATE_AND_TIME // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.DATE_AND_TIME|null[0]
+        enum entry TIME // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.TIME|null[0]
+
+        final val entries // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind> // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind> // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind.values|values#static(){}[0]
+    }
+
+    final object Companion { // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Companion|null[0]
+        final fun resolve(io.github.yuroyami.kitejs.api.format/FormatOptionReader?, io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Kind, kotlinx.datetime/TimeZone): io.github.yuroyami.kitejs.api.format/EnUsDateFormat // io.github.yuroyami.kitejs.api.format/EnUsDateFormat.Companion.resolve|resolve(io.github.yuroyami.kitejs.api.format.FormatOptionReader?;io.github.yuroyami.kitejs.api.format.EnUsDateFormat.Kind;kotlinx.datetime.TimeZone){}[0]
+    }
+}
+
 final class io.github.yuroyami.kitejs.api.format/EnUsNumberFormat { // io.github.yuroyami.kitejs.api.format/EnUsNumberFormat|null[0]
     final fun format(io.github.yuroyami.kitejs.api/KBigInt): kotlin/String // io.github.yuroyami.kitejs.api.format/EnUsNumberFormat.format|format(io.github.yuroyami.kitejs.api.KBigInt){}[0]
     final fun format(kotlin/Double): kotlin/String // io.github.yuroyami.kitejs.api.format/EnUsNumberFormat.format|format(kotlin.Double){}[0]
@@ -235,15 +255,15 @@ final class io.github.yuroyami.kitejs.api.format/EnUsNumberFormat { // io.github
         final val DEFAULT // io.github.yuroyami.kitejs.api.format/EnUsNumberFormat.Companion.DEFAULT|{}DEFAULT[0]
             final fun <get-DEFAULT>(): io.github.yuroyami.kitejs.api.format/EnUsNumberFormat // io.github.yuroyami.kitejs.api.format/EnUsNumberFormat.Companion.DEFAULT.<get-DEFAULT>|<get-DEFAULT>(){}[0]
 
-        final fun resolve(io.github.yuroyami.kitejs.api.format/NumberFormatOptionReader?): io.github.yuroyami.kitejs.api.format/EnUsNumberFormat // io.github.yuroyami.kitejs.api.format/EnUsNumberFormat.Companion.resolve|resolve(io.github.yuroyami.kitejs.api.format.NumberFormatOptionReader?){}[0]
+        final fun resolve(io.github.yuroyami.kitejs.api.format/FormatOptionReader?): io.github.yuroyami.kitejs.api.format/EnUsNumberFormat // io.github.yuroyami.kitejs.api.format/EnUsNumberFormat.Companion.resolve|resolve(io.github.yuroyami.kitejs.api.format.FormatOptionReader?){}[0]
     }
 }
 
-final class io.github.yuroyami.kitejs.api.format/NumberFormatOptionError : kotlin/RuntimeException { // io.github.yuroyami.kitejs.api.format/NumberFormatOptionError|null[0]
-    constructor <init>(kotlin/Boolean, kotlin/String) // io.github.yuroyami.kitejs.api.format/NumberFormatOptionError.<init>|<init>(kotlin.Boolean;kotlin.String){}[0]
+final class io.github.yuroyami.kitejs.api.format/FormatOptionError : kotlin/RuntimeException { // io.github.yuroyami.kitejs.api.format/FormatOptionError|null[0]
+    constructor <init>(kotlin/Boolean, kotlin/String) // io.github.yuroyami.kitejs.api.format/FormatOptionError.<init>|<init>(kotlin.Boolean;kotlin.String){}[0]
 
-    final val isTypeError // io.github.yuroyami.kitejs.api.format/NumberFormatOptionError.isTypeError|{}isTypeError[0]
-        final fun <get-isTypeError>(): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/NumberFormatOptionError.isTypeError.<get-isTypeError>|<get-isTypeError>(){}[0]
+    final val isTypeError // io.github.yuroyami.kitejs.api.format/FormatOptionError.isTypeError|{}isTypeError[0]
+        final fun <get-isTypeError>(): kotlin/Boolean // io.github.yuroyami.kitejs.api.format/FormatOptionError.isTypeError.<get-isTypeError>|<get-isTypeError>(){}[0]
 }
 
 final class io.github.yuroyami.kitejs.api/ConsoleMessage { // io.github.yuroyami.kitejs.api/ConsoleMessage|null[0]

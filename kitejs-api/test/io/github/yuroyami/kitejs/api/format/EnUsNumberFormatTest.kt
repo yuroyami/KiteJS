@@ -16,54 +16,10 @@ import kotlin.test.fail
  */
 class EnUsNumberFormatTest {
 
-    /** Options as plain Kotlin values, with the conversions ECMA-402 applies to them. */
-    private class MapReader(val map: Map<String, Any>, val reads: MutableList<String> = mutableListOf()) :
-        NumberFormatOptionReader {
-        override fun get(name: String): Any? {
-            reads += name
-            return map[name] ?: UNDEFINED
-        }
-        override fun isUndefined(value: Any?): Boolean = value === UNDEFINED
-        override fun toNumber(value: Any?): Double = when (value) {
-            is Double -> value
-            is Boolean -> if (value) 1.0 else 0.0
-            is String -> value.toDoubleOrNull() ?: Double.NaN
-            else -> Double.NaN
-        }
-        override fun toJsString(value: Any?): String = when (value) {
-            is Double -> if (value == kotlin.math.floor(value) && !value.isInfinite()) value.toLong().toString() else value.toString()
-            else -> value.toString()
-        }
-        override fun toBoolean(value: Any?): Boolean = when (value) {
-            is Boolean -> value
-            is String -> value.isNotEmpty()
-            is Double -> !(value == 0.0 || value.isNaN())
-            else -> true
-        }
-        override fun isTrue(value: Any?): Boolean = value == true
-
-        companion object {
-            val UNDEFINED = Any()
-        }
-    }
-
-    private fun parseOptions(text: String): Map<String, Any> {
-        if (text.isEmpty()) return emptyMap()
-        return text.split(',').associate { pair ->
-            val eq = pair.indexOf('=')
-            val raw = pair.substring(eq + 2)
-            pair.substring(0, eq) to when (pair[eq + 1]) {
-                's' -> raw
-                'b' -> raw == "true"
-                else -> raw.toDouble()
-            }
-        }
-    }
-
     private fun format(value: String, options: Map<String, Any>): String {
         val nf = try {
-            EnUsNumberFormat.resolve(MapReader(options))
-        } catch (e: NumberFormatOptionError) {
+            EnUsNumberFormat.resolve(MapOptionReader(options))
+        } catch (e: FormatOptionError) {
             return if (e.isTypeError) "!TypeError" else "!RangeError"
         }
         val text = value.substring(1)
@@ -111,7 +67,7 @@ class EnUsNumberFormatTest {
 
     @Test
     fun optionsAreReadInEcma402Order() {
-        val reader = MapReader(emptyMap())
+        val reader = MapOptionReader(emptyMap())
         EnUsNumberFormat.resolve(reader)
         assertEquals(
             listOf(
@@ -127,7 +83,7 @@ class EnUsNumberFormatTest {
 
     @Test
     fun aMissingCurrencyIsATypeErrorAndABadOneARangeError() {
-        assertEquals(true, assertFailsWith<NumberFormatOptionError> { EnUsNumberFormat.resolve(MapReader(mapOf("style" to "currency"))) }.isTypeError)
-        assertEquals(false, assertFailsWith<NumberFormatOptionError> { EnUsNumberFormat.resolve(MapReader(mapOf("currency" to "US"))) }.isTypeError)
+        assertEquals(true, assertFailsWith<FormatOptionError> { EnUsNumberFormat.resolve(MapOptionReader(mapOf("style" to "currency"))) }.isTypeError)
+        assertEquals(false, assertFailsWith<FormatOptionError> { EnUsNumberFormat.resolve(MapOptionReader(mapOf("currency" to "US"))) }.isTypeError)
     }
 }

@@ -1054,9 +1054,6 @@ class EvalOracleTest {
         "new Date(0).toTimeString()", "new Date(1719792000000).toTimeString()",
         "new Date(-1000000000000).toString()", "new Date(NaN).toString()",
         "String(new Date(0))", "new Date(0) + ''",
-        "new Date(0).toLocaleString()", "new Date(0).toLocaleDateString()", "new Date(0).toLocaleTimeString()",
-        "new Date(1719792000000).toLocaleString()", "new Date(NaN).toLocaleString()",
-        "new Date(1704067200000).toLocaleString()", "new Date(1704110645678).toLocaleString()",
     ))
 
     @Test
@@ -1097,21 +1094,16 @@ class EvalOracleTest {
         }
     }
 
-    /** The ES6 locale formats print no zone name, so they can be checked in any zone. */
+    /** Dates print as Intl.DateTimeFormat("en-US") does by default; upstream has Java's short styles. */
     @Test
-    fun dateLocaleFormats() = checkInZone("Europe/Berlin", listOf(
-        "new Date(0).toLocaleString()", "new Date(0).toLocaleDateString()", "new Date(0).toLocaleTimeString()",
-        "new Date(1719792000000).toLocaleString()", "new Date(1719792000000).toLocaleDateString()",
-        "new Date(1719792000000).toLocaleTimeString()",
-        "new Date(1704110645678).toLocaleString()", "new Date(1704067200000).toLocaleString()",
-        "new Date(NaN).toLocaleString()", "new Date(NaN).toLocaleDateString()", "new Date(NaN).toLocaleTimeString()",
-        "new Date(Date.UTC(2024, 0, 1, 0, 0)).toLocaleTimeString()",
-        "new Date(Date.UTC(2024, 0, 1, 11, 0)).toLocaleTimeString()",
-        "new Date(Date.UTC(2024, 0, 1, 12, 0)).toLocaleTimeString()",
-        "new Date(Date.UTC(2024, 0, 1, 23, 0)).toLocaleTimeString()",
-        "new Date(Date.UTC(5, 0, 1)).toLocaleDateString()",
-        "new Date(0).toLocaleString(['en-US'])", "new Date(0).toLocaleString('en-US')",
-    ))
+    fun localeDatesDifferFromTheLegacyOracle() {
+        for (source in listOf(
+            "new Date(NaN).toLocaleString()", "new Date(NaN).toLocaleDateString()", "new Date(NaN).toLocaleTimeString()",
+            "Date.prototype.toLocaleString.length",
+        )) assertEquals(upstream(source), ported(source), source)
+        assertEquals("\"1/1/70\"", upstream("new Date(86400000 / 2).toLocaleDateString()"))
+        assertEquals("\"1/1/1970\"", ported("new Date(86400000 / 2).toLocaleDateString()"))
+    }
 
     @Test
     fun typedArrays() = check(listOf(

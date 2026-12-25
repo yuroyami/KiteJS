@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.api.format.EnUsDateFormat
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -166,7 +167,7 @@ internal class NativeDate private constructor() : IdScriptableObject() {
                 return js_NaN_date_str
             }
             Id_toLocaleString, Id_toLocaleTimeString, Id_toLocaleDateString -> {
-                if (!t.isNaN()) return toLocale_helper(cx, t, id)
+                if (!t.isNaN()) return toLocale_helper(cx, scope, args, t, id)
                 return js_NaN_date_str
             }
             Id_toUTCString -> {
@@ -1068,57 +1069,42 @@ internal class NativeDate private constructor() : IdScriptableObject() {
         }
 
         /**
-         * The locale-sensitive formats. Upstream asks `java.time` with the default locale; this
-         * uses the en-US patterns that produces, and ignores the locale argument.
+         * The locale-sensitive formats: what `Intl.DateTimeFormat("en-US", options)` prints, through
+         * the formatter every engine shares. The locales argument is not read. Below ES6 they are
+         * upstream's long formats and take no arguments.
          */
-        private fun toLocale_helper(cx: Context, t: Double, methodId: Int): String {
+        private fun toLocale_helper(cx: Context, scope: Scriptable, args: Array<Any?>, t: Double, methodId: Int): String {
+            if (cx.languageVersion >= Context.VERSION_ES6) {
+                val kind = when (methodId) {
+                    Id_toLocaleString -> EnUsDateFormat.Kind.DATE_AND_TIME
+                    Id_toLocaleDateString -> EnUsDateFormat.Kind.DATE
+                    else -> EnUsDateFormat.Kind.TIME
+                }
+                return withLocaleOptions(cx, scope, args) { EnUsDateFormat.resolve(it, kind, cx.timeZone) }.format(t)
+            }
             val local = LocalTime(cx, t)
-            val es6 = cx.languageVersion >= Context.VERSION_ES6
             val sb = StringBuilder(40)
-
-            val wantDate = methodId == Id_toLocaleString || methodId == Id_toLocaleDateString
-            val wantTime = methodId == Id_toLocaleString || methodId == Id_toLocaleTimeString
-
-            if (es6) {
-                // The short forms: 1/2/24, 3:04 AM
-                if (wantDate) {
-                    sb.append(MonthFromTime(local) + 1).append('/').append(DateFromTime(local)).append('/')
-                    append0PaddedUint(sb, twoDigitYear(YearFromTime(local)), 2)
-                }
-                if (wantDate && wantTime) sb.append(", ")
-                if (wantTime) {
-                    appendClockTime(sb, local, withSeconds = false)
-                }
-            } else {
-                // The long forms: January 2, 2024 3:04:05 AM UTC
-                if (wantDate) {
-                    appendFullMonthName(sb, MonthFromTime(local))
-                    sb.append(' ').append(DateFromTime(local)).append(", ").append(YearFromTime(local))
-                }
-                if (wantDate && wantTime) sb.append(' ')
-                if (wantTime) {
-                    appendClockTime(sb, local, withSeconds = true)
-                    sb.append(' ').append(zoneName(cx))
-                }
+            // January 2, 2024 3:04:05 AM UTC
+            if (methodId != Id_toLocaleTimeString) {
+                appendFullMonthName(sb, MonthFromTime(local))
+                sb.append(' ').append(DateFromTime(local)).append(", ").append(YearFromTime(local))
+            }
+            if (methodId == Id_toLocaleString) sb.append(' ')
+            if (methodId != Id_toLocaleDateString) {
+                appendClockTime(sb, local)
+                sb.append(' ').append(zoneName(cx))
             }
             return sb.toString()
         }
 
-        private fun twoDigitYear(year: Int): Int {
-            val y = year % 100
-            return if (y < 0) y + 100 else y
-        }
-
-        private fun appendClockTime(sb: StringBuilder, local: Double, withSeconds: Boolean) {
+        private fun appendClockTime(sb: StringBuilder, local: Double) {
             val hour24 = HourFromTime(local)
             var hour = hour24 % 12
             if (hour == 0) hour = 12
             sb.append(hour).append(':')
             append0PaddedUint(sb, MinFromTime(local), 2)
-            if (withSeconds) {
-                sb.append(':')
-                append0PaddedUint(sb, SecFromTime(local), 2)
-            }
+            sb.append(':')
+            append0PaddedUint(sb, SecFromTime(local), 2)
             sb.append(if (hour24 < 12) " AM" else " PM")
         }
 

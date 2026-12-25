@@ -19,4 +19,5 @@ python3 tools/unicode/generate_case_tables.py
 python3 tools/unicode/generate_normalization_tables.py
 node tools/unicode/generate-unicode-oracle.mjs .
 node tools/intl/generate-en-us-number-data.mjs .
+node tools/intl/generate-en-us-date-data.mjs .
 node tools/dtoa/generate-v8-number-strings.mjs .

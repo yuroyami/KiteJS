@@ -25,9 +25,10 @@ import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.api.KITEJS_VERSION
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.ModuleLoader
+import io.github.yuroyami.kitejs.api.format.EnUsDateFormat
 import io.github.yuroyami.kitejs.api.format.EnUsNumberFormat
-import io.github.yuroyami.kitejs.api.format.NumberFormatOptionError
-import io.github.yuroyami.kitejs.api.format.NumberFormatOptionReader
+import io.github.yuroyami.kitejs.api.format.FormatOptionError
+import io.github.yuroyami.kitejs.api.format.FormatOptionReader
 import io.github.yuroyami.kitejs.quickjs.QuickJs
 import io.github.yuroyami.kitejs.quickjs.QuickJsConfig
 import io.github.yuroyami.kitejs.quickjs.bridge.HandleCleaner
@@ -543,23 +544,29 @@ internal class QuickJsKiteJs private constructor(
         return toJs(h).asFunction()
     }
 
-    /**
-     * The prelude's `toLocaleString`, given the number or BigInt and the options object, or
-     * undefined. Answers the text, or what the prelude is to throw: `[0, value]` to rethrow what a
-     * getter or a conversion threw, `[1, message]` for a RangeError and `[2, message]` for a
-     * TypeError, since a host function cannot throw anything a script can catch.
-     */
-    private fun formatLocaleNumber(args: List<JsValue>): Any {
+    /** The prelude's `toLocaleString` of a number or BigInt, which is first in [args]. */
+    private fun formatLocaleNumber(args: List<JsValue>): Any = withLocaleOptions(args) { options ->
         val x = args[0]
+        val format = if (options == null) EnUsNumberFormat.DEFAULT else EnUsNumberFormat.resolve(options)
+        if (x.type == JsType.BIGINT) format.format(x.asBigInt()) else format.format(x.asDouble())
+    }
+
+    /** The prelude's locale method of [kind] of a date, whose time is first in [args]. */
+    private fun formatLocaleDate(kind: EnUsDateFormat.Kind, args: List<JsValue>): Any = withLocaleOptions(args) { options ->
+        EnUsDateFormat.resolve(options, kind, config.timeZone).format(args[0].asDouble())
+    }
+
+    /**
+     * Runs [format] over the options object, the second of [args], with null for `undefined`.
+     * Answers the text, or what the prelude is to throw: `[0, value]` to rethrow what a getter or
+     * a conversion threw, `[1, message]` for a RangeError and `[2, message]` for a TypeError, since
+     * a host function cannot throw anything a script can catch.
+     */
+    private inline fun withLocaleOptions(args: List<JsValue>, format: (FormatOptionReader?) -> String): Any {
         val options = args.getOrNull(1)
         return try {
-            val format = if (options == null || options.isUndefined) {
-                EnUsNumberFormat.DEFAULT
-            } else {
-                EnUsNumberFormat.resolve(JsValueOptionReader(options.asObject()))
-            }
-            if (x.type == JsType.BIGINT) format.format(x.asBigInt()) else format.format(x.asDouble())
-        } catch (e: NumberFormatOptionError) {
+            format(if (options == null || options.isUndefined) null else JsValueOptionReader(options.asObject()))
+        } catch (e: FormatOptionError) {
             listOf(if (e.isTypeError) 2 else 1, e.message ?: "")
         } catch (e: JsError) {
             // A conversion the API refused on its own, as for a Symbol, has no script value.
@@ -567,7 +574,7 @@ internal class QuickJsKiteJs private constructor(
         }
     }
 
-    private class JsValueOptionReader(private val options: JsObject) : NumberFormatOptionReader {
+    private class JsValueOptionReader(private val options: JsObject) : FormatOptionReader {
         override fun get(name: String): Any = options.get(name)
         override fun isUndefined(value: Any?): Boolean = (value as JsValue).isUndefined
         override fun toNumber(value: Any?): Double = (value as JsValue).asDouble()
@@ -897,8 +904,13 @@ internal class QuickJsKiteJs private constructor(
                 }
                 val monotonic = hostFunction("monotonic", 0) { _, _ -> started.elapsedNow().inWholeNanoseconds / 1_000_000.0 }
                 val formatNumber = hostFunction("toLocaleString", 0) { _, args -> formatLocaleNumber(args) }
+                val formatDate = listOf(
+                    "toLocaleString" to EnUsDateFormat.Kind.DATE_AND_TIME,
+                    "toLocaleDateString" to EnUsDateFormat.Kind.DATE,
+                    "toLocaleTimeString" to EnUsDateFormat.Kind.TIME,
+                ).map { (name, kind) -> hostFunction(name, 0) { _, args -> formatLocaleDate(kind, args) } }
                 val natives = toJs(check(bridge.newNatives(ptr)))
-                val list = callWith(factory, UNDEFINED, arrayOf(print, monotonic, formatNumber, config.sealBuiltins, natives))
+                val list = callWith(factory, UNDEFINED, arrayOf(print, monotonic, formatNumber, formatDate, config.sealBuiltins, natives))
                 try {
                     helpers = IntArray(Helper.entries.size) { check(bridge.arrayGet(ptr, list, it)) }
                 } finally {

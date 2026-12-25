@@ -106,6 +106,16 @@ KiteJS:  Tue Nov 14 2023 23:13:20 GMT+0100 (Europe/Berlin)
 Chrome:  Tue Nov 14 2023 23:13:20 GMT+0100 (Central European Standard Time)
 ```
 
-`toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` use fixed en-US patterns and
-ignore their locale argument. Formatting a date for a user is better done in Kotlin, where you
-have the platform's formatter, than in the script.
+`toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` print what
+`Intl.DateTimeFormat("en-US", options)` prints in a browser, with every option, and ignore their
+locale argument:
+
+```js
+const d = new Date(1700000000000)
+d.toLocaleString("de-DE", { timeZone: "UTC" })                                       // "11/14/2023, 10:13:20 PM"
+d.toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })                // "Tuesday, November 14, 2023"
+d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Tokyo" })   // "07:13"
+```
+
+Formatting a date for a user of another language is better done in Kotlin, where you have the
+platform's formatter, than in the script.

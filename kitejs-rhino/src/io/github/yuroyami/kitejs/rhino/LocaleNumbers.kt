@@ -6,8 +6,8 @@ package io.github.yuroyami.kitejs.rhino
 
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.api.format.EnUsNumberFormat
-import io.github.yuroyami.kitejs.api.format.NumberFormatOptionError
-import io.github.yuroyami.kitejs.api.format.NumberFormatOptionReader
+import io.github.yuroyami.kitejs.api.format.FormatOptionError
+import io.github.yuroyami.kitejs.api.format.FormatOptionReader
 
 /**
  * `toLocaleString` of Number and BigInt: what `Intl.NumberFormat("en-US", options)` prints, through
@@ -21,23 +21,30 @@ internal object LocaleNumbers {
     fun format(cx: Context, scope: Scriptable, args: Array<Any?>, value: KBigInt): String = resolve(cx, scope, args).format(value)
 
     private fun resolve(cx: Context, scope: Scriptable, args: Array<Any?>): EnUsNumberFormat {
-        val options = if (args.size > 1) args[1] else Undefined.instance
-        // CoerceOptionsToObject: undefined reads nothing, null is a TypeError.
-        if (Undefined.isUndefined(options)) return EnUsNumberFormat.DEFAULT
-        val obj = ScriptRuntime.toObject(cx, scope, options)
-        try {
-            return EnUsNumberFormat.resolve(Reader(obj))
-        } catch (e: NumberFormatOptionError) {
-            throw if (e.isTypeError) ScriptRuntime.typeError(e.message!!) else ScriptRuntime.rangeError(e.message!!)
-        }
+        return withLocaleOptions(cx, scope, args) { if (it == null) EnUsNumberFormat.DEFAULT else EnUsNumberFormat.resolve(it) }
     }
+}
 
-    private class Reader(private val options: Scriptable) : NumberFormatOptionReader {
-        override fun get(name: String): Any? = ScriptableObject.getProperty(options, name)
-        override fun isUndefined(value: Any?): Boolean = value === Scriptable.NOT_FOUND || Undefined.isUndefined(value)
-        override fun toNumber(value: Any?): Double = ScriptRuntime.toNumber(value)
-        override fun toJsString(value: Any?): String = ScriptRuntime.toString(value)
-        override fun toBoolean(value: Any?): Boolean = ScriptRuntime.toBoolean(value)
-        override fun isTrue(value: Any?): Boolean = value == true
+/**
+ * Runs [resolve] over the options, the second of [args], with null for `undefined`, and turns what
+ * the shared formatter refuses into the script's error.
+ */
+internal inline fun <T> withLocaleOptions(cx: Context, scope: Scriptable, args: Array<Any?>, resolve: (FormatOptionReader?) -> T): T {
+    val options = if (args.size > 1) args[1] else Undefined.instance
+    // CoerceOptionsToObject: undefined reads nothing, null is a TypeError.
+    val reader = if (Undefined.isUndefined(options)) null else LocaleOptionReader(ScriptRuntime.toObject(cx, scope, options))
+    try {
+        return resolve(reader)
+    } catch (e: FormatOptionError) {
+        throw if (e.isTypeError) ScriptRuntime.typeError(e.message!!) else ScriptRuntime.rangeError(e.message!!)
     }
+}
+
+internal class LocaleOptionReader(private val options: Scriptable) : FormatOptionReader {
+    override fun get(name: String): Any? = ScriptableObject.getProperty(options, name)
+    override fun isUndefined(value: Any?): Boolean = value === Scriptable.NOT_FOUND || Undefined.isUndefined(value)
+    override fun toNumber(value: Any?): Double = ScriptRuntime.toNumber(value)
+    override fun toJsString(value: Any?): String = ScriptRuntime.toString(value)
+    override fun toBoolean(value: Any?): Boolean = ScriptRuntime.toBoolean(value)
+    override fun isTrue(value: Any?): Boolean = value == true
 }

@@ -228,31 +228,31 @@ public class EnUsNumberFormat private constructor(
         /**
          * Reads the options of `new Intl.NumberFormat("en-US", options)` through [options], or
          * takes every default when it is null (CoerceOptionsToObject of `undefined`). Throws a
-         * [NumberFormatOptionError] where ECMA-402 throws, and lets what [options] throws through.
+         * [FormatOptionError] where ECMA-402 throws, and lets what [options] throws through.
          */
-        public fun resolve(options: NumberFormatOptionReader?): EnUsNumberFormat {
-            val read = Options(options)
+        public fun resolve(options: FormatOptionReader?): EnUsNumberFormat {
+            val read = FormatOptions(options, "Intl.NumberFormat")
             read.string("localeMatcher", listOf("lookup", "best fit"), "best fit")
             val numberingSystem = read.string("numberingSystem", null, null)
-            if (numberingSystem != null && !isUnicodeType(numberingSystem)) {
-                throw NumberFormatOptionError(false, "Invalid numberingSystem : $numberingSystem")
+            if (numberingSystem != null && !FormatOptions.isUnicodeType(numberingSystem)) {
+                throw FormatOptionError(false, "Invalid numberingSystem : $numberingSystem")
             }
 
             // SetNumberFormatUnitOptions
             val styleName = read.string("style", listOf("decimal", "percent", "currency", "unit"), "decimal")!!
             val currency = read.string("currency", null, null)
             if (currency == null) {
-                if (styleName == "currency") throw NumberFormatOptionError(true, "Currency code is required with currency style.")
+                if (styleName == "currency") throw FormatOptionError(true, "Currency code is required with currency style.")
             } else if (!isWellFormedCurrencyCode(currency)) {
-                throw NumberFormatOptionError(false, "Invalid currency code : $currency")
+                throw FormatOptionError(false, "Invalid currency code : $currency")
             }
             val currencyDisplayName = read.string("currencyDisplay", listOf("code", "symbol", "narrowSymbol", "name"), "symbol")!!
             val currencySign = read.string("currencySign", listOf("standard", "accounting"), "standard")!!
             val unit = read.string("unit", null, null)
             if (unit == null) {
-                if (styleName == "unit") throw NumberFormatOptionError(true, "Unit is required with unit style.")
+                if (styleName == "unit") throw FormatOptionError(true, "Unit is required with unit style.")
             } else if (!EnUsNumberData.isWellFormedUnit(unit)) {
-                throw NumberFormatOptionError(false, "Invalid unit argument for Intl.NumberFormat() '$unit'")
+                throw FormatOptionError(false, "Invalid unit argument for Intl.NumberFormat() '$unit'")
             }
             val unitDisplayName = read.string("unitDisplay", listOf("short", "narrow", "long"), "short")!!
             val style = Style.entries[listOf("decimal", "percent", "currency", "unit").indexOf(styleName)]
@@ -279,7 +279,7 @@ public class EnUsNumberFormat private constructor(
             val mxsdRaw = read.raw("maximumSignificantDigits")
             val roundingIncrement = read.number("roundingIncrement", 1, 5000, 1)!!
             if (roundingIncrement !in INCREMENTS) {
-                throw NumberFormatOptionError(false, "roundingIncrement value is out of range.")
+                throw FormatOptionError(false, "roundingIncrement value is out of range.")
             }
             val roundingModeName = read.string("roundingMode", ROUNDING_MODES, "halfExpand")!!
             val roundingPriority = read.string("roundingPriority", listOf("auto", "morePrecision", "lessPrecision"), "auto")!!
@@ -313,7 +313,7 @@ public class EnUsNumberFormat private constructor(
                         mnfd = lo
                         mxfd = maxOf(mxfdFallback, lo)
                     }
-                    lo > hi -> throw NumberFormatOptionError(false, "maximumFractionDigits value is out of range.")
+                    lo > hi -> throw FormatOptionError(false, "maximumFractionDigits value is out of range.")
                     else -> {
                         mnfd = lo
                         mxfd = hi
@@ -334,15 +334,15 @@ public class EnUsNumberFormat private constructor(
             }
             if (roundingIncrement != 1) {
                 if (roundingType != RoundingType.FRACTION) {
-                    throw NumberFormatOptionError(true, "roundingIncrement is only allowed with fraction digit rounding.")
+                    throw FormatOptionError(true, "roundingIncrement is only allowed with fraction digit rounding.")
                 }
                 if (mxfd != mnfd) {
-                    throw NumberFormatOptionError(false, "maximumFractionDigits must equal minimumFractionDigits with a roundingIncrement.")
+                    throw FormatOptionError(false, "maximumFractionDigits must equal minimumFractionDigits with a roundingIncrement.")
                 }
             }
 
             val compactDisplay = read.string("compactDisplay", listOf("short", "long"), "short")!!
-            val grouping = read.grouping(if (notation == Notation.COMPACT) Grouping.MIN2 else Grouping.AUTO)
+            val grouping = grouping(read, if (notation == Notation.COMPACT) Grouping.MIN2 else Grouping.AUTO)
             val signDisplayName = read.string("signDisplay", listOf("auto", "never", "always", "exceptZero", "negative"), "auto")!!
 
             return EnUsNumberFormat(
@@ -376,9 +376,21 @@ public class EnUsNumberFormat private constructor(
         private fun isWellFormedCurrencyCode(code: String): Boolean =
             code.length == 3 && code.all { it in 'a'..'z' || it in 'A'..'Z' }
 
-        /** The `type` production of Unicode locale identifiers: alphanum{3,8} ("-" alphanum{3,8})*. */
-        private fun isUnicodeType(s: String): Boolean =
-            s.split('-').all { part -> part.length in 3..8 && part.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' } }
+        /** GetBooleanOrStringNumberFormatOption for `useGrouping`, with ECMA-402's fallbacks. */
+        private fun grouping(read: FormatOptions, fallback: Grouping): Grouping {
+            val v = read.raw("useGrouping") ?: return fallback
+            val reader = read.reader!!
+            val value = read.unwrap(v)
+            if (reader.isTrue(value)) return Grouping.ALWAYS
+            if (!reader.toBoolean(value)) return Grouping.NONE
+            return when (val s = reader.toJsString(value)) {
+                "min2" -> Grouping.MIN2
+                "auto" -> fallback // in compact notation "auto" is "min2" as well
+                "always" -> Grouping.ALWAYS
+                "true", "false" -> fallback
+                else -> throw FormatOptionError(false, "Value $s out of range for Intl.NumberFormat options property useGrouping")
+            }
+        }
 
         private fun floorDiv(a: Int, b: Int): Int {
             val q = a / b
@@ -451,82 +463,7 @@ public class EnUsNumberFormat private constructor(
             return s.substring(0, end)
         }
     }
-
-    /** GetOption, GetNumberOption and DefaultNumberOption over an options object, or none. */
-    private class Options(private val reader: NumberFormatOptionReader?) {
-
-        fun raw(name: String): Any? {
-            val r = reader ?: return null
-            val v = r.get(name)
-            return if (r.isUndefined(v)) null else (v ?: NULL)
-        }
-
-        private fun unwrap(v: Any): Any? = if (v === NULL) null else v
-
-        fun string(name: String, values: List<String>?, fallback: String?): String? {
-            val v = raw(name) ?: return fallback
-            val s = reader!!.toJsString(unwrap(v))
-            if (values != null && s !in values) {
-                throw NumberFormatOptionError(false, "Value $s out of range for Intl.NumberFormat options property $name")
-            }
-            return s
-        }
-
-        fun number(name: String, min: Int, max: Int, fallback: Int?): Int? = default(name, raw(name), min, max, fallback)
-
-        fun default(name: String, value: Any?, min: Int, max: Int, fallback: Int?): Int? {
-            if (value == null) return fallback
-            val d = reader!!.toNumber(unwrap(value))
-            if (d.isNaN() || d < min || d > max) throw NumberFormatOptionError(false, "$name value is out of range.")
-            return kotlin.math.floor(d).toInt()
-        }
-
-        /** GetBooleanOrStringNumberFormatOption for `useGrouping`, with ECMA-402's fallbacks. */
-        fun grouping(fallback: Grouping): Grouping {
-            val v = raw("useGrouping") ?: return fallback
-            val value = unwrap(v)
-            if (reader!!.isTrue(value)) return Grouping.ALWAYS
-            if (!reader.toBoolean(value)) return Grouping.NONE
-            return when (val s = reader.toJsString(value)) {
-                "min2" -> Grouping.MIN2
-                "auto" -> fallback // in compact notation "auto" is "min2" as well
-                "always" -> Grouping.ALWAYS
-                "true", "false" -> fallback
-                else -> throw NumberFormatOptionError(false, "Value $s out of range for Intl.NumberFormat options property useGrouping")
-            }
-        }
-
-        private companion object {
-            /** A JavaScript null read from the options, told apart from a missing value. */
-            val NULL = Any()
-        }
-    }
 }
-
-/** Reads the options object of `toLocaleString` for [EnUsNumberFormat.resolve]. */
-@InternalKiteJsApi
-public interface NumberFormatOptionReader {
-    /** `Get(options, name)`: whatever the engine holds, which may run a getter. */
-    public fun get(name: String): Any?
-
-    public fun isUndefined(value: Any?): Boolean
-
-    /** ToNumber. */
-    public fun toNumber(value: Any?): Double
-
-    /** ToString. */
-    public fun toJsString(value: Any?): String
-
-    /** ToBoolean. */
-    public fun toBoolean(value: Any?): Boolean
-
-    /** Whether [value] is the boolean `true` itself, which `useGrouping` tells apart from `"true"`. */
-    public fun isTrue(value: Any?): Boolean
-}
-
-/** A RangeError, or a TypeError when [isTypeError], that the options call for. */
-@InternalKiteJsApi
-public class NumberFormatOptionError(public val isTypeError: Boolean, message: String) : RuntimeException(message)
 
 /**
  * An exact non-negative decimal, [digits] times ten to the [exp]. [digits] has no leading or

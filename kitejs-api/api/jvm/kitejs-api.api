@@ -558,6 +558,24 @@ public final class io/github/yuroyami/kitejs/api/dtoa/RadixFormatter {
 	public final fun toBaseString (ID)Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kitejs/api/format/EnUsDateFormat {
+	public static final field Companion Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat$Companion;
+	public final fun format (D)Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kitejs/api/format/EnUsDateFormat$Companion {
+	public final fun resolve (Lio/github/yuroyami/kitejs/api/format/FormatOptionReader;Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat$Kind;Lkotlinx/datetime/TimeZone;)Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat;
+}
+
+public final class io/github/yuroyami/kitejs/api/format/EnUsDateFormat$Kind : java/lang/Enum {
+	public static final field DATE Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat$Kind;
+	public static final field DATE_AND_TIME Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat$Kind;
+	public static final field TIME Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat$Kind;
+	public static fun values ()[Lio/github/yuroyami/kitejs/api/format/EnUsDateFormat$Kind;
+}
+
 public final class io/github/yuroyami/kitejs/api/format/EnUsNumberFormat {
 	public static final field Companion Lio/github/yuroyami/kitejs/api/format/EnUsNumberFormat$Companion;
 	public final fun format (D)Ljava/lang/String;
@@ -566,15 +584,15 @@ public final class io/github/yuroyami/kitejs/api/format/EnUsNumberFormat {
 
 public final class io/github/yuroyami/kitejs/api/format/EnUsNumberFormat$Companion {
 	public final fun getDEFAULT ()Lio/github/yuroyami/kitejs/api/format/EnUsNumberFormat;
-	public final fun resolve (Lio/github/yuroyami/kitejs/api/format/NumberFormatOptionReader;)Lio/github/yuroyami/kitejs/api/format/EnUsNumberFormat;
+	public final fun resolve (Lio/github/yuroyami/kitejs/api/format/FormatOptionReader;)Lio/github/yuroyami/kitejs/api/format/EnUsNumberFormat;
 }
 
-public final class io/github/yuroyami/kitejs/api/format/NumberFormatOptionError : java/lang/RuntimeException {
+public final class io/github/yuroyami/kitejs/api/format/FormatOptionError : java/lang/RuntimeException {
 	public fun <init> (ZLjava/lang/String;)V
 	public final fun isTypeError ()Z
 }
 
-public abstract interface class io/github/yuroyami/kitejs/api/format/NumberFormatOptionReader {
+public abstract interface class io/github/yuroyami/kitejs/api/format/FormatOptionReader {
 	public abstract fun get (Ljava/lang/String;)Ljava/lang/Object;
 	public abstract fun isTrue (Ljava/lang/Object;)Z
 	public abstract fun isUndefined (Ljava/lang/Object;)Z
