@@ -505,6 +505,8 @@ Europe/Zurich
 GB
 GB-Eire
 GMT
+GMT+0
+GMT-0
 GMT0
 Greenwich
 HST

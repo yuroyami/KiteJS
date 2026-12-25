@@ -50,6 +50,8 @@ public abstract class LocaleDatesContract<C : KiteJsConfig>(engine: JsEngine<C>)
         assertEquals("7:16:40 AM India Standard Time", js.evaluate("d.toLocaleTimeString('en', { timeZone: 'Asia/Calcutta', timeStyle: 'full' })").asString())
         assertEquals("8:46:40 PM EST", js.evaluate("d.toLocaleTimeString('en', { timeZone: 'EST', timeStyle: 'long' })").asString())
         assertEquals("8:46:40 PM", js.evaluate("d.toLocaleTimeString('en', { timeZone: '+19:00' })").asString())
+        assertEquals("12:00:00 AM GMT+0", js.evaluate("new Date(1768435200000).toLocaleTimeString('en', { timeZone: 'Europe/Lisbon', timeStyle: 'long' })").asString())
+        assertEquals("1:46:40 AM UTC", js.evaluate("d.toLocaleTimeString('en', { timeZone: 'GMT+0', timeStyle: 'long' })").asString())
         assertEquals("9/9/2001", js.evaluate("Array.prototype[1] = { year: 'numeric' }; var s = d.toLocaleDateString(); delete Array.prototype[1]; s").asString())
     }
 

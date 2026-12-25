@@ -85,7 +85,7 @@ function namesOf(zone) {
             segments.push([high, new Map([at(high)])]);
         }
     }
-    const now = Date.UTC(2026, 11, 25);
+    const now = Date.UTC(2026, 6, 1);
     const [long, short] = [name("longGeneric", now), name("shortGeneric", now)].map((n) => (isOffset(n) ? "" : n));
     const written = segments.map(([start, names]) =>
         [(start / 60000).toString(36), ...[...names].filter(([, n]) => n !== "~").map(([o, n]) => `${o}~${n}`)].join(","));
@@ -161,7 +161,7 @@ const times = [
 ];
 const zoneNames = ["UTC", "America/New_York", "America/Los_Angeles", "Europe/Paris", "Europe/London", "Asia/Kabul", "Asia/Tokyo", "Asia/Dhaka",
     "Australia/Lord_Howe", "America/Sao_Paulo", "Pacific/Honolulu", "Africa/Abidjan", "Europe/Dublin", "Etc/GMT+5", "+05:30", "-0330", "+00:00", "-11", "america/chicago", "utc",
-    "US/Eastern", "asia/calcutta", "EST", "PST", "+23:59", "-19"];
+    "US/Eastern", "asia/calcutta", "EST", "PST", "+23:59", "-19", "Europe/Lisbon", "GMT+0"];
 const text = ["narrow", "short", "long"];
 const number = ["numeric", "2-digit"];
 const values = {

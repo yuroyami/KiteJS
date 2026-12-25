@@ -205,8 +205,8 @@ public class EnUsDateFormat private constructor(
         val names = if (style == ZoneName.SHORT_OFFSET || style == ZoneName.LONG_OFFSET) null else zone.names
         val isLong = style == ZoneName.LONG || style == ZoneName.LONG_OFFSET || style == ZoneName.LONG_GENERIC
         val name = when (style) {
-            ZoneName.SHORT -> names?.short(t.epochMillis, t.offsetSeconds) ?: if (t.offsetSeconds == 0) "GMT" else null
-            ZoneName.LONG -> names?.long(t.epochMillis, t.offsetSeconds) ?: if (t.offsetSeconds == 0) "GMT" else null
+            ZoneName.SHORT -> names?.short(t.epochMillis, t.offsetSeconds)
+            ZoneName.LONG -> names?.long(t.epochMillis, t.offsetSeconds)
             ZoneName.SHORT_GENERIC -> names?.shortGeneric
             ZoneName.LONG_GENERIC -> names?.longGeneric
             else -> null

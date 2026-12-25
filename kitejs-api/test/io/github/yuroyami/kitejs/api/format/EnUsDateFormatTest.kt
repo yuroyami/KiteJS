@@ -79,6 +79,7 @@ class EnUsDateFormatTest {
         assertEquals("CDT", EnUsDateData.zone("america/cancun")!!.short(1277942400000, -300 * 60))
         assertEquals("EST", EnUsDateData.zone("america/cancun")!!.short(july2026, -300 * 60))
         assertEquals("India Standard Time", long("asia/calcutta", july2026, 330))
+        assertEquals("Pacific Time", EnUsDateData.zone("america/vancouver")!!.longGeneric)
         assertEquals(null, long("america/new_york", -1000000000000, -300))
     }
 
