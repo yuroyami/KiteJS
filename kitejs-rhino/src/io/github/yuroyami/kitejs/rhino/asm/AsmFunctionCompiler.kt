@@ -27,6 +27,7 @@ import io.github.yuroyami.kitejs.rhino.ast.SwitchStatement
 import io.github.yuroyami.kitejs.rhino.ast.UnaryExpression
 import io.github.yuroyami.kitejs.rhino.ast.VariableDeclaration
 import io.github.yuroyami.kitejs.rhino.ast.WhileLoop
+import kotlin.math.absoluteValue
 
 /**
  * Compiles one function of an asm.js module to typed code.
@@ -562,6 +563,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
                 val type = expr(operand)
                 when {
                     type == AsmType.SIGNED || type == AsmType.UNSIGNED || type == AsmType.FIXNUM || type == AsmType.INT -> {
+                        magnitude = 4294967296.0
                         emit(AsmOp.I_NEG); AsmType.INTISH
                     }
                     type == AsmType.DOUBLE -> { emit(AsmOp.D_NEG); AsmType.DOUBLE }
@@ -673,10 +675,13 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
 
     private fun additive(operator: Int, left: AstNode, right: AstNode): Int {
         val lt = exprAllowingIntish(left)
+        val leftMagnitude = magnitudeOf(left, lt)
         val rt = exprAllowingIntish(right)
         if (AsmType.isInt(lt) && AsmType.isInt(rt)) {
             requireExact(left, lt, "an addition")
             requireExact(right, rt, "an addition")
+            magnitude = leftMagnitude + magnitudeOf(right, rt)
+            if (magnitude > MAX_EXACT) reject("an addition can have more bits than a double keeps")
             popInt(1)
             emit(if (operator == Token.ADD) AsmOp.I_ADD else AsmOp.I_SUB)
             // The sum of two 32 bit integers can be one bit wider than either. asm.js allows a
@@ -691,16 +696,23 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         return doubleResult(lt, rt, "an addition")
     }
 
+    /** The largest size that the last sum, product or negation can have, as JavaScript computes it. */
+    private var magnitude = 0.0
+
+    /** The largest size of the number that [node] has in JavaScript, after [expr] compiled it. */
+    private fun magnitudeOf(node: AstNode, type: Int): Double =
+        if (type == AsmType.INTISH) magnitude else intLiteralOf(node)?.toDouble()?.absoluteValue ?: 4294967296.0
+
     /**
-     * Rejects an operand whose own number is not its 32 bits: a quotient has a fraction, a product can
-     * have more bits than a double keeps in a sum, and a word past the end of the heap is `undefined`.
-     * A sum or a negation wraps the same whether it is coerced before the next sum or after it.
+     * Rejects an operand whose own number is not its 32 bits: a quotient has a fraction, and a word
+     * past the end of the heap is `undefined`. A sum, a product or a negation wraps the same whether it
+     * is coerced before the next sum or after it, as long as a double keeps every bit.
      */
     private fun requireExact(node: AstNode, type: Int, what: String) {
         if (type != AsmType.INTISH) return
         val inner = unwrap(node)
         if (inner is UnaryExpression) return
-        if (inner is InfixExpression && (inner.operator == Token.ADD || inner.operator == Token.SUB)) return
+        if (inner is InfixExpression && (inner.operator == Token.ADD || inner.operator == Token.SUB || inner.operator == Token.MUL)) return
         reject("$what reads an uncoerced value")
     }
 
@@ -717,6 +729,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             if (small >= (1 shl 20) || small <= -(1 shl 20)) reject("a multiplication uses too large a literal")
             popInt(1)
             emit(AsmOp.I_MUL)
+            magnitude = 4294967296.0 * small.absoluteValue
             return AsmType.INTISH
         }
         popDbl(1)
@@ -895,6 +908,8 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         if (shift == 0) {
             val type = exprAllowingIntish(index)
             if (!AsmType.isInt(type)) reject("a heap index is ${AsmType.name(type)}")
+            // `true` as an index is a name.
+            if (type == AsmType.INT) reject("a heap index is not a coerced integer")
             requireExact(index, type, "a heap index")
             return
         }
@@ -914,6 +929,9 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         }
         val constant = constantIntOrNull(index)
         if (constant != null) {
+            // An index too large for the heap is not the one that its low bits name.
+            val address = intLiteralOf(index)!! * (1L shl shift)
+            if (address !in Int.MIN_VALUE..Int.MAX_VALUE) reject("a heap index is too large")
             emitIConst(constant shl shift)
             return
         }
@@ -1297,6 +1315,9 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
     private companion object {
         /** How many integers asm.js lets a program add before the total has to be coerced. */
         const val MAX_ADDITIVE_TERMS = 1 shl 20
+
+        /** Below this size a double holds every integer. */
+        const val MAX_EXACT = 9007199254740992.0
     }
 }
 

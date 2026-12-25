@@ -21,7 +21,7 @@ package io.github.yuroyami.kitejs.rhino.asm
  *   readings give the same answer: wherever [INTISH] may, and as a condition.
  * - [INTISH] is the result of `+`, `-`, `*` or `~` on integers. Its bits are right but its value
  *   may have overflowed, so it may only be used where the overflow cannot be seen: under `|`,
- *   `&`, `^`, `<<`, `>>`, `>>>`, as a byte heap index, or inside another `+` or `-` when it is a sum itself.
+ *   `&`, `^`, `<<`, `>>`, `>>>`, as a byte heap index, or inside another `+` or `-` when it is a sum or a product itself.
  *
  * That last rule is what makes wrapping arithmetic safe. Plain JavaScript would turn `a + b` into
  * a double and keep every bit of the sum. This compiler wraps it to 32 bits instead, which is a

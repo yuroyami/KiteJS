@@ -1471,19 +1471,36 @@ static int re_parse_nested_class(REParseState *s, REStringList *cr, const uint8_
                         re_string_list_free(cr1);
                         goto invalid_class_range;
                     }
-                    /* Annex B: match '-' character */
+                    /* KiteJS: Annex B: the class, a '-' and the next atom, which
+                       starts no range of its own */
+                    ret = re_string_list_op(cr, cr1, CR_OP_UNION);
+                    re_string_list_free(cr1);
+                    if (ret || cr_union_interval(&cr->cr, '-', '-'))
+                        goto memory_error;
+                    p = p0;
+                    c1 = get_class_atom(s, cr1, &p, true);
+                    if ((int)c1 < 0)
+                        goto fail;
                     goto class_atom;
                 }
                 c2 = get_class_atom(s, cr1, &p0, true);
                 if ((int)c2 < 0)
                     goto fail;
                 if (c2 >= CLASS_RANGE_BASE) {
-                    re_string_list_free(cr1);
                     if (s->is_unicode) {
+                        re_string_list_free(cr1);
                         goto invalid_class_range;
                     }
-                    /* Annex B: match '-' character */
-                    goto class_atom;
+                    /* KiteJS: Annex B: the atom, a '-' and the class */
+                    if (s->ignore_case)
+                        c1 = lre_canonicalize(c1, s->is_unicode);
+                    if (cr_union_interval(&cr->cr, c1, c1) ||
+                        cr_union_interval(&cr->cr, '-', '-')) {
+                        re_string_list_free(cr1);
+                        goto memory_error;
+                    }
+                    p = p0;
+                    goto class_union;
                 }
                 p = p0;
                 if (c2 < c1) {

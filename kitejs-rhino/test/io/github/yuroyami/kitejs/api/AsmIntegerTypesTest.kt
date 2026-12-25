@@ -83,12 +83,19 @@ class AsmIntegerTypesTest {
         check("0", "function f(a, b) { $ab return ((a | 0) % (b | 0) + 5) | 0; }", "m.f(7, 0)", compiled = false)
         check("2142240772", "function f(a) { a = a | 0; return (a * 1048575 + a * 1048575 + a * 1048575 + a * 1048575 + a * 1048575) | 0; }", "m.f(2147483647)", compiled = false)
         check("-2147483648,3", "function f(a, b) { $ab return (a + b + 1 - (-b)) | 0; }", "m.f(2147483645, 1), m.f(0, 1)", compiled = true)
+        check("-1048597,64", "function f(a, b) { $ab return (a * 1048575 + b * 5 + 7 - (16 - a * 8)) | 0; } function g(a, b) { $ab return ((a * 4 + b) & 64) | 0; }",
+            "m.f(2147483647, 2147483647) , m.g(16, 3)", compiled = true)
         val heap = "var H8 = new stdlib.Int8Array(heap), H32 = new stdlib.Int32Array(heap);"
         for ((body, expected, compiled) in listOf(
             Triple("(H32[a >> 2] + 5) | 0", "0", false),
             Triple("((H32[a >> 2] | 0) + 5) | 0", "5", true),
             Triple("H8[(a | 0) / 2] | 0", "0", false),
             Triple("H8[a + 1] | 0", "0", true),
+            Triple("H8[!(a - 7)] | 0", "0", false),
+            Triple("H8[(a | 0) == 7] | 0", "0", false),
+            Triple("H32[1073741824] | 0", "0", false),
+            Triple("H32[-1073741824] | 0", "0", false),
+            Triple("H8[a * 1 - 4] | 0", "9", true),
         )) for (enabled in listOf(true, false)) KiteJs(Rhino) { asmJs = enabled }.use { js ->
             js.evaluate("var heap = new ArrayBuffer(65536); new Int8Array(heap)[3] = 9; var m = (function M(stdlib, ffi, heap) { \"use asm\"; $heap function f(a) { a = a | 0; return $body; } return { f: f }; })(this, {}, heap);")
             assertEquals(expected, js.evaluate("String(m.f(${if (body.startsWith("H8")) 7 else 99999999}))").asString(), "$body asmJs=$enabled")

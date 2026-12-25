@@ -190,7 +190,9 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Rhino: a short script in a new process runs about twice as fast on the JVM. The method that runs the instructions was too large for the first compiler of HotSpot, so the JVM interpreted it. Loops and calls that run for longer take about 30 % less time (#386).
 - Rhino: `f.arguments` answers the arguments of a running function that does not name `arguments` itself, where it could throw a TypeError.
 - Rhino: a variable of the script called `$0`, `$1` and so on is no longer mixed up with one of the compiler's, in a function or a statement with destructuring.
-- Rhino: a compiled asm.js module gives the answers of ordinary JavaScript for a `switch` on a comparison, for a comparison or `!` that a foreign function gets, and for sums of quotients, products and heap words that are not coerced. Such a module runs as ordinary JavaScript.
+- Rhino: a compiled asm.js module gives the answers of ordinary JavaScript for a `switch` on a comparison, for a comparison or `!` that a foreign function gets, for sums of quotients and heap words that are not coerced, and for a constant index past the end of the heap. Such a module runs as ordinary JavaScript.
+- `Date.prototype.toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` print what `Intl.DateTimeFormat("en-US", options)` prints, with every option, on both engines. Without options that is `9/9/2001, 1:46:40 AM`, where Rhino had `9/9/01, 1:46 AM` and QuickJS `09/09/2001, 01:46:40 AM` (#353).
+- QuickJS: a `-` next to a class escape is a character and starts no range, so `/[\w--a]/` does not match `/`.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0.

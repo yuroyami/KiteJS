@@ -88,6 +88,17 @@ class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
         }
     }
 
+    /** Annex B: a `-` after or before a class escape is a character, and the atom after it starts no range. */
+    @Test
+    fun aClassEscapeInARangeIsNoRange() = withEngine { js ->
+        for ((source, expected) in listOf(
+            "/[\\w--a]/.test('/')" to "false", "/[\\w--a]/.test('-')" to "true", "/[\\d-a-z]/.test('b')" to "false",
+            "/[\\d-a-z]/.test('z')" to "true", "/[a-\\d-b-z]/.test('c')" to "true", "/[a-\\d]/.test('5')" to "true",
+            "/[A-\\d]/i.test('a')" to "true", "/[a-\\d]/.test('b')" to "false", "/[\\s-\\d-x]/.test('-')" to "true",
+        )) assertEquals(expected, js.evaluate("String($source)").asString(), source)
+        assertEquals("SyntaxError", js.evaluate("try { RegExp('[\\\\d-a]', 'u'); 'no error' } catch (e) { e.name }").asString())
+    }
+
     @Test
     fun runningOutOfMemoryEndsTheCallEvenWhenTheScriptCatchesIt() = withEngine({ memoryLimit = 8L * 1024 * 1024 }) { js ->
         assertFailsWith<JsEngineError> {

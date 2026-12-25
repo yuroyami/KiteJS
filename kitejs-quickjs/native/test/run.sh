@@ -25,6 +25,7 @@ done
 
 # QuickJS keeps some blocks after a failed start, so leaks are not checked there.
 ASAN_OPTIONS=detect_leaks=0 "$out/alloc_failure"
-ASAN_OPTIONS=exitcode=99 "$out/compile_failure"
+# 1 is the exit code of a compile that ran out of memory, and UBSan's own.
+ASAN_OPTIONS=exitcode=99 UBSAN_OPTIONS=exitcode=99 "$out/compile_failure"
 "$out/modules"
 "$out/compile_memory"
