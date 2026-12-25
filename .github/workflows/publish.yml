@@ -26,6 +26,7 @@ concurrency:
 
 env:
   KOTLIN_CLI_NO_WELCOME_BANNER: 1
+  MODULES: kitejs-api kitejs-rhino kitejs-coroutines kitejs kitejs-quickjs kitejs-quickjs-android-natives
 
 jobs:
   publish:
@@ -122,28 +123,33 @@ jobs:
       - name: Check the public klib API
         run: ./kotlin check klibAbi -m kitejs-api -m kitejs-rhino -m kitejs-coroutines -m kitejs -m kitejs-quickjs
 
-      # Every run signs into Maven Local first, so the log shows the files a release holds before
-      # any upload.
-      - name: Build and sign into Maven Local
+      # kar-publish packs each multiplatform module as a signed Kotlin Archive (KAR). The script adds the
+      # JVM-only module and merges the zips, so Central publishes the whole release or nothing.
+      - name: Build and sign the Maven Central zip
         env:
           KOTLIN_TOOLCHAIN_SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: >
-          ./kotlin publish mavenLocal --non-transitive
-          -m kitejs-api -m kitejs-rhino -m kitejs-coroutines -m kitejs
-          -m kitejs-quickjs -m kitejs-quickjs-android-natives
+        run: |
+          # The module names split into words on purpose.
+          # shellcheck disable=SC2086
+          .github/scripts/kar-zip.sh build/central-bundle.zip $MODULES
 
-      - name: List the signed artifacts
-        run: find ~/.m2/repository/io/github/yuroyami -type f | sort
+      - name: Check the zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The module names split into words on purpose.
+          # shellcheck disable=SC2086
+          python3 .github/scripts/check-kar-zip.py build/central-bundle.zip "$VERSION" $MODULES
 
-      - name: Publish to Maven Central
+      - name: List the files of the release
+        run: zipinfo -1 build/central-bundle.zip | sort
+
+      # AUTOMATIC: Central publishes the deployment as soon as its own checks pass.
+      - name: Upload to Maven Central
         if: ${{ github.event_name == 'release' || !inputs.dry_run }}
         env:
-          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-          KOTLIN_TOOLCHAIN_SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: >
-          ./kotlin publish mavenCentral --non-transitive
-          -m kitejs-api -m kitejs-rhino -m kitejs-coroutines -m kitejs
-          -m kitejs-quickjs -m kitejs-quickjs-android-natives
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: .github/scripts/central-upload.sh build/central-bundle.zip "KiteJS $VERSION" AUTOMATIC

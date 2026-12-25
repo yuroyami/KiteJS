@@ -67,7 +67,7 @@ jobs:
           -p jvm -p android -p js -p wasmJs -p linuxX64 -p linuxArm64 -p mingwX64
       - name: Test (JVM, Android host tests, Linux)
         run: >
-          ./kotlin test --exclude-module kitejs-quickjs
+          ./kotlin test --exclude-module kitejs-quickjs --exclude-module kar-publish
           -p jvm -p android -p linuxX64
       - name: Test (JavaScript and Wasm on Node)
         run: >

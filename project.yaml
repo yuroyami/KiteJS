@@ -1,6 +1,7 @@
 modules:
   - build-plugins/abi-check
   - build-plugins/dokka
+  - build-plugins/kar-publish
   - build-plugins/quickjs-android
   - build-plugins/quickjs-native
   - build-plugins/test262
@@ -15,6 +16,7 @@ modules:
 plugins:
   - //build-plugins/abi-check
   - //build-plugins/dokka
+  - //build-plugins/kar-publish
   - //build-plugins/quickjs-android
   - //build-plugins/quickjs-native
   - //build-plugins/test262

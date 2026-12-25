@@ -38,6 +38,9 @@ settings:
       name: KiteJS
 
 plugins:
+  # Publishes the module as a Kotlin Archive (KAR). The plugin is a copy of
+  # https://github.com/yuroyami/kar-publish, tag v0.1.0. Do not edit the copy.
+  kar-publish: enabled
   abi-check:
     enabled: true
     klibPlatforms: [ iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs ]

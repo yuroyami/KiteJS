@@ -68,6 +68,9 @@ settings:
           url: https://github.com/quickjs-ng/quickjs/blob/main/LICENSE
 
 plugins:
+  # Publishes the module as a Kotlin Archive (KAR). The plugin is a copy of
+  # https://github.com/yuroyami/kar-publish, tag v0.1.0. Do not edit the copy.
+  kar-publish: enabled
   quickjs-native:
     enabled: true
   # The replay of the test262 corpus (CONTRIBUTING.md). It adds its sources only when KITEJS_TEST262 is set.
