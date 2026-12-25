@@ -164,6 +164,7 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - Java can use the API without default arguments or `Unit`: `KiteJs.open(engine)`, `evaluate(source)`, `compile(source)`, and the binding functions as `HostBinding`. Breaking for the JVM binary: that class was `HostBindingKt` (#209).
 - `console` has `group`, `groupCollapsed`, `groupEnd`, `dir`, `table` and `clear`. It prints a `Map`, a `Set`, a regular expression, a BigInt, an object that contains itself and a getter that throws, where it printed `{}` or `[object Object]`, or threw (#216).
 - The desktop jar of `kitejs-quickjs` has a JNI library for Alpine Linux and other musl systems on x64 and arm64, and for Windows on arm64 (#213).
+- Each Apple framework of `tools/apple_frameworks.py` carries an engine, the API and the coroutine support: `KiteJSQuickJS`, `KiteJSRhino`, and `KiteJS` with both engines. Swift sees the names of the documentation, and an app links one framework (#214).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

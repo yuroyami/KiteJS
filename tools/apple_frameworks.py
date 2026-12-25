@@ -8,6 +8,9 @@ toolchain's own Kotlin/Native compiler on those klibs, as the Kotlin Gradle plug
   release frameworks <module>/build/bin/<platform>/releaseFramework/<Name>.framework
   XCFrameworks       <module>/build/XCFrameworks/<debug|release>/<Name>.xcframework (with --xcframework)
 
+Each framework is complete: an engine, the API and the coroutine support. Two Kotlin frameworks in one
+app have a Kotlin runtime each and cannot share an object, so an app links exactly one of them.
+
 Run `./kotlin build -p <platform> ...` first, for every platform you link. For example:
 
   ./kotlin build -p macosArm64 && python3 tools/apple_frameworks.py --platforms macosArm64 --build-type debug
@@ -23,15 +26,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path.home() / ("Library/Caches/JetBrains/Kotlin" if sys.platform == "darwin" else ".cache/JetBrains/Kotlin")
 
-# Framework name -> module and the libraries whose API the framework re-exports to Swift.
-# An export entry is a module name or a Maven artifact name without the platform suffix.
+# Framework name -> the module it is built from, and the modules whose API it carries next to that one.
+# Without the export, Swift would see only the declarations of a dependency that the module's own API
+# mentions, under names such as Kitejs_apiJsValue, and none of its functions.
 FRAMEWORKS = {
-    "KiteJSApi": {"module": "kitejs-api", "export": []},
-    "KiteJSRhino": {"module": "kitejs-rhino", "export": []},
-    "KiteJSQuickJS": {"module": "kitejs-quickjs", "export": []},
-    "KiteJS": {"module": "kitejs", "export": []},
-    "KiteJSCoroutines": {"module": "kitejs-coroutines", "export": []},
-    "KiteJSTestkit": {"module": "kitejs-testkit", "export": []},
+    "KiteJSRhino": {"module": "kitejs-rhino", "export": ["kitejs-api", "kitejs-coroutines"]},
+    "KiteJSQuickJS": {"module": "kitejs-quickjs", "export": ["kitejs-api", "kitejs-coroutines"]},
+    # Both engines.
+    "KiteJS": {"module": "kitejs-rhino", "export": ["kitejs-quickjs", "kitejs-api", "kitejs-coroutines"]},
 }
 # The file that holds settings.kotlin.version.
 KOTLIN_VERSION_FILE = "common.module-template.yaml"
@@ -108,9 +110,9 @@ def link(name, spec, platform, build_type, compiler):
     shutil.rmtree(out_dir / f"{name}.framework", ignore_errors=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     deps = dependency_klibs(module, platform)
-    missing = [e for e in spec["export"] if e not in deps]
-    if missing:
-        raise RuntimeError(f"{name} exports {missing}, which {module} does not depend on for {platform}")
+    for exported in spec["export"]:
+        deps |= dependency_klibs(exported, platform)
+        deps[exported] = module_klib(exported, platform)
     args = [compiler, "-produce", "framework", "-target", target, "-o", out_dir / name,
             f"-Xinclude={module_klib(module, platform)}", "-Xexport-kdoc"]
     for library in deps.values():
@@ -143,12 +145,13 @@ def main():
     parser.add_argument("--platforms", default=",".join(PLATFORMS), help="comma-separated toolchain platforms")
     parser.add_argument("--build-type", choices=("debug", "release"), default="release")
     parser.add_argument("--xcframework", action="store_true", help="also gather the frameworks into XCFrameworks")
-    parser.add_argument("--module", action="append", help="link only the framework of this module; repeat it for more")
+    parser.add_argument("--framework", action="append", choices=tuple(FRAMEWORKS),
+                        help="link only this framework; repeat it for more")
     args = parser.parse_args()
     platforms = [p for p in args.platforms.split(",") if p]
     compiler = konanc(kotlin_version())
     for name, spec in FRAMEWORKS.items():
-        if args.module and spec["module"] not in args.module:
+        if args.framework and name not in args.framework:
             continue
         linked = {p: link(name, spec, p, args.build_type, compiler) for p in platforms}
         if not args.xcframework:

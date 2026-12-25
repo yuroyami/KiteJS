@@ -20,6 +20,8 @@ on:
       - 'libs.versions.toml'
       - 'kotlin'
       - 'tools/web-tests/**'
+      - 'tools/swift-test/**'
+      - 'tools/apple_frameworks.py'
       - '.github/workflows/quickjs.yml'
   pull_request:
     paths:
@@ -34,6 +36,8 @@ on:
       - 'libs.versions.toml'
       - 'kotlin'
       - 'tools/web-tests/**'
+      - 'tools/swift-test/**'
+      - 'tools/apple_frameworks.py'
       - '.github/workflows/quickjs.yml'
   workflow_dispatch:
 
@@ -107,6 +111,14 @@ jobs:
           ./kotlin build -m kitejs-quickjs
           -p iosArm64 -p iosSimulatorArm64 -p iosX64 -p macosArm64 -p linuxX64 -p linuxArm64 -p mingwX64 -p js -p wasmJs
           && ./kotlin check klibAbi -m kitejs-quickjs
+      - name: A Swift program over the framework
+        run: |
+          ./kotlin build -m kitejs-quickjs -m kitejs-coroutines -p macosArm64
+          python3 tools/apple_frameworks.py --platforms macosArm64 --build-type debug --framework KiteJSQuickJS
+          frameworks=kitejs-quickjs/build/bin/macosArm64/debugFramework
+          swiftc -F "$frameworks" -framework KiteJSQuickJS -Xlinker -rpath -Xlinker "$PWD/$frameworks" \
+            tools/swift-test/main.swift -o "$RUNNER_TEMP/swift-test"
+          "$RUNNER_TEMP/swift-test"
 
   windows:
     runs-on: windows-latest
