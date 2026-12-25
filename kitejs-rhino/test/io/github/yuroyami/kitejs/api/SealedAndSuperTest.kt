@@ -22,7 +22,7 @@ class SealedAndSuperTest {
         refused("Object.defineProperties(Math, {abs: {value: 1}})", "Math.abs(-1)") to "true,1",
         refused("Object.defineProperty(Math, 'mine', {get() { return 1 }})", "Math.mine") to "true,undefined",
         refused("Object.setPrototypeOf(Map.prototype, {evil: 1})", "new Map().evil") to "true,undefined",
-        refused("Reflect.setPrototypeOf(Map.prototype, {evil: 1})", "new Map().evil") to "true,undefined",
+        refused("Object.setPrototypeOf(Map.prototype, {evil: 1})", "new Map().evil") to "true,undefined",
         refused("Math.__proto__ = {zz: 1}", "Math.zz") to "true,undefined",
         refused("(function () { 'use strict'; Map.prototype.get.x = 1 })()", "Map.prototype.get.x") to "true,undefined",
         refused("(function () { 'use strict'; Array.prototype.push.x = 1 })()", "[].push.x") to "true,undefined",

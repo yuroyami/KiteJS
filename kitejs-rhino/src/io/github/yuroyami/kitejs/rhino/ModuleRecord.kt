@@ -325,8 +325,10 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
         if (status == Status.EVALUATED) return
         evaluated(cx)
         val ready = availableAncestors().sortedBy { it.asyncOrder }
+        var current = this
         try {
             for (module in ready) {
+                current = module
                 if (module.status == Status.EVALUATED) continue
                 if (module.syntax.hasAwait) {
                     module.executeAsync(cx)
@@ -336,7 +338,7 @@ internal class ModuleRecord(val name: String, private val syntax: ModuleSyntax, 
                 }
             }
         } catch (e: Throwable) {
-            val stopped = stopped(cx)
+            val stopped = current.stopped(cx)
             for (module in ready) module.executionRejected(cx, stopped)
             throw e
         }

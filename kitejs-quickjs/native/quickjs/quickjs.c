@@ -32896,6 +32896,7 @@ static int js_execute_async_module(JSContext *ctx, JSModuleDef *m);
 static int js_execute_sync_module(JSContext *ctx, JSModuleDef *m,
                                   JSValue *pvalue);
 static void js_promise_set_handled(JSContext *ctx, JSValueConst promise);
+static void js_module_reject_stopped(JSContext *ctx, JSModuleDef *m, JSModuleDef *stopped);
 
 static JSValue js_async_module_execution_rejected(JSContext *ctx, JSValueConst this_val,
                                                   int argc, JSValueConst *argv, int magic,
@@ -32980,7 +32981,17 @@ static JSValue js_async_module_execution_fulfilled(JSContext *ctx, JSValueConst 
         } else {
             JSValue error;
             if (js_execute_sync_module(ctx, m, &error) < 0) {
-                JSValue m_obj = JS_NewModuleValue(ctx, m);
+                JSValue m_obj;
+                if (JS_IsUncatchableError(error)) {
+                    /* KiteJS: the host stopped the script, so no other waiting module runs either */
+                    for(; i < exec_list->count; i++) {
+                        if (exec_list->tab[i]->status == JS_MODULE_STATUS_EVALUATING_ASYNC)
+                            js_module_reject_stopped(ctx, exec_list->tab[i], m);
+                    }
+                    js_free(ctx, exec_list->tab);
+                    return JS_Throw(ctx, error);
+                }
+                m_obj = JS_NewModuleValue(ctx, m);
                 js_async_module_execution_rejected(ctx, JS_UNDEFINED,
                                                    1, vc(&error),
                                                    0, vc(&m_obj));
@@ -32995,13 +33006,28 @@ static JSValue js_async_module_execution_fulfilled(JSContext *ctx, JSValueConst 
     return JS_UNDEFINED;
 }
 
+/* KiteJS: `m` never finishes, because the host stopped the script while `stopped` ran. */
+static void js_module_reject_stopped(JSContext *ctx, JSModuleDef *m, JSModuleDef *stopped)
+{
+    JSValue error, m_obj, ret;
+    char name[ATOM_GET_STR_BUF_SIZE];
+
+    JS_ThrowPlainError(ctx, "The module '%s' was stopped", JS_AtomGetStr(ctx, name, sizeof(name), stopped->module_name));
+    error = JS_GetException(ctx);
+    m_obj = JS_NewModuleValue(ctx, m);
+    ret = js_async_module_execution_rejected(ctx, JS_UNDEFINED, 1, vc(&error), 0, vc(&m_obj));
+    JS_FreeValue(ctx, ret);
+    JS_FreeValue(ctx, m_obj);
+    JS_FreeValue(ctx, error);
+    JS_FreeValue(ctx, JS_GetException(ctx));
+}
+
 /* KiteJS: `func` was stopped after an await. When it is a module's body, nothing settles that
    module any more, so later imports of it fail instead of going on without it. */
 static void js_module_stopped(JSContext *ctx, JSValueConst func)
 {
     struct list_head *el;
-    JSValue stop, error, m_obj, ret;
-    char name[ATOM_GET_STR_BUF_SIZE];
+    JSValue stop;
 
     list_for_each(el, &ctx->loaded_modules) {
         JSModuleDef *m = list_entry(el, JSModuleDef, link);
@@ -33009,14 +33035,7 @@ static void js_module_stopped(JSContext *ctx, JSValueConst func)
             JS_VALUE_GET_PTR(m->func_obj) != JS_VALUE_GET_PTR(func))
             continue;
         stop = JS_GetException(ctx);
-        JS_ThrowPlainError(ctx, "The module '%s' was stopped", JS_AtomGetStr(ctx, name, sizeof(name), m->module_name));
-        error = JS_GetException(ctx);
-        m_obj = JS_NewModuleValue(ctx, m);
-        ret = js_async_module_execution_rejected(ctx, JS_UNDEFINED, 1, vc(&error), 0, vc(&m_obj));
-        JS_FreeValue(ctx, ret);
-        JS_FreeValue(ctx, m_obj);
-        JS_FreeValue(ctx, error);
-        JS_FreeValue(ctx, JS_GetException(ctx));
+        js_module_reject_stopped(ctx, m, m);
         JS_Throw(ctx, stop);
         return;
     }
@@ -50814,6 +50833,14 @@ bool lre_check_stack_overflow(void *opaque, size_t alloca_size)
     return js_check_stack_overflow(ctx->rt, alloca_size);
 }
 
+/* KiteJS: where the engine counts down to the next poll. A short regular expression that runs often
+   shares the count with the code around it, else no run would ever reach a poll of its own. */
+int *lre_interrupt_counter(void *opaque)
+{
+    JSContext *ctx = opaque;
+    return &ctx->interrupt_counter;
+}
+
 int lre_check_timeout(void *opaque)
 {
     JSContext *ctx = opaque;
@@ -51161,6 +51188,8 @@ static JSValue JS_RegExpDelete(JSContext *ctx, JSValueConst this_val, JSValue ar
         if (last_index > str->len)
             break;
 
+        if (js_poll_interrupts(ctx))
+            goto fail;
         ret = lre_exec(capture, re_bytecode,
                        str_buf, last_index, str->len, shift, ctx);
         if (ret != 1) {
@@ -61341,6 +61370,8 @@ static JSValue js_typed_array_set_internal(JSContext *ctx,
         }
     }
     for(i = 0; i < src_len; i++) {
+        if (js_poll_interrupts(ctx))
+            goto fail;
         val = JS_GetPropertyUint32(ctx, src_obj, i);
         if (JS_IsException(val))
             goto fail;
@@ -63004,6 +63035,8 @@ static JSValue js_typed_array_constructor_obj(JSContext *ctx,
         goto fail;
 
     for(i = 0; i < len; i++) {
+        if (js_poll_interrupts(ctx))
+            goto fail;
         val = JS_GetPropertyUint32(ctx, arr, i);
         if (JS_IsException(val))
             goto fail;
@@ -64358,6 +64391,9 @@ int JS_AddPerformance(JSContext *ctx)
     double time_origin = ctx->rt->realtime_clock
         ? ctx->rt->realtime_clock(ctx->rt->clock_opaque)
         : ns_to_ms(js_realtime_ns(ctx->rt));
+    /* KiteJS: the host's clock answers NaN or infinity when it has no time to give or threw */
+    if (!isfinite(time_origin))
+        time_origin = 0;
 
     JSValue performance = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, performance, js_perf_proto_funcs, countof(js_perf_proto_funcs));

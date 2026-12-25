@@ -41,6 +41,13 @@ same on both. One caveat: each engine counts the instruction budget in steps of 
 same number is not the same amount of work on Rhino and on QuickJS. Pick a budget by measuring the
 scripts you expect on the engine you ship.
 
+## A syntax error in an imported module
+
+A module that `evaluateModule` gets as source and that does not parse is a `JsSyntaxError` on both.
+When a module that it imports does not parse, Rhino throws a `JsSyntaxError` too, and QuickJS throws
+a `JsError` whose name is `SyntaxError`, because there the error comes out of the import. A few
+errors differ in their place: QuickJS reports `export { x }` without an `x` at line 1.
+
 ## Rhino recursion limits
 
 ```kotlin

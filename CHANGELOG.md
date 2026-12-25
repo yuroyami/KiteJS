@@ -165,10 +165,12 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - `console` has `group`, `groupCollapsed`, `groupEnd`, `dir`, `table` and `clear`. It prints a `Map`, a `Set`, a regular expression, a BigInt, an object that contains itself and a getter that throws, where it printed `{}` or `[object Object]`, or threw (#216).
 - The desktop jar of `kitejs-quickjs` has a JNI library for Alpine Linux and other musl systems on x64 and arm64, and for Windows on arm64 (#213).
 - Each Apple framework of `tools/apple_frameworks.py` carries an engine, the API and the coroutine support: `KiteJSQuickJS`, `KiteJSRhino`, and `KiteJS` with both engines. Swift sees the names of the documentation, and an app links one framework (#214).
+- The interrupt hook and a budget of time stop a regular expression whose matches are each short, and a typed array made from an object with a large length. After a stop, the modules that waited for the same module do not run, and the error names the module that ran.
+- `Reflect.set`, `Reflect.deleteProperty` and `Reflect.setPrototypeOf` answer false for a sealed built-in of Rhino, and `sealBuiltins` on QuickJS reaches the properties under a symbol. An error keeps its message on Rhino when a script froze `Error.prototype`.
+- An `AsyncKiteJs` on `Dispatchers.Unconfined` can be closed. On JavaScript and Wasm, `close()` releases the engine in a later turn, so open the next Rhino engine after `closeAndJoin()`.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
-  Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines
-  1.12.0-rc01, up from 1.11.0.
+  Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0.
 - Build. KiteJS now builds with Kotlin 2.5.0 (up from 2.4.21) and the Kotlin Toolchain 0.15.0.
   What changes for consumers:
   - The klibs for iOS, macOS, Linux, Windows, JS and Wasm now have ABI version 2.5.0, so a project

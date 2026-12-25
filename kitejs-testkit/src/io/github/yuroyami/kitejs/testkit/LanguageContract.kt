@@ -9,8 +9,10 @@ import io.github.yuroyami.kitejs.api.JsError
 import io.github.yuroyami.kitejs.api.KiteJsConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Instant
 import kotlinx.coroutines.test.TestResult
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.offsetIn
 
 /** Points of the language that one engine or the other once had wrong. The answers are those of V8. */
 public abstract class LanguageContract<C : KiteJsConfig>(engine: JsEngine<C>) : EngineContract<C>(engine) {
@@ -106,7 +108,7 @@ public abstract class LanguageContract<C : KiteJsConfig>(engine: JsEngine<C>) : 
         // The hours that do not exist, which move past the gap, are the only ones to come back changed.
         for ((zone, skipped) in listOf(
             "Europe/Amsterdam" to "2/31 2", "America/New_York" to "2/10 2", "America/Los_Angeles" to "2/10 2",
-            "Australia/Sydney" to "9/6 2", "Asia/Kolkata" to "",
+            "Australia/Sydney" to "9/6 2", "Asia/Kabul" to "",
         )) open { timeZone = TimeZone.of(zone) }.use { js ->
             val changed = js.evaluate(
                 """
@@ -130,9 +132,16 @@ public abstract class LanguageContract<C : KiteJsConfig>(engine: JsEngine<C>) : 
 
     @Test
     public fun anOffsetBeforeStandardTimeHasSeconds(): TestResult = answers(
-        "new Date(1800, 0, 1).toISOString()" to "1800-01-01T04:56:02.000Z",
-        "new Date(-5e12).getSeconds()" to "38",
-        "new Date(-5e12).getTimezoneOffset() > 296 && new Date(-5e12).getTimezoneOffset() < 297" to "true",
+        // The registry of Windows has no local mean time, so there the first standard offset goes on.
+        *if (Instant.fromEpochMilliseconds(-5_000_000_000_000).offsetIn(TimeZone.of("America/New_York")).totalSeconds == -17_762) {
+            arrayOf(
+                "new Date(1800, 0, 1).toISOString()" to "1800-01-01T04:56:02.000Z",
+                "new Date(-5e12).getSeconds()" to "38",
+                "new Date(-5e12).getTimezoneOffset() > 296 && new Date(-5e12).getTimezoneOffset() < 297" to "true",
+            )
+        } else {
+            arrayOf("new Date(1800, 0, 1).toISOString()" to "1800-01-01T05:00:00.000Z")
+        },
         "new Date(8.64e15).getTime() + ',' + new Date(275760, 8, 14).getTime()" to "8640000000000000,NaN",
         configure = { timeZone = TimeZone.of("America/New_York") },
     )

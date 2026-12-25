@@ -291,6 +291,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
 
         val targetOffset = dbloff.toInt()
         for (k in 0 until srcLength.toInt()) {
+            cx.addInstructionCount(1)
             val value = getProperty(src, k)
             js_set(k + targetOffset, if (value === Scriptable.NOT_FOUND) Undefined.instance else value)
         }
@@ -568,6 +569,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val size = values?.size ?: arrayLikeSize(cx, arg0)
             val v = constructable.construct(makeArrayBuffer(cx, scope, size, bytesPerElement), 0, size)
             for (i in 0 until size) {
+                cx.addInstructionCount(1)
                 v.js_set(i, if (values != null) values[i] else ScriptRuntime.getObjectIndex(arg0, i.toDouble(), cx, scope))
             }
             return v
@@ -994,6 +996,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             if (result.validateAndGetLength() < size) throw ScriptRuntime.typeErrorById("msg.typed.array.length.too.small")
 
             for (k in 0 until size) {
+                cx.addInstructionCount(1)
                 var value = if (values != null) values[k] else ScriptRuntime.getObjectIndex(items, k.toDouble(), cx, scope)
                 if (mapFn != null) value = mapFn.call(cx, scope, ScriptRuntime.getApplyOrCallThis(cx, scope, mapThis, 1, mapFn), arrayOf(value, k))
                 result.setArrayElement(k, value)

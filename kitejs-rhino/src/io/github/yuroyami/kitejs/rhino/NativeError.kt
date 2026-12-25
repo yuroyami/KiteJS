@@ -190,8 +190,8 @@ internal class NativeError : IdScriptableObject() {
             val arglen = args.size
             if (arglen >= 1) {
                 if (!Undefined.isUndefined(args[0])) {
-                    putProperty(obj, "message", ScriptRuntime.toString(args[0]))
-                    obj.setAttributes("message", DONTENUM)
+                    // An own definition: a put would ask a frozen Error.prototype for leave.
+                    obj.defineProperty("message", ScriptRuntime.toString(args[0]), DONTENUM)
                 }
                 if (arglen >= 2) {
                     val options = args[1]
@@ -212,8 +212,7 @@ internal class NativeError : IdScriptableObject() {
             if (arglen >= 1) {
                 if (arglen >= 2) {
                     if (!Undefined.isUndefined(args[1])) {
-                        putProperty(obj, "message", ScriptRuntime.toString(args[1]))
-                        obj.setAttributes("message", DONTENUM)
+                        obj.defineProperty("message", ScriptRuntime.toString(args[1]), DONTENUM)
                     }
                     if (arglen >= 3) {
                         val options = args[2]

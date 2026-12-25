@@ -28,6 +28,7 @@ internal const val PRELUDE: String = """
     var push = Function.prototype.call.bind(Array.prototype.push);
     var defineProperty = Object.defineProperty;
     var getOwnPropertyNames = Object.getOwnPropertyNames;
+    var ownKeys = Reflect.ownKeys;
     var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
     var getPrototypeOf = Object.getPrototypeOf;
     var freeze = Object.freeze;
@@ -499,7 +500,7 @@ internal const val PRELUDE: String = """
             if (o === null || (typeof o !== 'object' && typeof o !== 'function') || o === globalThis) return;
             if (seenHas(seen, o)) return;
             seenAdd(seen, o);
-            var names = getOwnPropertyNames(o);
+            var names = ownKeys(o);
             var isPrototype = (typeof o === 'object' || o === Function.prototype) && o !== Math && o !== JSON && o !== Reflect;
             for (var i = 0; i < names.length; i++) {
                 var d = getOwnPropertyDescriptor(o, names[i]);

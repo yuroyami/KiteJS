@@ -20,6 +20,7 @@ import io.github.yuroyami.kitejs.api.function
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestResult
 
@@ -198,6 +199,29 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
                 assertEquals("The module 'slow' was stopped", e.errorMessage, name)
             }
             assertEquals(2, js.evaluate("1 + 1").asInt())
+        }
+    }
+
+    @Test
+    public fun aStopNamesTheModuleThatRanAndEndsItsSiblings(): TestResult = test {
+        var siblingRan = false
+        val sources = mapOf(
+            "tla" to "await 0; export let k = 3",
+            "loop" to "import { k } from 'tla'; for (;;);",
+            "sibling" to "import { k } from 'tla'; ran(); export let s = k",
+        )
+        open {
+            instructionBudget = 100_000
+            moduleLoader = ModuleLoader { sources[it] }
+        }.use { js ->
+            js.global.function("ran") { siblingRan = true; null }
+            assertFailsWith<JsEngineError> { js.evaluateModule("import 'loop'; import 'sibling'") }
+            assertFalse(siblingRan, "the sibling ran after the stop")
+            for (name in listOf("loop", "sibling")) {
+                val e = assertFailsWith<JsError>(name) { js.evaluateModule("import '$name'") }
+                assertEquals("The module 'loop' was stopped", e.errorMessage, name)
+            }
+            assertEquals(3, js.evaluateModule("export { k } from 'tla'")["k"].asInt())
         }
     }
 

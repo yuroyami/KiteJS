@@ -3006,6 +3006,9 @@ static intptr_t lre_exec_backtrack(REExecContext *s, uint8_t **capture,
 
                 val = get_u32(pc);
                 pc += 4;
+                /* KiteJS: the loop of `a+` goes back here, and matches a whole input without a goto */
+                if (lre_poll_timeout(s))
+                    return LRE_RET_TIMEOUT;
                 if (opcode == REOP_split_next_first) {
                     pc1 = pc + (int)val;
                 } else {
@@ -3398,8 +3401,8 @@ int lre_exec(uint8_t **capture,
     s->cbuf_type = cbuf_type;
     if (s->cbuf_type == 1 && s->is_unicode)
         s->cbuf_type = 2;
-    s->interrupt_counter = INTERRUPT_COUNTER_INIT;
     s->opaque = opaque;
+    s->interrupt_counter = *lre_interrupt_counter(opaque);
 
     s->stack_buf = s->static_stack_buf;
     s->stack_size = countof(s->static_stack_buf);
@@ -3417,6 +3420,7 @@ int lre_exec(uint8_t **capture,
 
     ret = lre_exec_backtrack(s, capture, bc_buf + RE_HEADER_LEN, cptr);
 
+    *lre_interrupt_counter(opaque) = s->interrupt_counter;
     if (s->stack_buf != s->static_stack_buf)
         lre_realloc(s->opaque, s->stack_buf, 0);
     return ret;

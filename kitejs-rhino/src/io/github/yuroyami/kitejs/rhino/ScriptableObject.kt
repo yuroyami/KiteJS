@@ -352,8 +352,7 @@ public abstract class ScriptableObject :
         val current = prototype
         if (proto === current) return true
         if (current == null && this is NativeObject && isObjectPrototypeOfItsRealm()) return false
-        if (!isExtensible) return false
-        checkNotSealed("prototype", 0)
+        if (!isExtensible || isSealed) return false
         var p = proto
         while (p != null) {
             if (p === this) return false

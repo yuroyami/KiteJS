@@ -338,6 +338,10 @@ public class AsyncKiteJs internal constructor(
             null
         } catch (e: IllegalStateException) {
             e
+        } catch (e: UnsupportedOperationException) {
+            // Dispatchers.Unconfined has no thread to run a task on, and runs what it is given in place.
+            release()
+            return
         }
         if (refusal == null && accepted.isActive) return
         state.release()

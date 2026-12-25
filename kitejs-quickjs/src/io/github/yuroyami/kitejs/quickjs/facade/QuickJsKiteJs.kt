@@ -348,7 +348,7 @@ internal class QuickJsKiteJs private constructor(
             if (outermost && drain) reportRejections()
             return result
         } catch (e: Throwable) {
-            if (!outermost) throw e
+            if (!outermost) throw if (e is HostFailure) e else asJsException(e)
             // A script that threw still runs the reactions it queued before the call returns, as a
             // browser does after a script that threw. What a reaction throws then is dropped, so the
             // caller sees the first error. A stop drops the reactions instead.
@@ -361,14 +361,14 @@ internal class QuickJsKiteJs private constructor(
                 if (bridge.stopReason(ptr) == QuickJsBridge.STOP_NONE) reportRejections()
             }
             if (bridge.stopReason(ptr) != QuickJsBridge.STOP_NONE) bridge.discardJobs(ptr)
-            throw when (e) {
-                is JsException -> e
-                else -> JsEngineError(e.message ?: e::class.simpleName ?: "the host threw", e)
-            }
+            throw asJsException(e)
         } finally {
             depth--
         }
     }
+
+    private fun asJsException(e: Throwable): JsException =
+        e as? JsException ?: JsEngineError(e.message ?: e::class.simpleName ?: "the host threw", e)
 
     private fun wrongThread(): JsEngineError =
         JsEngineError("this engine belongs to the thread that opened it; use it and close it there")

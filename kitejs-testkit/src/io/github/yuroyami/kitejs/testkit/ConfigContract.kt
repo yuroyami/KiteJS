@@ -14,6 +14,7 @@ import io.github.yuroyami.kitejs.api.ConsolePrinter
 import io.github.yuroyami.kitejs.api.JsThrow
 import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KiteJsConfig
+import io.github.yuroyami.kitejs.api.newError
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -218,7 +219,22 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         }
         assertEquals("TypeError", js.evaluate("try { [].push.call(Array.prototype, 1) } catch (e) { e.name }").asString())
         assertEquals("TypeError", js.evaluate("try { Object.assign(Math, { x: 1 }) } catch (e) { e.name }").asString())
-        assertEquals("false", js.evaluate("String(Reflect.set(Math, 'x', 1))").asString())
+        for (call in listOf(
+            "set(Math, 'x', 1)", "set(Math, 'abs', 1)", "set({}, 'abs', 1, Math)", "set(Math, Symbol.toStringTag, 1)",
+            "deleteProperty(Math, 'abs')", "setPrototypeOf(Math, {})", "set(Array.prototype[Symbol.unscopables], 'at', 1)",
+        )) {
+            assertEquals("false", js.evaluate("String(Reflect.$call)").asString(), call)
+            assertEquals("false", js.evaluate("(function () { 'use strict'; return String(Reflect.$call) })()").asString(), call)
+        }
+        assertEquals("function", js.evaluate("typeof Math.abs").asString())
+    }
+
+    @Test
+    public fun anErrorKeepsItsMessageUnderAFrozenPrototype(): TestResult = withEngine { js ->
+        js.evaluate("Object.freeze(Error.prototype); Object.freeze(TypeError.prototype); Object.freeze(AggregateError.prototype)")
+        assertEquals("a b c", js.evaluate("[new Error('a'), new TypeError('b'), new AggregateError([], 'c')].map(e => e.message).join(' ')").asString())
+        assertEquals("d", js.newError("Error", "d")["message"].asString())
+        assertEquals("false", js.evaluate("String(Object.keys(new Error('a')).includes('message'))").asString())
     }
 
     @Test
@@ -292,6 +308,23 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
             var asked = 0
             open { interruptWhen = { ++asked > 2 } }.use { js ->
                 assertFails(call) { js.evaluate(call) }
+            }
+        }
+    }
+
+    @Test
+    public fun theInterruptHookStopsShortMatchesThatRunOften(): TestResult = test {
+        // No match here is long enough to ask on its own, and nothing between two of them runs a script.
+        for (call in listOf(
+            "'a'.repeat(1e5).replace(/(?=(a+))/g, '')",
+            "'a'.repeat(1e5).replace(/(?=(a+))/g, 'b')",
+            "new Uint8Array({ length: 3e7 })",
+            "new Uint8Array(3e7).set({ length: 3e7 })",
+            "Uint8Array.from({ length: 3e7 })",
+        )) {
+            var asked = 0
+            open { interruptWhen = { ++asked > 2 } }.use { js ->
+                assertFailsWith<JsEngineError>(call) { js.evaluate(call) }
             }
         }
     }

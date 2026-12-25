@@ -158,6 +158,7 @@ public object AbstractEcmaObjectOperations {
         val existing = receiver.getOwnPropertyDescriptor(cx, key)
             ?: return createDataProperty(cx, receiver, key, value)
         if (existing.isAccessorDescriptor || !ScriptableObject.isTrue(existing.writable)) return false
+        if ((receiver as? ScriptableObject)?.isSealed == true) return false
         if (receiver !is ScriptableObject || receiver is NativeProxy || (receiver is NativeArray && key == "length")) {
             val valueOnly = DescriptorInfo(Scriptable.NOT_FOUND, Scriptable.NOT_FOUND, Scriptable.NOT_FOUND, Scriptable.NOT_FOUND, Scriptable.NOT_FOUND, value)
             return receiver.defineOwnPropertyOrFalse(cx, key, valueOnly)
@@ -202,7 +203,7 @@ public object AbstractEcmaObjectOperations {
         if (o is NativeProxy) return o.delete(cx, key)
         if (o is ModuleNamespace && key !is Symbol) return !o.has(key.toString(), o)
         val desc = o.getOwnPropertyDescriptor(cx, key) ?: return true
-        if (!ScriptableObject.isTrue(desc.configurable)) return false
+        if (!ScriptableObject.isTrue(desc.configurable) || (o as? ScriptableObject)?.isSealed == true) return false
         when (key) {
             is Symbol -> (o as? SymbolScriptable)?.delete(key)
             is Int -> o.delete(key)

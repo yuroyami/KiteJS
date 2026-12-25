@@ -23,6 +23,20 @@ import kotlinx.coroutines.test.TestResult
 public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : EngineContract<C>(engine) {
 
     @Test
+    public fun aNestedCallWrapsAHostExceptionAsTheOuterOneDoes(): TestResult = withEngine { js ->
+        val mine = IllegalArgumentException("mine")
+        var nested: Throwable? = null
+        js.global.function("fail") { throw mine }
+        js.global.function("nest") {
+            nested = assertFailsWith<JsEngineError> { js.evaluate("fail()") }
+            throw nested!!
+        }
+        val outer = assertFailsWith<JsEngineError> { js.evaluate("nest()") }
+        assertEquals("mine mine", nested?.message + " " + outer.message)
+        assertTrue(generateSequence(outer as Throwable) { it.cause }.any { it === mine }, "$outer")
+    }
+
+    @Test
     public fun aThrownErrorArrivesAsJsError(): TestResult = withEngine { js ->
         val e = assertFailsWith<JsError> { js.evaluate("throw new TypeError('bad thing')") }
         assertEquals("TypeError", e.name)

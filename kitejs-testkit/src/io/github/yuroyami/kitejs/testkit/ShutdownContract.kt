@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -222,6 +223,15 @@ public abstract class ShutdownContract<C : KiteJsConfig>(private val engine: JsE
         val js = asyncKiteJs(engine)
         js.onEngine { it.global.function("quit") { js.close(); 1 } }
         assertFailsWith<JsEngineError> { js.evaluate("quit(); for (;;) {}") }
+        js.closeAndJoin()
+        assertFailsWith<JsEngineError> { js.evaluate("1") }
+    }
+
+    @Test
+    fun anEngineOnTheUnconfinedDispatcherCloses() = runTest {
+        val js = asyncKiteJs(engine, Dispatchers.Unconfined)
+        assertEquals(2.0, js.evaluate("1 + 1").asDouble())
+        js.close()
         js.closeAndJoin()
         assertFailsWith<JsEngineError> { js.evaluate("1") }
     }
