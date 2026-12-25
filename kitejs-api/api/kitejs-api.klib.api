@@ -58,6 +58,10 @@ abstract fun interface <#A: in io.github.yuroyami.kitejs.api/KiteJsConfig> io.gi
     abstract fun configure(#A) // io.github.yuroyami.kitejs.api/KiteJsConfigurer.configure|configure(1:0){}[0]
 }
 
+abstract fun interface io.github.yuroyami.kitejs.api/BigIntWork { // io.github.yuroyami.kitejs.api/BigIntWork|null[0]
+    abstract fun did(kotlin/Int) // io.github.yuroyami.kitejs.api/BigIntWork.did|did(kotlin.Int){}[0]
+}
+
 abstract fun interface io.github.yuroyami.kitejs.api/ConsolePrinter { // io.github.yuroyami.kitejs.api/ConsolePrinter|null[0]
     abstract fun print(io.github.yuroyami.kitejs.api/ConsoleLevel, kotlin/String) // io.github.yuroyami.kitejs.api/ConsolePrinter.print|print(io.github.yuroyami.kitejs.api.ConsoleLevel;kotlin.String){}[0]
 }
@@ -185,6 +189,7 @@ abstract class io.github.yuroyami.kitejs.api/KiteJs : kotlin/AutoCloseable { // 
     open val canPause // io.github.yuroyami.kitejs.api/KiteJs.canPause|{}canPause[0]
         open fun <get-canPause>(): kotlin/Boolean // io.github.yuroyami.kitejs.api/KiteJs.canPause.<get-canPause>|<get-canPause>(){}[0]
 
+    abstract fun <#A1: kotlin/Any?> asOneCall(kotlin/Function0<#A1>): #A1 // io.github.yuroyami.kitejs.api/KiteJs.asOneCall|asOneCall(kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     abstract fun close() // io.github.yuroyami.kitejs.api/KiteJs.close|close(){}[0]
     abstract fun compile(kotlin/String, kotlin/String = ...): io.github.yuroyami.kitejs.api/JsScript // io.github.yuroyami.kitejs.api/KiteJs.compile|compile(kotlin.String;kotlin.String){}[0]
     abstract fun evaluate(kotlin/String, kotlin/String = ...): io.github.yuroyami.kitejs.api/JsValue // io.github.yuroyami.kitejs.api/KiteJs.evaluate|evaluate(kotlin.String;kotlin.String){}[0]
@@ -297,6 +302,10 @@ final class io.github.yuroyami.kitejs.api/IdentityKey { // io.github.yuroyami.ki
 
 final class io.github.yuroyami.kitejs.api/JsEngineError : io.github.yuroyami.kitejs.api/JsException { // io.github.yuroyami.kitejs.api/JsEngineError|null[0]
     constructor <init>(kotlin/String, kotlin/Throwable? = ...) // io.github.yuroyami.kitejs.api/JsEngineError.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+
+    final var isStop // io.github.yuroyami.kitejs.api/JsEngineError.isStop|{}isStop[0]
+        final fun <get-isStop>(): kotlin/Boolean // io.github.yuroyami.kitejs.api/JsEngineError.isStop.<get-isStop>|<get-isStop>(){}[0]
+        final fun <set-isStop>(kotlin/Boolean) // io.github.yuroyami.kitejs.api/JsEngineError.isStop.<set-isStop>|<set-isStop>(kotlin.Boolean){}[0]
 }
 
 final class io.github.yuroyami.kitejs.api/JsError : io.github.yuroyami.kitejs.api/JsException { // io.github.yuroyami.kitejs.api/JsError|null[0]
@@ -467,6 +476,7 @@ final class io.github.yuroyami.kitejs.api/KBigInt : kotlin/Comparable<io.github.
     final fun compareTo(io.github.yuroyami.kitejs.api/KBigInt): kotlin/Int // io.github.yuroyami.kitejs.api/KBigInt.compareTo|compareTo(io.github.yuroyami.kitejs.api.KBigInt){}[0]
     final fun compareToDouble(kotlin/Double): kotlin/Int // io.github.yuroyami.kitejs.api/KBigInt.compareToDouble|compareToDouble(kotlin.Double){}[0]
     final fun divide(io.github.yuroyami.kitejs.api/KBigInt): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.divide|divide(io.github.yuroyami.kitejs.api.KBigInt){}[0]
+    final fun divide(io.github.yuroyami.kitejs.api/KBigInt, io.github.yuroyami.kitejs.api/BigIntWork?): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.divide|divide(io.github.yuroyami.kitejs.api.KBigInt;io.github.yuroyami.kitejs.api.BigIntWork?){}[0]
     final fun divideAndRemainder(io.github.yuroyami.kitejs.api/KBigInt): kotlin/Pair<io.github.yuroyami.kitejs.api/KBigInt, io.github.yuroyami.kitejs.api/KBigInt> // io.github.yuroyami.kitejs.api/KBigInt.divideAndRemainder|divideAndRemainder(io.github.yuroyami.kitejs.api.KBigInt){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kitejs.api/KBigInt.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kitejs.api/KBigInt.hashCode|hashCode(){}[0]
@@ -474,11 +484,14 @@ final class io.github.yuroyami.kitejs.api/KBigInt : kotlin/Comparable<io.github.
     final fun longValueExact(): kotlin/Long // io.github.yuroyami.kitejs.api/KBigInt.longValueExact|longValueExact(){}[0]
     final fun mod(io.github.yuroyami.kitejs.api/KBigInt): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.mod|mod(io.github.yuroyami.kitejs.api.KBigInt){}[0]
     final fun multiply(io.github.yuroyami.kitejs.api/KBigInt): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.multiply|multiply(io.github.yuroyami.kitejs.api.KBigInt){}[0]
+    final fun multiply(io.github.yuroyami.kitejs.api/KBigInt, io.github.yuroyami.kitejs.api/BigIntWork?): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.multiply|multiply(io.github.yuroyami.kitejs.api.KBigInt;io.github.yuroyami.kitejs.api.BigIntWork?){}[0]
     final fun negate(): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.negate|negate(){}[0]
     final fun not(): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.not|not(){}[0]
     final fun or(io.github.yuroyami.kitejs.api/KBigInt): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.or|or(io.github.yuroyami.kitejs.api.KBigInt){}[0]
     final fun pow(kotlin/Int): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.pow|pow(kotlin.Int){}[0]
+    final fun pow(kotlin/Int, io.github.yuroyami.kitejs.api/BigIntWork?): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.pow|pow(kotlin.Int;io.github.yuroyami.kitejs.api.BigIntWork?){}[0]
     final fun remainder(io.github.yuroyami.kitejs.api/KBigInt): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.remainder|remainder(io.github.yuroyami.kitejs.api.KBigInt){}[0]
+    final fun remainder(io.github.yuroyami.kitejs.api/KBigInt, io.github.yuroyami.kitejs.api/BigIntWork?): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.remainder|remainder(io.github.yuroyami.kitejs.api.KBigInt;io.github.yuroyami.kitejs.api.BigIntWork?){}[0]
     final fun shiftLeft(kotlin/Int): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.shiftLeft|shiftLeft(kotlin.Int){}[0]
     final fun shiftRight(kotlin/Int): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.shiftRight|shiftRight(kotlin.Int){}[0]
     final fun signum(): kotlin/Int // io.github.yuroyami.kitejs.api/KBigInt.signum|signum(){}[0]
@@ -492,6 +505,7 @@ final class io.github.yuroyami.kitejs.api/KBigInt : kotlin/Comparable<io.github.
     final fun toShort(): kotlin/Short // io.github.yuroyami.kitejs.api/KBigInt.toShort|toShort(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kitejs.api/KBigInt.toString|toString(){}[0]
     final fun toString(kotlin/Int): kotlin/String // io.github.yuroyami.kitejs.api/KBigInt.toString|toString(kotlin.Int){}[0]
+    final fun toString(kotlin/Int, io.github.yuroyami.kitejs.api/BigIntWork?): kotlin/String // io.github.yuroyami.kitejs.api/KBigInt.toString|toString(kotlin.Int;io.github.yuroyami.kitejs.api.BigIntWork?){}[0]
     final fun xor(io.github.yuroyami.kitejs.api/KBigInt): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.xor|xor(io.github.yuroyami.kitejs.api.KBigInt){}[0]
 
     final object Companion { // io.github.yuroyami.kitejs.api/KBigInt.Companion|null[0]
@@ -504,6 +518,7 @@ final class io.github.yuroyami.kitejs.api/KBigInt : kotlin/Comparable<io.github.
         final fun fromInt(kotlin/Int): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.Companion.fromInt|fromInt(kotlin.Int){}[0]
         final fun fromLong(kotlin/Long): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.Companion.fromLong|fromLong(kotlin.Long){}[0]
         final fun parse(kotlin/String, kotlin/Int = ...): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.Companion.parse|parse(kotlin.String;kotlin.Int){}[0]
+        final fun parse(kotlin/String, kotlin/Int, io.github.yuroyami.kitejs.api/BigIntWork?): io.github.yuroyami.kitejs.api/KBigInt // io.github.yuroyami.kitejs.api/KBigInt.Companion.parse|parse(kotlin.String;kotlin.Int;io.github.yuroyami.kitejs.api.BigIntWork?){}[0]
     }
 }
 
@@ -624,6 +639,12 @@ final object io.github.yuroyami.kitejs.api/Converters { // io.github.yuroyami.ki
 
 final object io.github.yuroyami.kitejs.api/JsUndefined { // io.github.yuroyami.kitejs.api/JsUndefined|null[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kitejs.api/JsUndefined.toString|toString(){}[0]
+}
+
+final object io.github.yuroyami.kitejs.api/SeededHash { // io.github.yuroyami.kitejs.api/SeededHash|null[0]
+    final fun of(kotlin/Double): kotlin/Int // io.github.yuroyami.kitejs.api/SeededHash.of|of(kotlin.Double){}[0]
+    final fun of(kotlin/Int, kotlin/IntArray): kotlin/Int // io.github.yuroyami.kitejs.api/SeededHash.of|of(kotlin.Int;kotlin.IntArray){}[0]
+    final fun of(kotlin/String): kotlin/Int // io.github.yuroyami.kitejs.api/SeededHash.of|of(kotlin.String){}[0]
 }
 
 final const val io.github.yuroyami.kitejs.api/KITEJS_VERSION // io.github.yuroyami.kitejs.api/KITEJS_VERSION|{}KITEJS_VERSION[0]

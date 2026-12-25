@@ -10,11 +10,12 @@ KiteJs(Rhino) { instructionBudget = 5_000_000 }.use { js ->
 }
 ```
 
-The engine counts interpreter instructions. When one call passes the budget it gives up and
-throws `JsEngineError`. Each call gets the budget again, so a long session is not punished for
-what an earlier call did. A call here is `evaluate`, `runMicrotasks`, or a call into a
-`JsFunction` from Kotlin, and its budget covers the Promise reactions it queues as well: a chain
-of reactions that each queue the next is stopped like a loop is.
+The engine counts interpreter instructions, and the work inside a built-in function as well: about
+one instruction for every 64 characters or 16 elements it goes through. When one call passes the
+budget it gives up and throws `JsEngineError`. Each call gets the budget again, so a long session is
+not punished for what an earlier call did. A call here is `evaluate`, `runMicrotasks`, a call into a
+`JsFunction` from Kotlin, or one conversion such as `toKotlin()`. Its budget covers the Promise
+reactions it queues as well: a chain of reactions that each queue the next is stopped like a loop is.
 
 When the engine stops a script, the reactions it left queued are dropped with it, so the
 abandoned work does not carry on in the next call. V8 does the same when it terminates a script

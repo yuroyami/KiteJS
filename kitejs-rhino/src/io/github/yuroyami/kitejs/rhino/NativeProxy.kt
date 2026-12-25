@@ -444,6 +444,9 @@ internal open class NativeProxy protected constructor(target: Scriptable, handle
      */
     override var prototype: Scriptable?
         get() {
+            // A chain of prototypes can lead back to itself only through a proxy, and a walk along
+            // it runs no instruction.
+            Context.getCurrentContext()?.addInstructionCount(1)
             val target = getTargetThrowIfRevoked()
 
             val trap = getTrap(TRAP_GET_PROTOTYPE_OF) ?: return target.prototype
@@ -493,6 +496,8 @@ internal open class NativeProxy protected constructor(target: Scriptable, handle
     // ---- Traps ---------------------------------------------------------------------------------
 
     protected fun getTrap(trapName: String): Callable? {
+        // A proxy of a proxy goes on to its target from here, as deep as the script made the chain.
+        if (!Context.getContext().hasStackForCall(Int.MAX_VALUE)) throw ScriptRuntime.rangeError("Maximum call stack size exceeded")
         val handlerProp = getProperty(handlerObj!!, trapName)
         if (Scriptable.NOT_FOUND === handlerProp) return null
         if (handlerProp == null || Undefined.isUndefined(handlerProp)) return null

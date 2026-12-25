@@ -141,6 +141,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
         val ordinary = super.getIds(map, getNonEnumerable, getSymbols)
         val elements = if (isTypedArrayOutOfBounds) 0 else length
         if (elements == 0) return ordinary
+        Context.chargeLongWork(elements)
         val ids = arrayOfNulls<Any?>(elements + ordinary.size)
         for (i in 0 until elements) ids[i] = i
         ordinary.copyInto(ids, elements)
@@ -407,13 +408,13 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
                 defineMethod(ta, s, "forEach", 1) { cx2, s2, t, a -> iterative(cx2, s2, t, a, ArrayLikeAbstractOperations.IterativeOperation.FOR_EACH) }
                 defineMethod(ta, s, "includes", 1) { cx2, s2, t, a -> js_includes(cx2, t, a) }
                 defineMethod(ta, s, "indexOf", 1) { cx2, s2, t, a -> js_indexOf(cx2, t, a) }
-                defineMethod(ta, s, "join", 1) { cx2, s2, t, a -> js_join(t, a) }
+                defineMethod(ta, s, "join", 1) { cx2, s2, t, a -> js_join(cx2, t, a) }
                 defineMethod(ta, s, "keys", 0) { cx2, s2, t, a -> js_iteratorOf(s2, t, NativeArrayIterator.ARRAY_ITERATOR_TYPE.KEYS) }
                 defineMethod(ta, s, "lastIndexOf", 1) { cx2, s2, t, a -> js_lastIndexOf(cx2, t, a) }
                 defineMethod(ta, s, "map", 1) { cx2, s2, t, a -> js_map(cx2, s2, t, a) }
                 defineMethod(ta, s, "reduce", 1) { cx2, s2, t, a -> reduce(cx2, s2, t, a, ArrayLikeAbstractOperations.ReduceOperation.REDUCE) }
                 defineMethod(ta, s, "reduceRight", 1) { cx2, s2, t, a -> reduce(cx2, s2, t, a, ArrayLikeAbstractOperations.ReduceOperation.REDUCE_RIGHT) }
-                defineMethod(ta, s, "reverse", 0) { cx2, s2, t, a -> js_reverse(t) }
+                defineMethod(ta, s, "reverse", 0) { cx2, s2, t, a -> js_reverse(cx2, t) }
                 defineMethod(ta, s, "set", 1) { cx2, s2, t, a -> js_setMethod(cx2, s2, t, a) }
                 defineMethod(ta, s, "slice", 2) { cx2, s2, t, a -> js_slice(cx2, s2, t, a) }
                 defineMethod(ta, s, "some", 1) { cx2, s2, t, a -> iterative(cx2, s2, t, a, ArrayLikeAbstractOperations.IterativeOperation.SOME) }
@@ -511,6 +512,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             if (arg0 is NativeTypedArrayView) {
                 // A validated internal copy; a custom iterator on the source is irrelevant.
                 val length = arg0.validateAndGetLength().toInt()
+                cx.chargeElements(length)
                 val na = makeArrayBuffer(cx, scope, length, bytesPerElement)
                 val v = constructable.construct(na, 0, length)
                 if ((v is NativeBigIntArrayView) != (arg0 is NativeBigIntArrayView)) {
@@ -645,6 +647,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val len = self.length
             val builder = LimitedText()
             for (i in 0 until len) {
+                cx.addInstructionCount(1)
                 if (i > 0) builder.append(',')
                 builder.append(self.getElemForToString(cx, scope, i, useLocale))
             }
@@ -665,10 +668,12 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val f = ArrayLikeAbstractOperations.getCallbackArg(cx, args.getOrElse(0) { Undefined.instance })
             val kept = ArrayList<Any?>()
             for (k in 0 until len) {
+                cx.addInstructionCount(1)
                 val value = ScriptableObject.getProperty(self, k)
                 if (ScriptRuntime.toBoolean(callback(cx, scope, self, f, args, value, k))) kept.add(value)
             }
             val a = self.typedArraySpeciesCreate(cx, scope, arrayOf<Any?>(kept.size), "filter")
+            cx.chargeElements(kept.size)
             kept.forEachIndexed { n, e -> a.put(n, a, e) }
             return a
         }
@@ -679,7 +684,10 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val len = self.validateAndGetLength().toInt()
             val f = ArrayLikeAbstractOperations.getCallbackArg(cx, args.getOrElse(0) { Undefined.instance })
             val a = self.typedArraySpeciesCreate(cx, scope, arrayOf<Any?>(len), "map")
-            for (k in 0 until len) a.put(k, a, callback(cx, scope, self, f, args, ScriptableObject.getProperty(self, k), k))
+            for (k in 0 until len) {
+                cx.addInstructionCount(1)
+                a.put(k, a, callback(cx, scope, self, f, args, ScriptableObject.getProperty(self, k), k))
+            }
             return a
         }
 
@@ -780,6 +788,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             if (end - begin > Int.MAX_VALUE) throw ScriptRuntime.rangeError(Messages.getMessageById("msg.arraylength.bad"))
 
             val count = maxOf(end - begin, 0)
+            cx.chargeElements(count)
             val a = self.typedArraySpeciesCreate(cx, scope, arrayOf<Any?>(count), "slice")
 
             if (count > 0) {
@@ -799,7 +808,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             return a
         }
 
-        private fun js_join(thisObj: Scriptable?, args: Array<Any?>): String {
+        private fun js_join(cx: Context, thisObj: Scriptable?, args: Array<Any?>): String {
             val self = realThis(thisObj)
             val len = self.validateAndGetLength().toInt()
             val separator = if (args.isEmpty() || args[0] === Undefined.instance) "," else ScriptRuntime.toString(args[0])
@@ -807,6 +816,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
 
             val sb = LimitedText()
             for (i in 0 until len) {
+                cx.addInstructionCount(1)
                 if (i != 0) sb.append(separator)
                 val temp = self.js_get(i)
                 // null and undefined contribute nothing, as in Array.prototype.join.
@@ -815,9 +825,10 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             return sb.toString()
         }
 
-        private fun js_reverse(thisObj: Scriptable?): NativeTypedArrayView {
+        private fun js_reverse(cx: Context, thisObj: Scriptable?): NativeTypedArrayView {
             val self = realThis(thisObj)
             val len = self.validateAndGetLength().toInt()
+            cx.chargeElements(len)
             var i = 0
             var j = len - 1
             while (i < j) {
@@ -845,6 +856,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
 
             if (self.isTypedArrayOutOfBounds) throw ScriptRuntime.typeErrorById("msg.typed.array.out.of.bounds")
 
+            cx.chargeElements(maxOf(fin - k, 0))
             for (i in k.toInt() until fin.toInt()) self.js_set(i, value)
             return self
         }
@@ -855,6 +867,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             }
             val self = realThis(thisObj)
             val len = self.validateAndGetLength().toInt()
+            cx.chargeSort(len)
             val working = self.sortTemporaryArray(cx, scope, args, len)
             // A comparator may have detached the buffer, which turns these writes into nothing.
             for (i in 0 until len) self.js_set(i, working[i])
@@ -881,6 +894,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
                 // A conversion may have shrunk a resizable buffer: only elements still inside move.
                 val limit = self.length.toLong()
                 count = minOf(count, limit - from, limit - to)
+                cx.chargeElements(maxOf(count, 0))
                 if (count > 0) self.moveBytes(self, from.toInt(), to.toInt(), count.toInt())
             }
             return self
@@ -893,6 +907,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             // A missing source is undefined, which the array-like path turns into a TypeError.
             val source = args.getOrElse(0) { Undefined.instance }
             if (source is NativeTypedArrayView) {
+                cx.chargeElements(source.length)
                 self.setRange(source, offset)
             } else {
                 self.setRange(cx, scope, source, offset)
@@ -942,6 +957,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val self = realThis(thisObj)
             val len = self.validateAndGetLength().toInt()
             val result = self.typedArrayCreateSameType(cx, scope, len)
+            cx.chargeElements(len)
             for (k in 0 until len) result.js_set(k, self.js_get(len - k - 1))
             return result
         }
@@ -953,6 +969,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
             val self = realThis(thisObj)
             val len = self.validateAndGetLength().toInt()
             val result = self.typedArrayCreateSameType(cx, scope, len)
+            cx.chargeSort(len)
             val working = self.sortTemporaryArray(cx, scope, args, len)
             for (k in 0 until len) result.js_set(k, working[k])
             return result
@@ -975,6 +992,7 @@ public abstract class NativeTypedArrayView : NativeArrayBufferView, ExternalArra
 
             val result = self.typedArrayCreateSameType(cx, scope, len)
             val index = actualIndex.toInt()
+            cx.chargeElements(len)
             for (k in 0 until len) result.js_set(k, if (k == index) numericValue else self.js_get(k))
             return result
         }

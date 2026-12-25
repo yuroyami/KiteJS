@@ -42,12 +42,15 @@ internal object WebGlobals {
     }
 
     private fun atob(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-        val bytes = Base64.decodeForgiving(textArgument("atob", args)) ?: throw invalidCharacter(cx, scope, "msg.atob")
+        val text = textArgument("atob", args)
+        cx.chargeElements(text.length)
+        val bytes = Base64.decodeForgiving(text) ?: throw invalidCharacter(cx, scope, "msg.atob")
         return CharArray(bytes.size) { (bytes[it].toInt() and 0xFF).toChar() }.concatToString()
     }
 
     private fun btoa(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val text = textArgument("btoa", args)
+        cx.chargeElements(text.length)
         if (text.any { it.code > 0xFF }) throw invalidCharacter(cx, scope, "msg.btoa")
         ScriptRuntime.checkStringLength((text.length / 3 + 1) * 4.0)
         return Base64.encode(ByteArray(text.length) { text[it].code.toByte() }, url = false, omitPadding = false)

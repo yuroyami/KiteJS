@@ -2823,6 +2823,7 @@ typedef struct {
 static int lre_poll_timeout(REExecContext *s)
 {
     if (unlikely(--s->interrupt_counter <= 0)) {
+        *lre_interrupt_counter(s->opaque) = s->interrupt_counter;
         s->interrupt_counter = JS_INTERRUPT_COUNTER_INIT;
         if (lre_check_timeout(s->opaque))
             return LRE_RET_TIMEOUT;

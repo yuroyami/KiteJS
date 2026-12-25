@@ -35,6 +35,7 @@ internal class LimitedText(capacity: Int = 16) {
     override fun toString(): String = text.toString()
 
     private fun room(more: Int) {
+        Context.chargeLongWork(more)
         if (more > ScriptRuntime.MAX_STRING_LENGTH - text.length) throw ScriptRuntime.rangeError("Invalid string length")
     }
 }

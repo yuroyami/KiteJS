@@ -178,6 +178,7 @@ public class NativeArray : ScriptableObject {
         val currentLength = length
         if (n > currentLength) n = currentLength.toInt()
         if (n == 0) return superIds
+        Context.chargeLongWork(n)
         val superLength = superIds.size
         var ids = arrayOfNulls<Any?>(n + superLength)
         var presentCount = 0
@@ -955,6 +956,7 @@ public class NativeArray : ScriptableObject {
                     val dense = o.dense!!
                     var i = 0
                     var j = o.length.toInt() - 1
+                    cx.chargeElements(o.length)
                     while (i < j) {
                         val temp = dense[i]
                         dense[i] = dense[j]
@@ -1015,10 +1017,17 @@ public class NativeArray : ScriptableObject {
             // order on every target. Upstream used Arrays.sort and left the array as it was when
             // the JVM's TimSort noticed.
             val working = present.toTypedArray()
+            cx.chargeSort(working.size)
             ArrayLikeAbstractOperations.sortStable(working) { a, b -> comparator.compare(a, b) }
             // copy the working array back into thisObj
-            for (i in working.indices) setElem(cx, o, i.toLong(), working[i])
-            for (i in working.size until length) deleteElem(o, i.toLong())
+            for (i in working.indices) {
+                cx.addInstructionCount(1)
+                setElem(cx, o, i.toLong(), working[i])
+            }
+            for (i in working.size until length) {
+                cx.addInstructionCount(1)
+                deleteElem(o, i.toLong())
+            }
             return o
         }
 
@@ -1092,6 +1101,7 @@ public class NativeArray : ScriptableObject {
                     o.modCount++
                     val dense = o.dense!!
                     val result = dense[0]
+                    cx.chargeWork(o.length)
                     dense.copyInto(dense, 0, 1, 1 + o.length.toInt())
                     dense[o.length.toInt()] = Scriptable.NOT_FOUND
                     return if (result === Scriptable.NOT_FOUND) Undefined.instance else result
@@ -1131,6 +1141,7 @@ public class NativeArray : ScriptableObject {
             val o = ScriptRuntime.toObject(cx, scope, thisObj)
             if (o is NativeArray) {
                 if (o.canUseDenseMutation() && o.ensureCapacity(o.length.toInt() + args.size)) {
+                    cx.chargeWork(o.length + args.size)
                     val dense = o.dense!!
                     dense.copyInto(dense, args.size, 0, o.length.toInt())
                     args.copyInto(dense, 0, 0, args.size)
@@ -1221,6 +1232,7 @@ public class NativeArray : ScriptableObject {
                 } else {
                     if (denseFrom && na.canUseDenseMutation() && na.length == length && denseRes && nar.denseOnly) {
                         val intLen = (end - begin).toInt()
+                        cx.chargeWork(intLen)
                         val copy = arrayOfNulls<Any?>(intLen)
                         na.dense!!.copyInto(copy, 0, begin.toInt(), begin.toInt() + intLen)
                         nar.dense = copy
@@ -1242,6 +1254,7 @@ public class NativeArray : ScriptableObject {
             if (result is Scriptable) setLengthProperty(cx, result, actualDeleteCount)
             /* Find the direction (up or down) to copy and make way for argv. */
             if (denseFrom && na.canUseDenseMutation() && na.length == length && length + delta < Int.MAX_VALUE && na.ensureCapacity((length + delta).toInt())) {
+                cx.chargeWork(length - end + argc)
                 val dense = na.dense!!
                 dense.copyInto(dense, (begin + argc).toInt(), end.toInt(), (end + (length - end)).toInt())
                 if (argc > 0) {
@@ -1318,6 +1331,7 @@ public class NativeArray : ScriptableObject {
             if (newlen <= Int.MAX_VALUE && result is NativeArray) {
                 if (result.denseOnly && arg is NativeArray) {
                     // A hole asks the prototype, which the loop below does.
+                    if (arg.denseOnly) cx.chargeElements(srclen)
                     if (arg.denseOnly && !arg.hasHole()) {
                         result.ensureCapacity(newlen.toInt())
                         arg.dense!!.copyInto(result.dense!!, offset.toInt(), 0, srclen.toInt())
@@ -1429,6 +1443,7 @@ public class NativeArray : ScriptableObject {
                     val proto = o.prototype
                     val dense = o.dense!!
                     for (i in start.toInt() until length.toInt()) {
+                        cx.chargeStep(i)
                         var v = dense[i]
                         if (v === Scriptable.NOT_FOUND && proto != null) {
                             v = ScriptableObject.getProperty(proto, i)
@@ -1482,6 +1497,7 @@ public class NativeArray : ScriptableObject {
                     val dense = o.dense!!
                     var i = start.toInt()
                     while (i >= 0) {
+                        cx.chargeStep(i)
                         var v = dense[i]
                         if (v === Scriptable.NOT_FOUND && proto != null) {
                             v = ScriptableObject.getProperty(proto, i)
@@ -1530,6 +1546,7 @@ public class NativeArray : ScriptableObject {
                     val proto = o.prototype
                     val dense = o.dense!!
                     for (i in k.toInt() until len.toInt()) {
+                        cx.chargeStep(i)
                         var elementK = dense[i]
                         if (elementK === Scriptable.NOT_FOUND && proto != null) {
                             elementK = ScriptableObject.getProperty(proto, i)
@@ -1594,6 +1611,7 @@ public class NativeArray : ScriptableObject {
             // Optimize for a native array
             if (o is NativeArray && count <= Int.MAX_VALUE) {
                 if (o.canUseDenseMutation() && o.length == len) {
+                    cx.chargeElements(maxOf(count, 0))
                     val dense = o.dense!!
                     while (count > 0) {
                         dense[to.toInt()] = dense[from.toInt()]
@@ -1758,9 +1776,9 @@ public class NativeArray : ScriptableObject {
 
         /** IsArray: an Array exotic object, or a proxy whose target is one; a revoked proxy throws. */
         internal fun isArray(o: Any?): Boolean {
-            if (o !is Scriptable) return false
-            if (o is NativeProxy) return isArray(o.getTargetThrowIfRevoked())
-            return "Array" == o.className
+            var value = o
+            while (value is NativeProxy) value = value.getTargetThrowIfRevoked()
+            return value is Scriptable && "Array" == value.className
         }
 
         private fun js_toSorted(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
@@ -1773,6 +1791,7 @@ public class NativeArray : ScriptableObject {
             }
             val result = cx.newArray(scope, len.toInt())
             for (k in 0 until len.toInt()) {
+                cx.addInstructionCount(1)
                 val fromValue = getElem(cx, source, k.toLong())
                 defineElemOrThrow(cx, result, k.toLong(), fromValue)
             }
@@ -1789,6 +1808,7 @@ public class NativeArray : ScriptableObject {
             }
             val result = cx.newArray(scope, len.toInt())
             for (k in 0 until len.toInt()) {
+                cx.addInstructionCount(1)
                 val from = len.toInt() - k - 1
                 val fromValue = getElem(cx, source, from.toLong())
                 defineElemOrThrow(cx, result, k.toLong(), fromValue)

@@ -25,6 +25,7 @@ import io.github.yuroyami.kitejs.api.JsValue
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.api.KiteJs
 import io.github.yuroyami.kitejs.api.ModuleLoader
+import io.github.yuroyami.kitejs.rhino.isHostStackOverflow
 import io.github.yuroyami.kitejs.rhino.AsmReport
 import io.github.yuroyami.kitejs.rhino.Callable
 import io.github.yuroyami.kitejs.rhino.Context
@@ -184,6 +185,8 @@ internal class RhinoKiteJs private constructor(
             RhinoFunction(this, ctor)
         }
 
+    override fun <T> asOneCall(body: () -> T): T = call(drain = false, body = body)
+
     override fun thenableCheck(obj: JsObject): Boolean = call(drain = false) {
         val target = targetOf(obj)
         ScriptRuntime.isObject(target) && ScriptableObject.getProperty(target, "then") is Callable
@@ -221,7 +224,7 @@ internal class RhinoKiteJs private constructor(
     fun <T> call(top: Boolean = true, drain: Boolean = true, body: () -> T): T {
         if (closed) throw JsEngineError("this engine is closed")
         if (Context.getCurrentContext() !== cx) throw wrongThread()
-        if (depth >= cx.maximumInterpreterInvocations || !cx.hasNativeStackSpace()) {
+        if (depth >= cx.maximumInterpreterInvocations || !cx.hasStackForCall(depth)) {
             throw translate(ScriptRuntime.rangeError("Maximum call stack size exceeded"))
         }
         val outermost = depth == 0
@@ -245,9 +248,12 @@ internal class RhinoKiteJs private constructor(
                 out
             }
         } catch (e: Throwable) {
-            throw translate(e)
+            val translated = translate(e)
+            // Reading the thrown value can run script, and that can reach the limit as well.
+            throw cx.stop?.takeIf { it !== e }?.let(::translate) ?: translated
         } finally {
             depth--
+            if (outermost) cx.stop = null
         }
     }
 
@@ -438,7 +444,8 @@ internal class RhinoKiteJs private constructor(
         is EcmaError -> JsError(errorObjectOf(e), e.name, e.errorMessage, framesOf(e), e)
         is EvaluatorException -> JsSyntaxError(e.details(), e.sourceName, e.lineNumber, e.columnNumber, e.lineSource, e)
         is RhinoException -> JsEngineError(e.details(), e)
-        else -> JsEngineError(e.message ?: e::class.simpleName ?: "engine failure", e)
+        else -> if (isHostStackOverflow(e)) translate(ScriptRuntime.rangeError("Maximum call stack size exceeded"))
+        else JsEngineError(e.message ?: e::class.simpleName ?: "engine failure", e)
     }
 
     /** A string property of a thrown object, or null when it has none or reading it fails. */
@@ -561,19 +568,21 @@ internal class EngineFactory(private val config: RhinoConfig) : ContextFactory()
         instructionsUsed += instructionCount
         val budget = config.instructionBudget
         if (budget > 0 && instructionsUsed >= budget) {
-            stopped = true
-            throw JsEngineError("script used more than $budget instructions and was stopped")
+            stop(cx, JsEngineError("script used more than $budget instructions and was stopped").also { it.isStop = true })
         }
         val hook = config.interruptWhen ?: return
         val interrupt = try {
             hook()
         } catch (e: Throwable) {
-            stopped = true
-            throw e
+            stop(cx, e)
         }
-        if (interrupt) {
-            stopped = true
-            throw JsEngineError("script was interrupted")
-        }
+        if (interrupt) stop(cx, JsEngineError("script was interrupted").also { it.isStop = true })
+    }
+
+    /** Ends the script with [reason], which stays in force until the host's call is over. */
+    private fun stop(cx: Context, reason: Throwable): Nothing {
+        stopped = true
+        cx.stop = reason
+        throw reason
     }
 }

@@ -177,8 +177,11 @@ Every promise these hand out settles once, whatever happens to the work behind i
 | The engine is closed first | Nothing: the engine is gone, and the work carries on in its scope |
 
 Settling a promise runs the script's reactions to it. If one of them fails in a way the script
-cannot catch, such as running out of its instruction budget, the failure goes to the
-`CoroutineExceptionHandler` in `scope`, or to the platform's handler if there is none.
+cannot catch, the failure goes to the `CoroutineExceptionHandler` in `scope`. If there is none:
+
+- A stop by a limit, such as the instruction budget, is dropped. A script can cause it at will.
+- Any other failure, such as an exception from your own host function, goes to the platform's
+  handler for uncaught exceptions. That handler ends the app on Android and on Kotlin/Native.
 
 No call of yours waits for these reactions. Cancelling `scope` stops one that is still running, and
 so does closing the engine. For a script you do not trust, set an `instructionBudget` too: a

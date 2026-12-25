@@ -67,14 +67,14 @@ internal class ArgumentType(private val type: KType) {
         val element = argument(type, 0)
         // A list of anything keeps the handle that closes a cycle, which only the whole walk can tell.
         if (element == null || element.type.classifier == Any::class && element.type.isMarkedNullable) return { v -> if (v.isSet()) v.toKotlin() as List<Any?> else v.asArray().toList() }
-        return { v -> v.elements().map(element::convert) }
+        return { v -> v.asOneCall { v.elements().map(element::convert) } }
     }
 
     private fun entries(type: KType): (JsValue) -> Map<Any?, Any?> {
         val key = argument(type, 0)
         val value = argument(type, 1)
         val isPlain = value == null || value.type.classifier == Any::class && value.type.isMarkedNullable
-        return convert@{ v ->
+        return { v -> v.asOneCall convert@{
             val obj = v.asObject()
             val content = obj.content()
             if (content.kind == ObjectContent.Kind.MAP) {
@@ -101,12 +101,17 @@ internal class ArgumentType(private val type: KType) {
                 out[key?.convert(JsValue.of(name)) ?: name] = item
             }
             out
-        }
+        } }
+    }
+
+    private inline fun <T> JsValue.asOneCall(noinline body: () -> T): T {
+        val obj = raw as? JsObject ?: return body()
+        return obj.engine.asOneCall(body)
     }
 
     private inline fun <reified E> arrayOf(crossinline copy: (List<E>) -> Any): (JsValue) -> Any {
         val element = ArgumentType(kotlin.reflect.typeOf<E>())
-        return { v -> copy(v.elements().map { element.convert(it) as E }) }
+        return { v -> v.asOneCall { copy(v.elements().map { element.convert(it) as E }) } }
     }
 }
 

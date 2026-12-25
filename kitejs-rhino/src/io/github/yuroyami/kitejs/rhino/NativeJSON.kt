@@ -110,6 +110,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
 
         private fun parse(parser: JsonParser, jtext: String): Any? {
             try {
+                parser.cx.chargeWork(jtext.length.toLong() * 4)
                 return orTooDeep { parser.parseValue(jtext) }
             } catch (ex: JsonParser.ParseException) {
                 throw ScriptRuntime.constructError("SyntaxError", ex.message ?: "")
@@ -137,7 +138,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
          * The reviver also gets a context object (ECMAScript 2026), whose `source` is the text of a
          * primitive in [source] as long as the [record] of the parse still holds the same value.
          */
-        private fun walk(cx: Context, scope: Scriptable, reviver: Callable, holder: Scriptable, name: Any, record: JsonParser.Record?, source: String): Any? {
+        private fun walk(cx: Context, scope: Scriptable, reviver: Callable, holder: Scriptable, name: Any, record: JsonParser.Record?, source: String): Any? = cx.builtIn {
             val property = getValue(holder, name)
             val known = record?.takeIf { AbstractEcmaObjectOperations.sameValue(it.value, property) }
             val context = cx.newObject(scope)
@@ -151,10 +152,11 @@ public class NativeJSON private constructor() : ScriptableObject() {
             } else if (known != null) {
                 defineProperty(context, "source", source.substring(known.start, known.end), EMPTY)
             }
-            return reviver.call(cx, scope, holder, arrayOf(name.toString(), property, context))
+            reviver.call(cx, scope, holder, arrayOf(name.toString(), property, context))
         }
 
         private fun revive(cx: Context, scope: Scriptable, reviver: Callable, holder: Scriptable, key: Any, record: JsonParser.Record?, source: String) {
+            cx.addInstructionCount(1)
             val newElement = walk(cx, scope, reviver, holder, key, record, source)
             if (holder !is ScriptableObject) {
                 if (newElement === Undefined.instance) {
@@ -202,6 +204,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
                 val len = AbstractEcmaObjectOperations.lengthOfArrayLike(cx, replacerObj)
                 val propertySet = LinkedHashSet<Any?>()
                 for (i in 0 until len) {
+                    cx.addInstructionCount(1)
                     val v = getValue(replacerObj, indexKey(i))
                     if (v is CharSequence) {
                         propertySet.add(v.toString())
@@ -259,6 +262,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
          * that has no JSON text.
          */
         private fun str(key: Any, holder: Scriptable, prefix: String, state: StringifyState): Boolean {
+            state.cx.addInstructionCount(1)
             val keyString = key.toString()
             var value = getValue(holder, key)
             if (value is Scriptable && !ScriptRuntime.isSymbol(value)) {
@@ -301,7 +305,10 @@ public class NativeJSON private constructor() : ScriptableObject() {
             when (value) {
                 null -> state.write("null")
                 is Boolean -> state.write(value.toString())
-                is CharSequence -> quote(value.toString(), state.out)
+                is CharSequence -> {
+                    state.cx.chargeWork(value.length)
+                    quote(value.toString(), state.out)
+                }
                 is Number -> {
                     val d = value.toDouble()
                     state.write(if (d.isNaN() || d.isInfinite()) "null" else ScriptRuntime.toString(value))

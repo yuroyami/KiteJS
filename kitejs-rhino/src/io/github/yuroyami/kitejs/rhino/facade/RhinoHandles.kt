@@ -54,10 +54,12 @@ internal interface RhinoHandle {
     val target: Scriptable
 
     fun getAt(name: String): JsValue = engine.call(drain = false) {
+        engine.cx.addInstructionCount(1)
         engine.toJs(ScriptRuntime.getObjectElem(target, name, engine.cx))
     }
 
     fun getAt(index: Int): JsValue = engine.call(drain = false) {
+        engine.cx.addInstructionCount(1)
         engine.toJs(ScriptRuntime.getObjectElem(target, index, engine.cx))
     }
 
@@ -85,7 +87,7 @@ internal interface RhinoHandle {
         engine.call(drain = false) { ScriptRuntime.deleteObjectElem(target, engine.toRhino(key), engine.cx) }
 
     /** What `Object.keys` answers: the own enumerable ids, each as a string. */
-    fun ownKeys(): List<String> = engine.call(drain = false) { target.getIds().map { ScriptRuntime.toString(it) } }
+    fun ownKeys(): List<String> = engine.call(drain = false) { target.getIds().also { engine.cx.chargeElements(it.size) }.map { ScriptRuntime.toString(it) } }
 
     fun callMethod(key: Any, args: Array<out Any?>): JsValue = engine.call {
         val cx = engine.cx

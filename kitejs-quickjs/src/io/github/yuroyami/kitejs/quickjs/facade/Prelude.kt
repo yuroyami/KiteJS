@@ -545,6 +545,10 @@ internal const val PRELUDE: String = """
             harden(getPrototypeOf(o));
             freeze(o);
         };
+        // Freezing leaves a setter callable, and these two change the stack text of every error.
+        ['prepareStackTrace', 'stackTraceLimit'].forEach(function (name) {
+            defineProperty(Error, name, { __proto__: null, set: undefined, configurable: false });
+        });
         var globals = getOwnPropertyNames(globalThis);
         for (var g = 0; g < globals.length; g++) {
             var gd = getOwnPropertyDescriptor(globalThis, globals[g]);

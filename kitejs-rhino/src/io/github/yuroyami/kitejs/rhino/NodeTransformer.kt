@@ -52,7 +52,7 @@ public open class NodeTransformer {
         deadZones = env.hasLexicalDeadZones
         transformCompilationUnit(tree, useStrictMode)
         for (i in 0 until tree.functionCount) {
-            transform(tree.getFunctionNode(i), useStrictMode, env)
+            recursion.deeper { transform(tree.getFunctionNode(i), useStrictMode, env) }
         }
     }
 
@@ -76,6 +76,8 @@ public open class NodeTransformer {
             transformCompilationUnitR(tree, it, tree, createScopeObjects, inStrictMode)
         }
     }
+
+    private val recursion = RecursionGuard()
 
     private fun transformCompilationUnitR(
         tree: ScriptNode,
@@ -101,13 +103,10 @@ public open class NodeTransformer {
                 skipChildren = false
                 continue
             }
-            transformCompilationUnitR(
-                tree,
-                n,
-                if (n is Scope) n else scope,
-                createScopeObjects,
-                inStrictMode,
-            )
+            if (n.firstChild == null) continue
+            recursion.deeper {
+                transformCompilationUnitR(tree, n, if (n is Scope) n else scope, createScopeObjects, inStrictMode)
+            }
         }
     }
 
@@ -504,7 +503,7 @@ public open class NodeTransformer {
                 val next = child.next
                 if (child !is FunctionNode) {
                     if (child is Scope && (child.type == Token.BLOCK || child.type == Token.LOOP)) prependResets(child)
-                    visit(child)
+                    recursion.deeper { visit(child) }
                 }
                 child = next
             }

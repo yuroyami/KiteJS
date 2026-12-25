@@ -241,6 +241,7 @@ public object AbstractEcmaObjectOperations {
      * own property, which tells the same without building a descriptor.
      */
     internal fun isOwnEnumerable(cx: Context, o: Scriptable, key: Any): Boolean {
+        cx.addInstructionCount(1)
         if (o is NativeProxy || o is ModuleNamespace) return o.getOwnPropertyDescriptor(cx, key)?.isEnumerable == true
         if (o !is ScriptableObject) {
             return o.getOwnPropertyDescriptor(cx, key)?.isEnumerable == true

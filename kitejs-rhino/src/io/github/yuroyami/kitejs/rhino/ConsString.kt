@@ -30,6 +30,7 @@ public class ConsString(str1: CharSequence, str2: CharSequence) : CharSequence {
 
     private fun flatten(): String {
         if (!isFlat) {
+            Context.chargeLongWork(len)
             val chars = CharArray(len)
             var charPos = len
 

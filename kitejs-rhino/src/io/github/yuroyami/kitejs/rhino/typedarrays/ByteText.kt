@@ -207,9 +207,11 @@ internal object ByteText {
 
     private fun text(args: Array<Any?>): String =
         (args.firstOrNull() as? CharSequence ?: throw ScriptRuntime.typeErrorById("msg.not.a.string")).toString()
+            .also { Context.chargeLongWork(it.length) }
 
     private fun bytesOf(view: NativeUint8Array): ByteArray {
         val length = view.validateAndGetLength().toInt()
+        Context.chargeLongWork(length)
         return view.backingBytes.copyOfRange(view.offset, view.offset + length)
     }
 

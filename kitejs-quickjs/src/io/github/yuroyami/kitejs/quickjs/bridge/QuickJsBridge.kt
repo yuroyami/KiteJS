@@ -165,6 +165,9 @@ internal expect fun bridgeLoaded(): Boolean
 /** Something that tells this thread from every other, for keeping an engine on its own thread. */
 internal expect fun currentThreadToken(): Any
 
+/** Asks the collector of the platform to run, and gives it a moment to report. Does nothing on the web. */
+internal expect fun collectGarbage()
+
 /**
  * Hears when a handle's Kotlin wrapper is garbage collected, so its slot in the engine's table
  * can be freed. [release] is called on whatever thread the collector uses, so it only queues.

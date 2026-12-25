@@ -158,12 +158,14 @@ internal class RegExpMatcher(
                 }
                 RegExpOp.TEXT -> {
                     val text = program.texts[code[pc + 1]]
+                    count(text.length shr 3)
                     ok = input.startsWith(text, at)
                     at += text.length
                     pc += 2
                 }
                 RegExpOp.TEXT_BACK -> {
                     val text = program.texts[code[pc + 1]]
+                    count(text.length shr 3)
                     at -= text.length
                     ok = at >= 0 && input.startsWith(text, at)
                     pc += 2
@@ -234,6 +236,7 @@ internal class RegExpMatcher(
                     pc += 2
                 }
                 RegExpOp.RESET -> {
+                    count((code[pc + 2] - code[pc + 1]) shr 3)
                     for (register in code[pc + 1] until code[pc + 2]) if (registers[register] >= 0) set(register, -1)
                     pc += 3
                 }

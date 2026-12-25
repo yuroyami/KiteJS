@@ -164,6 +164,11 @@ public abstract class KiteJs @InternalKiteJsApi constructor() : AutoCloseable {
     @Throws(JsException::class)
     public abstract fun wellKnownSymbol(name: String): JsSymbol
 
+    /** Runs [body], and counts all it does in the engine against one budget, as one call from the host. */
+    @InternalKiteJsApi
+    @Throws(JsException::class)
+    public abstract fun <T> asOneCall(body: () -> T): T
+
     /** Whether [obj] has a callable `then`, read once, as a host call. */
     @InternalKiteJsApi
     @Throws(JsException::class)

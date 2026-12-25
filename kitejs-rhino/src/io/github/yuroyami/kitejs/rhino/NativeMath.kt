@@ -228,6 +228,7 @@ internal class NativeMath private constructor() : ScriptableObject() {
 
         private fun hypot(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             // Every argument is converted first, and an infinity wins over NaN.
+            cx.chargeElements(args.size)
             val magnitudes = DoubleArray(args.size)
             var max = 0.0
             var hasNaN = false
@@ -274,6 +275,7 @@ internal class NativeMath private constructor() : ScriptableObject() {
 
         private fun max(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             var x = Double.NEGATIVE_INFINITY
+            cx.chargeElements(args.size)
             for (arg in args) {
                 val d = ScriptRuntime.toNumber(arg)
                 x = javaMax(x, d)
@@ -283,6 +285,7 @@ internal class NativeMath private constructor() : ScriptableObject() {
 
         private fun min(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             var x = Double.POSITIVE_INFINITY
+            cx.chargeElements(args.size)
             for (arg in args) {
                 val d = ScriptRuntime.toNumber(arg)
                 x = javaMin(x, d)

@@ -4,6 +4,8 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.api.SeededHash
+
 /**
  * A [SlotMap] built on a linked hash map. It costs more than [EmbeddedSlotMap], mostly because each
  * slot sits inside another object, but it copes far better with a lot of hash collisions, so it
@@ -79,7 +81,23 @@ public class HashSlotMap : SlotMap {
 
     override fun iterator(): Iterator<Slot> = map.values.iterator()
 
-    private fun makeKey(name: Any?, index: Int): Any = name ?: index.toString()
+    private fun makeKey(name: Any?, index: Int): Any {
+        val key = name ?: index.toString()
+        return if (key is String) slotKey(key) else key
+    }
 
-    private fun makeKey(slot: Slot): Any = slot.name ?: slot.indexOrHash.toString()
+    private fun makeKey(slot: Slot): Any = makeKey(slot.name, slot.indexOrHash)
+}
+
+/**
+ * What stands for the property [name] in a [HashSlotMap]. It is the name itself where the hash map
+ * of the platform stays fast when many keys share a hash code, and a [SeededSlotKey] elsewhere.
+ */
+internal expect fun slotKey(name: String): Any
+
+/** A property name with a hash code that a script cannot foresee. */
+internal class SeededSlotKey(private val name: String) {
+    private val hash = SeededHash.of(name)
+    override fun hashCode(): Int = hash
+    override fun equals(other: Any?): Boolean = other is SeededSlotKey && other.hash == hash && other.name == name
 }

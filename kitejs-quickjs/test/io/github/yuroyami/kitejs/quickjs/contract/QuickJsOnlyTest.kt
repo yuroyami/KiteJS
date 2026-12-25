@@ -28,6 +28,13 @@ class QuickJsOnlyTest : EngineContract<QuickJsConfig>(QuickJs) {
     }
 
     @Test
+    fun aSealedEngineKeepsTheStackTextOfErrors() = withEngine({ sealBuiltins = true }) { js ->
+        js.evaluate("Error.prepareStackTrace = function () { return 'mine' }; Error.stackTraceLimit = 0")
+        assertContains(js.evaluate("new Error('x').stack").asString(), "at ")
+        assertEquals("TypeError", js.evaluate("(function () { 'use strict'; try { Error.stackTraceLimit = 0 } catch (e) { return e.name } })()").asString())
+    }
+
+    @Test
     fun twoEnginesOnOneThreadWorkSideBySide() = test {
         KiteJs(QuickJs).use { a ->
             KiteJs(QuickJs).use { b ->

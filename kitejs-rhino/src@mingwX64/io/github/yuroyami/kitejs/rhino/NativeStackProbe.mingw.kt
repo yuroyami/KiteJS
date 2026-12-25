@@ -82,3 +82,5 @@ internal class WindowsStackProbe(useSystemLimits: Boolean = true) {
         const val STACK_HEADROOM = 262_144uL
     }
 }
+
+internal actual val isStackProbeSlow: Boolean get() = false

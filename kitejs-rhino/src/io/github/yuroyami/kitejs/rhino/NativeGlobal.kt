@@ -121,21 +121,25 @@ public object NativeGlobal {
 
     private fun js_decodeURI(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val str = ScriptRuntime.toString(args, 0)
+        cx.chargeWork(str.length.toLong() * 4)
         return decode(str, true)
     }
 
     private fun js_decodeURIComponent(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val str = ScriptRuntime.toString(args, 0)
+        cx.chargeWork(str.length.toLong() * 4)
         return decode(str, false)
     }
 
     private fun js_encodeURI(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val str = ScriptRuntime.toString(args, 0)
+        cx.chargeWork(str.length.toLong() * 4)
         return encode(str, true)
     }
 
     private fun js_encodeURIComponent(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val str = ScriptRuntime.toString(args, 0)
+        cx.chargeWork(str.length.toLong() * 4)
         return encode(str, false)
     }
 
@@ -190,6 +194,7 @@ public object NativeGlobal {
         if (args.isEmpty()) return ScriptRuntime.NaNobj
         var s = ScriptRuntime.toString(args[0])
         val len = s.length
+        cx.chargeElements(len)
         var start = 0
         var c: Char
         while (true) {
@@ -245,6 +250,7 @@ public object NativeGlobal {
 
     private fun js_escape(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         val s = ScriptRuntime.toString(args, 0)
+        cx.chargeWork(s.length.toLong() * 4)
         var sb: LimitedText? = null
         val l = s.length
         for (k in 0 until l) {
@@ -284,6 +290,7 @@ public object NativeGlobal {
 
     private fun js_unescape(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
         var s = ScriptRuntime.toString(args, 0)
+        cx.chargeWork(s.length.toLong() * 4)
         val firstEscapePos = s.indexOf('%')
         if (firstEscapePos >= 0) {
             val l = s.length

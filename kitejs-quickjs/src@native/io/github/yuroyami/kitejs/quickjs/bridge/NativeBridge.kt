@@ -67,6 +67,8 @@ import kotlin.native.concurrent.ThreadLocal
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.native.ref.Cleaner
 import kotlin.native.ref.createCleaner
+import kotlin.native.runtime.GC
+import kotlin.native.runtime.NativeRuntimeApi
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UShortVar
@@ -234,6 +236,9 @@ internal actual fun bridgeLoaded(): Boolean = true
 private object ThreadToken
 
 internal actual fun currentThreadToken(): Any = ThreadToken
+
+@OptIn(NativeRuntimeApi::class)
+internal actual fun collectGarbage() = GC.collect()
 
 @OptIn(ExperimentalNativeApi::class)
 internal actual class HandleCleaner actual constructor(private val release: (Int) -> Unit) {

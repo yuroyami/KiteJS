@@ -76,6 +76,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
         if (cx != null && cx.languageVersion >= Context.VERSION_ES6) {
             // In ES6 and up, the character indexes are own, enumerable keys.
             val sids = super.getIds(map, getNonEnumerable, getSymbols)
+            Context.chargeLongWork(string.length)
             val a = arrayOfNulls<Any?>(sids.size + string.length)
             for (i in 0 until string.length) a[i] = i
             sids.copyInto(a, string.length, 0, sids.size)
@@ -312,7 +313,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 return if (position > target.length) target.length else position.toInt()
             }
             if (position > target.length) return -1
-            return target.indexOf(searchStr, position.toInt())
+            return StringSearch(cx, searchStr).indexOf(target, position.toInt())
         }
 
         private fun js_startsWith(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
@@ -321,6 +322,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val searchStr = ScriptRuntime.toString(args, 0)
             var position = ScriptRuntime.toInteger(args, 1)
             if (position < 0) position = 0.0 else if (position > target.length) position = target.length.toDouble()
+            cx.chargeWork(searchStr.length)
             return target.startsWith(searchStr, position.toInt())
         }
 
@@ -331,7 +333,9 @@ internal class NativeString internal constructor(private val string: CharSequenc
             var position = ScriptRuntime.toInteger(args, 1)
             if (position < 0) position = 0.0 else if (position.isNaN() || position > target.length) position = target.length.toDouble()
             if (args.isEmpty() || args.size == 1 || (args.size == 2 && Undefined.isUndefined(args[1]))) position = target.length.toDouble()
-            return target.substring(0, position.toInt()).endsWith(searchStr)
+            val start = position.toInt() - searchStr.length
+            cx.chargeWork(searchStr.length)
+            return start >= 0 && target.startsWith(searchStr, start)
         }
 
         private fun js_includes(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
@@ -343,7 +347,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             // leaving it out only shows up off the JVM.
             val position = ScriptRuntime.toInteger(args, 1).toInt()
             val start = minOf(maxOf(position, 0), target.length)
-            return target.indexOf(searchStr, start) != -1
+            return StringSearch(cx, searchStr).indexOf(target, start) != -1
         }
 
         /** A RegExp, or anything IsRegExp counts as one, is refused as the search string. */
@@ -383,6 +387,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             if (separatorLength == 0) {
                 val strLen = s.length
                 val outLen = minOf(lim, strLen.toLong()).toInt()
+                cx.addInstructionCount(outLen)
                 val head = s.substring(0, outLen)
                 val codeUnits = ArrayList<Any?>()
                 var i = 0
@@ -396,15 +401,17 @@ internal class NativeString internal constructor(private val string: CharSequenc
             if (s.isEmpty()) return cx.newArray(scope, arrayOf<Any?>(s))
             val substrings = ArrayList<Any?>()
             var i = 0
-            var j = s.indexOf(r)
+            val search = StringSearch(cx, r)
+            var j = search.indexOf(s)
             while (j != -1) {
+                cx.addInstructionCount(1)
                 val t = s.substring(i, j)
                 substrings.add(t)
                 if (substrings.size >= lim) {
                     return cx.newArray(scope, substrings.toTypedArray())
                 }
                 i = j + separatorLength
-                j = s.indexOf(r, i)
+                j = search.indexOf(s, i)
             }
             val t = s.substring(i)
             substrings.add(t)
@@ -474,7 +481,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val search = ScriptRuntime.toString(args, 0)
             var end = ScriptRuntime.toNumber(args, 1)
             if (end.isNaN() || end > target.length) end = target.length.toDouble() else if (end < 0) end = 0.0
-            return target.lastIndexOf(search, end.toInt())
+            return StringSearch(cx, search).lastIndexOf(target, end.toInt())
         }
 
         private fun js_substring(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
@@ -499,16 +506,19 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     }
                 }
             }
+            cx.chargeWork(end - start)
             return target.subSequence(start.toInt(), end.toInt())
         }
 
         private fun js_toLowerCase(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val thisStr = ScriptRuntime.toString(coercibleThis(cx, thisObj, "toLowerCase"))
+            cx.chargeWork(thisStr.length)
             return CaseMapping.toLowerCase(thisStr)
         }
 
         private fun js_toUpperCase(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val thisStr = ScriptRuntime.toString(coercibleThis(cx, thisObj, "toUpperCase"))
+            cx.chargeWork(thisStr.length)
             return CaseMapping.toUpperCase(thisStr)
         }
 
@@ -534,6 +544,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     if (end > length) end = length.toDouble()
                 }
             }
+            cx.chargeWork(end - begin)
             return target.subSequence(begin.toInt(), end.toInt())
         }
 
@@ -545,6 +556,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             } else if (n == 1) {
                 val arg = ScriptRuntime.toString(args[0])
                 ScriptRuntime.checkStringLength(target.length.toDouble() + arg.length)
+                cx.chargeWork(target.length.toLong() + arg.length)
                 return target + arg
             }
             // Find total capacity for the final string to avoid unnecessary re-allocations in StringBuilder
@@ -556,6 +568,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 size += s.length
             }
             ScriptRuntime.checkStringLength(size)
+            cx.chargeWork(size)
             val result = StringBuilder(size.toInt())
             result.append(target)
             for (i in 0 until n) {
@@ -587,6 +600,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 }
                 if (end < begin) end = begin
             }
+            cx.chargeWork(end - begin)
             return target.subSequence(begin.toInt(), end.toInt())
         }
 
@@ -603,12 +617,13 @@ internal class NativeString internal constructor(private val string: CharSequenc
         private fun js_equals(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val s1 = ScriptRuntime.toString(thisObj)
             val s2 = ScriptRuntime.toString(args, 0)
-            return s1 == s2
+            return ScriptRuntime.sameText(s1, s2)
         }
 
         private fun js_equalsIgnoreCase(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val s1 = ScriptRuntime.toString(thisObj)
             val s2 = ScriptRuntime.toString(args, 0)
+            cx.chargeWork(s1.length)
             return s1.equals(s2, ignoreCase = true)
         }
 
@@ -670,8 +685,9 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 emptyList()
             }
             val searchLength = searchString.length
-            val position = string.indexOf(searchString)
+            val position = StringSearch(cx, searchString).indexOf(string)
             if (position == -1) return string
+            cx.chargeWork(string.length)
             val preceding = string.substring(0, position)
             val following = string.substring(position + searchLength)
             val replacement: String
@@ -722,16 +738,19 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val searchLength = searchString.length
             val advanceBy = maxOf(1, searchLength)
             val matchPositions = ArrayList<Int>()
-            var position = string.indexOf(searchString)
+            val search = StringSearch(cx, searchString)
+            var position = search.indexOf(string)
             while (position != -1) {
+                cx.addInstructionCount(1)
                 matchPositions.add(position)
-                val newPosition = string.indexOf(searchString, position + advanceBy)
-                if (newPosition == position) break
-                position = newPosition
+                // An empty string is found once more, behind the last character.
+                if (position + advanceBy > string.length) break
+                position = search.indexOf(string, position + advanceBy)
             }
             var endOfLastMatch = 0
             val result = StringBuilder()
             for (p in matchPositions) {
+                cx.addInstructionCount(1)
                 val preserved = string.substring(endOfLastMatch, p)
                 val replacement: String
                 if (functionalReplace) {
@@ -794,6 +813,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             // strings are put in NFC first, so canonically equivalent strings compare equal, as
             // ECMAScript 2015, 21.1.3.10 requires (#135).
             val that = ScriptRuntime.toString(args, 0)
+            cx.chargeWork((thisStr.length.toLong() + that.length) * Context.NORMALIZE_UNITS)
             val cmp = Normalizer.normalize(thisStr, Normalizer.Form.NFC)
                 .compareTo(Normalizer.normalize(that, Normalizer.Form.NFC))
             return if (cmp < 0) -1 else if (cmp > 0) 1 else 0
@@ -802,16 +822,19 @@ internal class NativeString internal constructor(private val string: CharSequenc
         private fun js_toLocaleLowerCase(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val thisStr = ScriptRuntime.toString(coercibleThis(cx, thisObj, "toLocaleLowerCase"))
             // No locale support, so this is the locale-independent conversion.
+            cx.chargeWork(thisStr.length)
             return CaseMapping.toLowerCase(thisStr)
         }
 
         private fun js_toLocaleUpperCase(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val thisStr = ScriptRuntime.toString(coercibleThis(cx, thisObj, "toLocaleUpperCase"))
+            cx.chargeWork(thisStr.length)
             return CaseMapping.toUpperCase(thisStr)
         }
 
         private fun js_trim(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, "trim"))
+            cx.chargeWork(str.length)
             var start = 0
             while (start < str.length && ScriptRuntime.isJSWhitespaceOrLineTerminator(str[start].code)) start++
             var end = str.length
@@ -821,6 +844,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
 
         private fun js_trimLeft(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, "trimStart"))
+            cx.chargeWork(str.length)
             var start = 0
             while (start < str.length && ScriptRuntime.isJSWhitespaceOrLineTerminator(str[start].code)) start++
             return str.substring(start, str.length)
@@ -828,6 +852,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
 
         private fun js_trimRight(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
             val str = ScriptRuntime.toString(coercibleThis(cx, thisObj, "trimEnd"))
+            cx.chargeWork(str.length)
             var end = str.length
             while (end > 0 && ScriptRuntime.isJSWhitespaceOrLineTerminator(str[end - 1].code)) end--
             return str.substring(0, end)
@@ -847,6 +872,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                     else -> throw ScriptRuntime.rangeError("The normalization form should be one of 'NFC', 'NFD', 'NFKC', 'NFKD'.")
                 }
             }
+            cx.chargeWork(str.length.toLong() * Context.NORMALIZE_UNITS)
             return Normalizer.normalize(str, form)
         }
 
@@ -859,6 +885,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             if (cnt == 0.0 || str.isEmpty()) return ""
             val size = str.length * cnt
             ScriptRuntime.checkStringLength(size)
+            cx.chargeWork(size)
             val retval = StringBuilder(size.toInt())
             retval.append(str)
             var i = 1
@@ -889,6 +916,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 if (filler.isEmpty()) return pad
             }
             ScriptRuntime.checkStringLength(intMaxLength.toDouble())
+            cx.chargeWork(intMaxLength)
             val fillLen = (intMaxLength - pad.length).toInt()
             val concat = StringBuilder()
             while (concat.length < fillLen) concat.append(filler, 0, minOf(filler.length, fillLen - concat.length))
@@ -922,6 +950,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             val elements = StringBuilder()
             var nextIndex = 0
             while (true) {
+                cx.addInstructionCount(1)
                 /* step 9.a-c */
                 var next = ScriptRuntime.getObjectIndex(raw, nextIndex, cx)
                 val nextSeg = ScriptRuntime.toString(next)
@@ -942,7 +971,9 @@ internal class NativeString internal constructor(private val string: CharSequenc
         }
 
         private fun js_isWellFormed(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? {
-            return isWellFormed(ScriptRuntime.toCharSequence(coercibleThis(cx, thisObj, "isWellFormed")))
+            val str = ScriptRuntime.toCharSequence(coercibleThis(cx, thisObj, "isWellFormed"))
+            cx.chargeWork(str.length)
+            return isWellFormed(str)
         }
 
         /** Whether [str] holds no lone surrogate. */

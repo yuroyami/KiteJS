@@ -114,14 +114,15 @@ static KiteEngine *engine_of(JSContext *ctx)
 
 #define FIXED_HANDLES 4
 
+/* The table counts for the memory limit, so a script that fills it is stopped by that limit. */
 static int grow(KiteEngine *e)
 {
     int32_t capacity = e->capacity * 2;
-    JSValue *slots = realloc(e->slots, sizeof(JSValue) * capacity);
+    JSValue *slots = js_realloc_rt(e->rt, e->slots, sizeof(JSValue) * capacity);
     if (!slots)
         return -1;
     e->slots = slots;
-    int32_t *next = realloc(e->next, sizeof(int32_t) * capacity);
+    int32_t *next = js_realloc_rt(e->rt, e->next, sizeof(int32_t) * capacity);
     if (!next)
         return -1;
     e->next = next;
@@ -193,7 +194,7 @@ static int interrupt_handler(JSContext *ctx, void *opaque)
     if (ran_out_of_memory(e) || e->stop_reason != KITE_STOP_NONE)
         return 1;
     if (e->has_budget) {
-        e->budget -= JS_INTERRUPT_COUNTER_INIT;
+        e->budget -= (double)JS_KiteInterruptSteps(ctx);
         if (e->budget <= 0) {
             e->stop_reason = KITE_STOP_BUDGET;
             return 1;
@@ -437,8 +438,8 @@ KiteEngine *kite_new(int32_t id, double memory_limit, double stack_size, int32_t
     /* The capacity is set once both arrays exist and are filled, so kite_free never reads a
      * slot of a table that a failed allocation left missing or unwritten. */
     int32_t capacity = 64;
-    e->slots = malloc(sizeof(JSValue) * capacity);
-    e->next = malloc(sizeof(int32_t) * capacity);
+    e->slots = js_malloc_rt(e->rt, sizeof(JSValue) * capacity);
+    e->next = js_malloc_rt(e->rt, sizeof(int32_t) * capacity);
     if (!e->slots || !e->next)
         goto fail;
     e->free_head = -1;
@@ -480,14 +481,15 @@ void kite_free(KiteEngine *e)
         JS_FreeValue(e->ctx, e->load_module);
         JS_FreeContext(e->ctx);
     }
-    if (e->rt)
+    if (e->rt) {
+        js_free_rt(e->rt, e->slots);
+        js_free_rt(e->rt, e->next);
         JS_FreeRuntime(e->rt);
+    }
     free(e->args);
     free(e->dead);
     free(e->rejected);
     free(e->reasons);
-    free(e->slots);
-    free(e->next);
     free(e);
 }
 
@@ -548,6 +550,7 @@ void kite_enter(KiteEngine *e)
 
 void kite_set_budget(KiteEngine *e, double budget)
 {
+    JS_KiteResetInterruptSteps(e->ctx);
     e->has_budget = budget > 0;
     e->budget = budget;
 }
@@ -762,15 +765,23 @@ int32_t kite_array_length(KiteEngine *e, int32_t array)
     return (int32_t)length;
 }
 
+/* A hole runs no code, so each element counts as one step: a script can claim any length. */
+static JSValue element_of(KiteEngine *e, int32_t array, uint32_t index)
+{
+    if (JS_KiteChargeStep(e->ctx))
+        return JS_EXCEPTION;
+    return JS_GetPropertyUint32(e->ctx, at(e, array), index);
+}
+
 int32_t kite_array_get(KiteEngine *e, int32_t array, int32_t index)
 {
-    return answer(e, JS_GetPropertyUint32(e->ctx, at(e, array), (uint32_t)index));
+    return answer(e, element_of(e, array, (uint32_t)index));
 }
 
 int32_t kite_array_read(KiteEngine *e, int32_t array, int32_t start, int32_t count, double *out)
 {
     for (int32_t i = 0; i < count; i++) {
-        JSValue v = JS_GetPropertyUint32(e->ctx, at(e, array), (uint32_t)start + (uint32_t)i);
+        JSValue v = element_of(e, array, (uint32_t)start + (uint32_t)i);
         int32_t type = JS_IsException(v) ? -1 : type_of(e, v);
         double held = 0;
         if (type == KITE_TYPE_NUMBER) {

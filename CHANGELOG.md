@@ -4,6 +4,14 @@ The notes of each release are also on the [releases page](https://github.com/yur
 
 ## Unreleased
 
+- `instructionBudget` and `interruptWhen` count the work inside the built-in functions too: strings, arrays, typed arrays, BigInts, JSON, regular expressions, sorting and the source text a script compiles. A script that uses these on large data reaches its budget sooner than before.
+- A stop by the budget or the hook always ends the call.
+- A search for a string takes linear time on both engines.
+- `toKotlin`, `toMap`, `toList` and the arguments of a typed host function are converted as one call with one budget. An object met twice gives the same Kotlin instance. A value that nests deeper than 1,000 levels is a `JsEngineError`.
+- Rhino: `Map`, `Set` and objects use a seeded hash for their keys.
+- Very deep recursion through built-in functions and very long expressions end in an error a program can catch, on iOS, macOS, Linux and Wasm as well.
+- QuickJS: `memoryLimit` covers the table of handles, and objects passed to a host function are freed while the script still runs.
+- `asyncKiteJs`: a stop by a limit in a Promise reaction is dropped when the scope has no `CoroutineExceptionHandler`. With a handler, it goes there as before.
 - Rhino: every class of the engine carries an opt-in marker, so an application that uses one by
   accident gets a compile error instead of a break at the next release. `@RhinoInternals` (an error
   without opt-in) marks the engine itself, which any release may change. `@RhinoHostApi` (a warning)

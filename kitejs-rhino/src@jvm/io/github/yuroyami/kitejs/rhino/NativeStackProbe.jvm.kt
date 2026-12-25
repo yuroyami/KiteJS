@@ -5,3 +5,5 @@
 package io.github.yuroyami.kitejs.rhino
 
 internal actual fun nativeStackProbe(): (() -> Boolean)? = null
+
+internal actual val isStackProbeSlow: Boolean get() = false

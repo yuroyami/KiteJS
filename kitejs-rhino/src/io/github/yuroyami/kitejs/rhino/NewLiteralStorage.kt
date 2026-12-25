@@ -79,6 +79,7 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
             if (!Undefined.isUndefined(iterator)) {
                 val spreadValues = ArrayList<Any?>()
                 IteratorLikeIterable(cx, scope, iterator).use { it -> for (temp in it) spreadValues.add(temp) }
+                cx.chargeElements(spreadValues.size)
                 val newLen = valuesField.size + spreadValues.size
                 getterSettersField = getterSettersField.copyOf(newLen)
                 valuesField = valuesField.copyOf(newLen)
@@ -90,6 +91,7 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
         // so holes come through as undefined and a non-index own property is left out. Anything
         // else is not iterable, whatever own properties it has.
         val src = source as? NativeArray ?: throw notIterable(source)
+        cx.chargeElements(src.length)
         val newLen = valuesField.size + src.length.toInt()
         getterSettersField = getterSettersField.copyOf(newLen)
         valuesField = valuesField.copyOf(newLen)
@@ -113,6 +115,7 @@ public abstract class NewLiteralStorage protected constructor(ids: Array<Any?>?,
         val keys = ArrayList<Any?>()
         val values = ArrayList<Any?>()
         for (id in AbstractEcmaObjectOperations.ownKeysForEnumeration(src, true)) {
+            cx.addInstructionCount(1)
             if (!AbstractEcmaObjectOperations.isOwnEnumerable(cx, src, id!!)) continue
             keys.add(id)
             values.add(AbstractEcmaObjectOperations.getForEnumeration(cx, src, id))

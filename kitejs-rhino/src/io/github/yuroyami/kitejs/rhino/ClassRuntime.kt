@@ -268,7 +268,7 @@ internal object ClassRuntime {
      * not spread through the array iterator (ECMAScript 2022, 15.7.14, step 14.a).
      */
     fun defaultDerivedConstruct(cx: Context, scope: Scriptable, f: JSFunction, args: Array<Any?>, newTarget: Scriptable): Scriptable {
-        val result = superConstruct(cx, scope, f.prototype, args, newTarget)
+        val result = cx.builtIn { superConstruct(cx, scope, f.prototype, args, newTarget) }
         initializeInstanceElements(cx, result, f)
         return result
     }

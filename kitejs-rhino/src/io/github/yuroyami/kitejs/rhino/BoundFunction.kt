@@ -54,25 +54,27 @@ public class BoundFunction(
     }
 
     override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
-        targetFunction.call(cx, scope, getCallThis(cx, scope), concat(boundArgs, args))
+        cx.builtIn { targetFunction.call(cx, scope, getCallThis(cx, scope), concat(boundArgs, args)) }
 
     override fun construct(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable {
         if (targetFunction is Constructable) {
-            return targetFunction.construct(cx, scope, concat(boundArgs, args))
+            return cx.builtIn { targetFunction.construct(cx, scope, concat(boundArgs, args)) }
         }
         throw ScriptRuntime.typeErrorById("msg.not.ctor")
     }
 
     /** BoundFunctionCreate gives the bound function a [[Construct]] only when its target has one. */
-    override val isConstructor: Boolean get() = AbstractEcmaObjectOperations.isConstructor(targetFunction)
+    override val isConstructor: Boolean = AbstractEcmaObjectOperations.isConstructor(targetFunction)
 
     /** A bound function's [[Construct]]: a newTarget that is the bound function itself becomes the target. */
     override fun construct(cx: Context, scope: Scriptable, args: Array<Any?>, newTarget: Scriptable): Scriptable {
         if (!isConstructor) throw ScriptRuntime.typeErrorById("msg.not.ctor", functionName)
         val target = targetFunction as Constructable
-        return AbstractEcmaObjectOperations.construct(
-            cx, scope, target, concat(boundArgs, args), if (newTarget === this) target as Scriptable else newTarget,
-        )
+        return cx.builtIn {
+            AbstractEcmaObjectOperations.construct(
+                cx, scope, target, concat(boundArgs, args), if (newTarget === this) target as Scriptable else newTarget,
+            )
+        }
     }
 
     override val functionName: String

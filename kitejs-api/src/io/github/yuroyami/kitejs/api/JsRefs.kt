@@ -93,7 +93,7 @@ public abstract class JsObject @InternalKiteJsApi constructor() {
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(JsException::class)
-    public fun toMap(): Map<String, Any?> = Converters.toKotlinMap(this, HashSet()) as Map<String, Any?>
+    public fun toMap(): Map<String, Any?> = Converters.toKotlinMap(this) as Map<String, Any?>
 
     /**
      * What `String(obj)` gives, without ever throwing. Where the engine cannot be used, or the
@@ -209,11 +209,16 @@ public abstract class JsArray @InternalKiteJsApi constructor() : JsObject() {
     /** A plain Kotlin list, all the way down. */
     @Suppress("UNCHECKED_CAST")
     @Throws(JsException::class)
-    public fun toList(): List<Any?> = Converters.toKotlin(value, HashSet()) as List<Any?>
+    public fun toList(): List<Any?> = Converters.toKotlin(value) as List<Any?>
 
     /** Every element as a [JsValue], or [JsEngineError] if [length] exceeds [Int.MAX_VALUE]. */
     @Throws(JsException::class)
-    public open fun values(): List<JsValue> = (0 until size).map { this[it] }
+    public open fun values(): List<JsValue> = engine.asOneCall {
+        // A script can claim any length, so the list grows with what is read.
+        val out = ArrayList<JsValue>()
+        for (i in 0 until size) out.add(this[i])
+        out
+    }
 }
 
 /** A JavaScript function seen from Kotlin. */

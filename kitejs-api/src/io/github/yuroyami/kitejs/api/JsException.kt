@@ -97,4 +97,9 @@ public class JsSyntaxError @InternalKiteJsApi constructor(
 public class JsThrow(public val value: JsValue) : RuntimeException("a host function threw a value into the script")
 
 /** The engine itself could not go on: it is closed, misused, out of budget or out of memory. */
-public class JsEngineError(message: String, cause: Throwable? = null) : JsException(message, cause)
+public class JsEngineError(message: String, cause: Throwable? = null) : JsException(message, cause) {
+
+    /** Whether a limit or `interruptWhen` stopped a script, which a host that sets one expects. */
+    @InternalKiteJsApi
+    public var isStop: Boolean = false
+}

@@ -244,6 +244,7 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
             gen.itsData = InterpreterData.Builder()
             gen.builder.code = gen.itsData
             CodeGenUtils.fillInForNestedFunction(gen.builder, builder, fn)
+            RecursionGuard.checkStack()
             gen.generateFunctionICode()
         }
     }
@@ -301,7 +302,9 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
 
     private fun badTree(node: Node): RuntimeException = RuntimeException(node.toString())
 
-    private fun visitStatement(node: Node, initialStackDepth: Int) {
+    private fun visitStatement(node: Node, initialStackDepth: Int): Unit = recursion.deeper { visitStatementAtDepth(node, initialStackDepth) }
+
+    private fun visitStatementAtDepth(node: Node, initialStackDepth: Int) {
         if (visitStatementPrologue(node)) return
         // Only the statements that hold statements are here, each in a few lines; the rest are
         // out of line, so that the frame every level of nested statements leaves on the stack
@@ -530,7 +533,11 @@ internal class CodeGenerator<T : ScriptOrFn<T>> {
         }
     }
 
-    private fun visitExpression(node: Node, contextFlags: Int) {
+    private val recursion = RecursionGuard()
+
+    private fun visitExpression(node: Node, contextFlags: Int): Unit = recursion.deeper { visitExpressionAtDepth(node, contextFlags) }
+
+    private fun visitExpressionAtDepth(node: Node, contextFlags: Int) {
         node.localStoreBlock?.let {
             visitExpression(node.firstChild!!, contextFlags)
             addIndexOp(Icode_LOCAL_STORE, it.getExistingIntProp(Node.LOCAL_PROP))

@@ -29,7 +29,9 @@ import kotlin.time.Instant
  * `Instant`, a `Map` a `Map`, a `Set` a `List`, the object of a primitive that primitive, and other
  * objects `Map`, all the way down. A function stays a [JsFunction] and a symbol a [JsSymbol]. An
  * object that keeps its state outside its properties and has no Kotlin twin, such as an error, a
- * regular expression or a promise, stays the [JsObject] it is.
+ * regular expression or a promise, stays the [JsObject] it is. The whole conversion is one call for
+ * the limits of the engine. An object that comes twice gives the same Kotlin value, and one that
+ * nests deeper than 1,000 levels throws [JsEngineError].
  */
 @OptIn(ExperimentalAtomicApi::class)
 public object Converters {
@@ -276,49 +278,125 @@ public object Converters {
         "a ${value::class.simpleName} has no JavaScript form; teach it one with convert { } in the engine's configuration, or Converters.register",
     )
 
-    /**
-     * JavaScript to Kotlin, all the way down. [seen] stops a cycle: an object already on the way
-     * down comes back as its [JsObject] handle instead of looping forever.
-     */
-    internal fun toKotlin(value: JsValue, seen: MutableSet<JsObject>): Any? = when (val r = value.raw) {
-        null, JsUndefined -> null
-        is JsFunction -> r
-        is JsArray -> {
-            if (!seen.add(r)) r
-            else r.values().map { toKotlin(it, seen) }.also { seen.remove(r) }
-        }
-        is JsObject -> r.toByteArrayOrNull() ?: objectToKotlin(r, seen)
-        else -> r
+    /** How deep a value from a script can nest. What the walk builds nests as well, and its `toString` recurses. */
+    private const val MAX_DEPTH = 1000
+
+    /** JavaScript to Kotlin, all the way down. */
+    internal fun toKotlin(value: JsValue): Any? {
+        val obj = value.raw as? JsObject ?: return scalarToKotlin(value)
+        return if (obj is JsFunction) obj else obj.engine.asOneCall { Walk().convert(value, asProperties = false) }
     }
 
-    private fun objectToKotlin(obj: JsObject, seen: MutableSet<JsObject>): Any? {
-        val content = obj.content()
-        return when (content.kind) {
-            ObjectContent.Kind.NONE -> toKotlinMap(obj, seen)
-            ObjectContent.Kind.DATE -> dateOrNull(content)
-            ObjectContent.Kind.PRIMITIVE -> toKotlin(content.parts[0], seen)
-            ObjectContent.Kind.OPAQUE -> obj
-            ObjectContent.Kind.SET ->
-                if (!seen.add(obj)) obj
-                else content.parts.map { toKotlin(it, seen) }.also { seen.remove(obj) }
-            ObjectContent.Kind.MAP ->
-                if (!seen.add(obj)) obj
-                else buildMap {
-                    // An object keeps its handle as a key, since two objects that look alike are two keys.
-                    for (i in content.parts.indices step 2) {
-                        val key = content.parts[i]
-                        put(key.raw as? JsObject ?: toKotlin(key, seen), toKotlin(content.parts[i + 1], seen))
-                    }
-                }.also { seen.remove(obj) }
-        }
-    }
+    /** [obj] as a map of its own keys, even when it views bytes. */
+    internal fun toKotlinMap(obj: JsObject): Any? = obj.engine.asOneCall { Walk().convert(obj.value, asProperties = true) }
+
+    private fun scalarToKotlin(value: JsValue): Any? = if (value.raw === JsUndefined) null else value.raw
 
     /** The time of a `Date`, or null for an invalid one. */
     internal fun dateOrNull(content: ObjectContent): Instant? =
         content.parts[0].asDouble().takeIf { !it.isNaN() }?.let { Instant.fromEpochMilliseconds(it.toLong()) }
 
-    /** [obj] as a map of its own keys, even when it views bytes, or the handle when it closes a cycle. */
-    internal fun toKotlinMap(obj: JsObject, seen: MutableSet<JsObject>): Any =
-        if (!seen.add(obj)) obj
-        else buildMap { for (key in obj.keys) put(key, toKotlin(obj[key], seen)) }.also { seen.remove(obj) }
+    /**
+     * One conversion to Kotlin. The open collections are in a list and not on the host's stack. An
+     * object met again gives the Kotlin value it gave before, or its handle while it is still open,
+     * which is a cycle.
+     */
+    private class Walk {
+        private val done = HashMap<JsObject, Any?>()
+        private val open = HashSet<JsObject>()
+        private val levels = ArrayDeque<Level>()
+
+        fun convert(value: JsValue, asProperties: Boolean): Any? {
+            val whole = start(value, asProperties)
+            if (whole !== PENDING) return whole
+            while (true) {
+                val level = levels.last()
+                if (level.hasNext()) {
+                    val part = start(level.next(), asProperties = false)
+                    if (part !== PENDING) level.accept(part)
+                } else {
+                    levels.removeLast()
+                    open.remove(level.obj)
+                    done[level.obj] = level.result
+                    if (levels.isEmpty()) return level.result
+                    levels.last().accept(level.result)
+                }
+            }
+        }
+
+        /** [value] in Kotlin, or [PENDING] once its parts are on [levels]. */
+        private fun start(value: JsValue, asProperties: Boolean): Any? {
+            val obj = value.raw as? JsObject ?: return scalarToKotlin(value)
+            if (obj is JsFunction || obj in open) return obj
+            if (obj in done) return done[obj]
+            if (asProperties) return enter(PropertyLevel(obj))
+            if (obj is JsArray) return enter(ListLevel(obj, obj.values()))
+            obj.toByteArrayOrNull()?.let { return it.also { bytes -> done[obj] = bytes } }
+            val content = obj.content()
+            return when (content.kind) {
+                ObjectContent.Kind.NONE -> enter(PropertyLevel(obj))
+                ObjectContent.Kind.DATE -> dateOrNull(content)
+                ObjectContent.Kind.PRIMITIVE -> scalarToKotlin(content.parts[0])
+                ObjectContent.Kind.OPAQUE -> obj
+                ObjectContent.Kind.SET -> enter(ListLevel(obj, content.parts))
+                ObjectContent.Kind.MAP -> enter(MapLevel(obj, content.parts))
+            }
+        }
+
+        private fun enter(level: Level): Any {
+            if (levels.size >= MAX_DEPTH) throw JsEngineError("a value that nests deeper than $MAX_DEPTH levels has no Kotlin form")
+            open.add(level.obj)
+            levels.addLast(level)
+            return PENDING
+        }
+    }
+
+    private val PENDING = Any()
+
+    /** A collection whose parts are being converted. */
+    private abstract class Level(val obj: JsObject) {
+        abstract val result: Any
+        abstract fun hasNext(): Boolean
+        abstract fun next(): JsValue
+        abstract fun accept(part: Any?)
+    }
+
+    private class ListLevel(obj: JsObject, parts: List<JsValue>) : Level(obj) {
+        private val rest = parts.iterator()
+        override val result = ArrayList<Any?>()
+        override fun hasNext(): Boolean = rest.hasNext()
+        override fun next(): JsValue = rest.next()
+        override fun accept(part: Any?) {
+            result.add(part)
+        }
+    }
+
+    private class PropertyLevel(obj: JsObject) : Level(obj) {
+        private val rest = obj.keys.iterator()
+        private var key = ""
+        override val result = LinkedHashMap<String, Any?>()
+        override fun hasNext(): Boolean = rest.hasNext()
+        override fun next(): JsValue {
+            key = rest.next()
+            return obj[key]
+        }
+        override fun accept(part: Any?) {
+            result[key] = part
+        }
+    }
+
+    private class MapLevel(obj: JsObject, parts: List<JsValue>) : Level(obj) {
+        private val rest = parts.iterator()
+        private var key: Any? = null
+        override val result = LinkedHashMap<Any?, Any?>()
+        override fun hasNext(): Boolean = rest.hasNext()
+        override fun next(): JsValue {
+            // An object keeps its handle as a key, since two objects that look alike are two keys.
+            key = scalarToKotlin(rest.next())
+            return rest.next()
+        }
+        override fun accept(part: Any?) {
+            result[key] = part
+        }
+    }
 }

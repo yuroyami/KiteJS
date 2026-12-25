@@ -121,7 +121,11 @@ public class IRFactory(
 
     private fun resetCompletion(): Node = Node(Token.EXPR_RESULT, Node(Token.UNDEFINED))
 
-    private fun transform(node: AstNode): Node {
+    private val recursion = RecursionGuard()
+
+    private fun transform(node: AstNode): Node = recursion.deeper { transformAtDepth(node) }
+
+    private fun transformAtDepth(node: AstNode): Node {
         val reset = completionValues != null && node in completionValues!!.resets
         val result = transformNode(node)
         if (reset) return Node(Token.BLOCK, resetCompletion(), result)

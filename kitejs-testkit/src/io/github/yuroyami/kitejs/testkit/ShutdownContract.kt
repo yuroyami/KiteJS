@@ -218,6 +218,21 @@ public abstract class ShutdownContract<C : KiteJsConfig>(private val engine: JsE
         }
     }
 
+    /** The handler of the platform would end the process, or fail this test. */
+    @Test
+    fun aStopInAReactionWithoutAHandlerIsDropped() = runTest {
+        val js = engine(budget = 50_000)
+        try {
+            val scope = CoroutineScope(Job() + StandardTestDispatcher(testScheduler))
+            js.suspendFunction(js.onEngine { it.global }, "work", scope = scope) { "done" }
+            js.evaluate("work().then(function () { for (;;) {} })")
+            runCurrent()
+            assertEquals(3.0, js.evaluate("1 + 2").asDouble())
+        } finally {
+            release(js)
+        }
+    }
+
     @Test
     fun aHostFunctionCanCloseTheEngine() = runTest {
         val js = asyncKiteJs(engine)

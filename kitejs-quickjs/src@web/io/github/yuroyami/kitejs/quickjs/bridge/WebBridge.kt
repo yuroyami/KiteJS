@@ -214,6 +214,9 @@ internal actual suspend fun loadBridge() {
 /** There is one thread. */
 internal actual fun currentThreadToken(): Any = Unit
 
+/** A page cannot ask for one, and no registry reports before the script that runs has ended. */
+internal actual fun collectGarbage() {}
+
 internal actual class HandleCleaner actual constructor(release: (Int) -> Unit) {
 
     /** Null where there is no FinalizationRegistry; handles then live until the engine closes. */

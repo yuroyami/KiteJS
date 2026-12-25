@@ -70,6 +70,7 @@ public class NativeArrayBuffer : ScriptableObject {
 
         val intLen = ScriptRuntime.toInt32(len)
         if (intLen < 0) throw ScriptRuntime.rangeError("Negative array length $len")
+        Context.chargeLongWork(intLen)
         return if (intLen == 0) EMPTY_BUF else ByteArray(intLen)
     }
 

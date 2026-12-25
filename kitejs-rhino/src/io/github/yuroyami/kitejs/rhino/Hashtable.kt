@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 import io.github.yuroyami.kitejs.api.KBigInt
+import io.github.yuroyami.kitejs.api.SeededHash
 
 /**
  * The table behind `Map` and `Set`: a hash map for lookup plus a doubly linked list for insertion
@@ -57,6 +58,11 @@ public class Hashtable : Iterable<Hashtable.Entry> {
                 key == null -> 0
                 // Both zeroes have to land in the same bucket, since SameValueZero equates them.
                 key is Double && key == 0.0 -> 0
+                key is Double -> SeededHash.of(key)
+                key is String -> {
+                    Context.chargeLongWork(key.length)
+                    SeededHash.of(key)
+                }
                 else -> key.hashCode()
             }
             this.value = value

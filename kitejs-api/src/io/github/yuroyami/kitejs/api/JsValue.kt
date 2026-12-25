@@ -197,7 +197,7 @@ public class JsValue @InternalKiteJsApi constructor(
      * closes a cycle.
      */
     @Throws(JsException::class)
-    public fun toKotlin(): Any? = Converters.toKotlin(this, HashSet())
+    public fun toKotlin(): Any? = Converters.toKotlin(this)
 
     /**
      * What `String(value)` gives, without ever throwing: a symbol prints as `Symbol(description)`,

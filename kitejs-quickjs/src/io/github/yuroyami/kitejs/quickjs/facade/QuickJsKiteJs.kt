@@ -39,6 +39,7 @@ import io.github.yuroyami.kitejs.quickjs.bridge.QuickJsBridge.Companion.TRUE
 import io.github.yuroyami.kitejs.quickjs.bridge.QuickJsBridge.Companion.UNDEFINED
 import io.github.yuroyami.kitejs.quickjs.bridge.QuickJsHost
 import io.github.yuroyami.kitejs.quickjs.bridge.bridge
+import io.github.yuroyami.kitejs.quickjs.bridge.collectGarbage
 import io.github.yuroyami.kitejs.quickjs.bridge.currentThreadToken
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -118,6 +119,18 @@ internal class QuickJsKiteJs private constructor(
         }
     }
 
+    /** How many handles have a wrapper that watches them, and how many ask for a collection. */
+    private var watched = 0
+    private var collectAt = 0
+    private var hostCalls = 0
+
+    /** Set by a stop for memory: the next call from the host collects the wrappers that nobody holds. */
+    private var collectFirst = false
+
+    /** The wrappers that may exist before a collection is worth its time: a small memory limit fills up sooner. */
+    private val watchFloor =
+        if (config.memoryLimit > 0) (config.memoryLimit / 1024).coerceIn(4096L, 65_536L).toInt() else 65_536
+
     private var helpers = IntArray(0)
     private val started = TimeSource.Monotonic.markNow()
 
@@ -196,6 +209,7 @@ internal class QuickJsKiteJs private constructor(
         if (closed) return
         if (currentThreadToken() !== owner) throw wrongThread()
         cleaner.cancel(watch)
+        watched--
         bridge.release(ptr, handle)
     }
 
@@ -277,6 +291,8 @@ internal class QuickJsKiteJs private constructor(
     override fun wellKnownSymbol(name: String): JsSymbol =
         call(drain = false) { helper(Helper.WELL_KNOWN_SYMBOL, name).asSymbol() }
 
+    override fun <T> asOneCall(body: () -> T): T = call(drain = false, body = body)
+
     override fun thenableCheck(obj: JsObject): Boolean = call(drain = false) { helper(Helper.THENABLE, obj).asBoolean() }
 
     override fun watchSettlement(value: JsValue, onSettled: (JsValue, JsValue?) -> Unit): Boolean = call {
@@ -330,6 +346,10 @@ internal class QuickJsKiteJs private constructor(
         }
         val outermost = depth == 0
         if (outermost) {
+            if (collectFirst) {
+                collectFirst = false
+                collectGarbage()
+            }
             sweep()
             bridge.enter(ptr)
             bridge.setBudget(ptr, config.instructionBudget.toDouble())
@@ -362,6 +382,7 @@ internal class QuickJsKiteJs private constructor(
                 if (bridge.stopReason(ptr) == QuickJsBridge.STOP_NONE) reportRejections()
             }
             if (bridge.stopReason(ptr) != QuickJsBridge.STOP_NONE) bridge.discardJobs(ptr)
+            if (bridge.stopReason(ptr) == QuickJsBridge.STOP_MEMORY) collectFirst = true
             throw asJsException(e)
         } finally {
             depth--
@@ -403,13 +424,30 @@ internal class QuickJsKiteJs private constructor(
         var dead = collected.exchange(null)
         while (dead != null) {
             bridge.release(ptr, dead.handle)
+            watched--
             dead = dead.next
         }
+        val next = maxOf(watchFloor.toLong(), 2L * watched).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if (collectAt == 0 || next < collectAt) collectAt = next
         while (true) {
             val fn = bridge.deadFunction(ptr)
             if (fn < 0) break
             functions.remove(fn)
         }
+    }
+
+    /**
+     * Frees handles while a script runs, as a script that passes objects to the host in a loop fills
+     * the engine otherwise. A wrapper is small, so the collector of the host sees no reason to run.
+     */
+    private fun sweepNowAndThen() {
+        if (++hostCalls and 0x3FF != 0) return
+        sweep()
+        if (watched < collectAt) return
+        // Until a sweep finds fewer wrappers, the next collection waits for twice as many.
+        collectAt = (2L * watched).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        collectGarbage()
+        sweep()
     }
 
     /** [h] when the C side answered one, or what was thrown. */
@@ -430,10 +468,12 @@ internal class QuickJsKiteJs private constructor(
         throw errorOf(h)
     }
 
-    private fun stopError(): JsEngineError? = when (bridge.stopReason(ptr)) {
-        QuickJsBridge.STOP_BUDGET -> JsEngineError("script used more than ${config.instructionBudget} instructions and was stopped")
-        QuickJsBridge.STOP_HOOK, QuickJsBridge.STOP_HOOK_THREW -> JsEngineError("script was interrupted")
-        QuickJsBridge.STOP_MEMORY -> JsEngineError("the engine ran out of memory")
+    private fun stopError(): JsEngineError? = stopMessage()?.let { message -> JsEngineError(message).also { it.isStop = true } }
+
+    private fun stopMessage(): String? = when (bridge.stopReason(ptr)) {
+        QuickJsBridge.STOP_BUDGET -> "script used more than ${config.instructionBudget} instructions and was stopped"
+        QuickJsBridge.STOP_HOOK, QuickJsBridge.STOP_HOOK_THREW -> "script was interrupted"
+        QuickJsBridge.STOP_MEMORY -> "the engine ran out of memory"
         else -> null
     }
 
@@ -463,7 +503,8 @@ internal class QuickJsKiteJs private constructor(
             return emptyList()
         }
         val text = stack.raw as? String ?: return emptyList()
-        return text.lineSequence().mapNotNull(::frameOf).toList()
+        // A script can set any text as the stack of what it throws.
+        return text.take(MAX_STACK_TEXT).lineSequence().mapNotNull(::frameOf).take(MAX_STACK_FRAMES).toList()
     }
 
     private fun compileHandle(source: String, fileName: String): Int {
@@ -488,14 +529,14 @@ internal class QuickJsKiteJs private constructor(
         if (parts.isUndefined) throw errorOf(value)
         val (message, stack) = parts.asArray().values()
         val line = (stack.raw as? String)?.lineSequence()?.firstOrNull()
-        val where = line?.let { LOCATION.find(it) }
+        val where = line?.let { placeAtEnd(it.trimEnd().removeSuffix(")")) }
         // A module that this one imports has its own file name there, and is a failure like any other.
         if (isModule && line?.let(::frameOf)?.fileName != fileName) throw errorOf(value)
         throw JsSyntaxError(
             message.raw as? String ?: "",
             fileName,
-            where?.groupValues?.get(1)?.toIntOrNull() ?: 0,
-            where?.groupValues?.get(2)?.toIntOrNull() ?: 0,
+            where?.line ?: 0,
+            where?.column ?: 0,
             null,
             null,
         )
@@ -520,15 +561,33 @@ internal class QuickJsKiteJs private constructor(
     }
 
     private fun frameOf(line: String): JsStackFrame? {
-        val g = (FRAME.matchEntire(line) ?: return null).groups
-        val inFunction = g[2] != null
-        val file = (if (inFunction) g[2] else g[5])?.value ?: return null
-        if (file == PRELUDE_FILE) return null
+        val text = line.trim()
+        if (!text.startsWith("at ")) return null
+        val call = text.substring(3).removePrefix("async ")
+        // `name (file:line:column)`, or `file:line:column` outside a function.
+        val open = if (call.endsWith(")")) call.indexOf(" (") else -1
+        val place = placeAtEnd(if (open >= 0) call.substring(open + 2, call.length - 1) else call) ?: return null
+        if (place.file == PRELUDE_FILE) return null
         // A script can set any text as a stack, so the number may not fit.
-        val lineNumber = (if (inFunction) g[3] else g[6])?.value?.toIntOrNull() ?: return null
-        val function = g[1]?.value?.takeIf { it.isNotEmpty() && it != "<eval>" && it != "<anonymous>" }
-        val column = (if (inFunction) g[4] else g[7])?.value?.toIntOrNull()
-        return JsStackFrame(function, oddNames[file] ?: file, lineNumber, column)
+        val lineNumber = place.line ?: return null
+        val function = if (open > 0) call.substring(0, open).takeIf { it != "<eval>" && it != "<anonymous>" } else null
+        return JsStackFrame(function, oddNames[place.file] ?: place.file, lineNumber, place.column)
+    }
+
+    private class Place(val file: String, val line: Int?, val column: Int?)
+
+    /** Reads `file:line:column` from the end of [text], which takes one pass whatever the text is. */
+    private fun placeAtEnd(text: String): Place? {
+        fun startOfDigits(end: Int): Int {
+            var at = end
+            while (at > 0 && text[at - 1] in '0'..'9') at--
+            return at
+        }
+        val column = startOfDigits(text.length)
+        if (column == text.length || column == 0 || text[column - 1] != ':') return null
+        val line = startOfDigits(column - 1)
+        if (line == column - 1 || line == 0 || text[line - 1] != ':') return null
+        return Place(text.substring(0, line - 1), text.substring(line, column - 1).toIntOrNull(), text.substring(column).toIntOrNull())
     }
 
     // ---- Host functions, and the callbacks from C ------------------------------------------
@@ -601,6 +660,7 @@ internal class QuickJsKiteJs private constructor(
     fun hostCall(fn: Int, argc: Int): Int {
         hostDepth++
         return try {
+            sweepNowAndThen()
             val self = toJs(check(bridge.cbThis(ptr)))
             val args = List(argc) { toJs(check(bridge.cbArg(ptr, it))) }
             val body = functions[fn] ?: throw JsEngineError("this host function belongs to an engine that has let it go")
@@ -701,7 +761,10 @@ internal class QuickJsKiteJs private constructor(
     internal class Adopted(val handle: Int, val identity: Double)
 
     /** Frees [handle] once [owner], its wrapper, is collected. */
-    fun register(owner: Any, handle: Int): Any? = cleaner.register(owner, handle)
+    fun register(owner: Any, handle: Int): Any? {
+        watched++
+        return cleaner.register(owner, handle)
+    }
 
     /** A handle the caller owns and has to release, for [value] built in this engine. */
     fun toHandle(value: Any?): Int {
@@ -954,6 +1017,10 @@ internal class QuickJsKiteJs private constructor(
     }
 
     companion object {
+        /** How much of a `stack` is read, and how many frames. The engine writes far less than that. */
+        private const val MAX_STACK_TEXT = 1 shl 18
+        private const val MAX_STACK_FRAMES = 1000
+
         /** The engine whose [evaluatePausing] may pause now, if any. Only the web sets it. */
         private var pausing: QuickJsKiteJs? = null
 
@@ -980,11 +1047,6 @@ internal class QuickJsKiteJs private constructor(
 
         private const val NAME_BREAKS = "\u0000\n\r\u0085\u2028\u2029\uFFFD"
 
-        /** The line and the column at the end of a QuickJS stack line. */
-        private val LOCATION = Regex(""":(\d+):(\d+)\)?\s*$""")
-
-        /** One line of a QuickJS stack: `at name (file:line:column)` or `at file:line:column`. */
-        private val FRAME = Regex("""^\s*at (?:async )?(?:(.*?) \((.*):(\d+):(\d+)\)|(.*):(\d+):(\d+))\s*$""")
     }
 
     private fun closeAfterFailedStart() {

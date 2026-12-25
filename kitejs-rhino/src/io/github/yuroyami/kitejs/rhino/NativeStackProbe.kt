@@ -6,3 +6,6 @@ package io.github.yuroyami.kitejs.rhino
 
 /** A native-stack space check where available; null leaves the configured depth guard in use. */
 internal expect fun nativeStackProbe(): (() -> Boolean)?
+
+/** Whether a call of the probe takes microseconds, so that a call into a function cannot ask every time. */
+internal expect val isStackProbeSlow: Boolean

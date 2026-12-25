@@ -7,6 +7,15 @@ package io.github.yuroyami.kitejs.api
 import kotlin.math.absoluteValue
 
 /**
+ * Told how many limbs, the 32-bit digits of a [KBigInt], a long operation is about to go through. It
+ * may throw to end the operation.
+ */
+@InternalKiteJsApi
+public fun interface BigIntWork {
+    public fun did(limbs: Int)
+}
+
+/**
  * An arbitrary-precision integer: what `BigInt` values are made of.
  *
  * Upstream uses `java.math.BigInteger`, which common Kotlin has no equal of, so this is the port's
@@ -67,32 +76,42 @@ public class KBigInt private constructor(
 
     public fun subtract(other: KBigInt): KBigInt = add(other.negate())
 
-    public fun multiply(other: KBigInt): KBigInt {
+    public fun multiply(other: KBigInt): KBigInt = multiply(other, null)
+
+    /** [multiply], which reports to [work] as it goes. The same holds for the others below that take one. */
+    @InternalKiteJsApi
+    public fun multiply(other: KBigInt, work: BigIntWork?): KBigInt {
         if (sign == 0 || other.sign == 0) return ZERO
-        return make(sign * other.sign, magMultiply(mag, other.mag))
+        return make(sign * other.sign, magMultiply(mag, other.mag, work))
     }
 
     /** Truncates toward zero, which is what `/` does on BigInt. */
-    public fun divide(other: KBigInt): KBigInt {
+    public fun divide(other: KBigInt): KBigInt = divide(other, null)
+
+    @InternalKiteJsApi
+    public fun divide(other: KBigInt, work: BigIntWork?): KBigInt {
         if (other.sign == 0) throw ArithmeticException("BigInt division by zero")
         if (sign == 0) return ZERO
         if (magCompare(mag, other.mag) < 0) return ZERO
-        return make(sign * other.sign, magDivRem(mag, other.mag).first)
+        return make(sign * other.sign, magDivRem(mag, other.mag, work).first)
     }
 
     /** Takes the sign of the dividend, which is what `%` does on BigInt. */
-    public fun remainder(other: KBigInt): KBigInt {
+    public fun remainder(other: KBigInt): KBigInt = remainder(other, null)
+
+    @InternalKiteJsApi
+    public fun remainder(other: KBigInt, work: BigIntWork?): KBigInt {
         if (other.sign == 0) throw ArithmeticException("BigInt division by zero")
         if (sign == 0) return ZERO
         if (magCompare(mag, other.mag) < 0) return this
-        return make(sign, magDivRem(mag, other.mag).second)
+        return make(sign, magDivRem(mag, other.mag, work).second)
     }
 
     public fun divideAndRemainder(other: KBigInt): Pair<KBigInt, KBigInt> {
         if (other.sign == 0) throw ArithmeticException("BigInt division by zero")
         if (sign == 0) return ZERO to ZERO
         if (magCompare(mag, other.mag) < 0) return ZERO to this
-        val (q, r) = magDivRem(mag, other.mag)
+        val (q, r) = magDivRem(mag, other.mag, null)
         return make(sign * other.sign, q) to make(sign, r)
     }
 
@@ -103,7 +122,10 @@ public class KBigInt private constructor(
         return if (r.sign < 0) r.add(modulus) else r
     }
 
-    public fun pow(exponent: Int): KBigInt {
+    public fun pow(exponent: Int): KBigInt = pow(exponent, null)
+
+    @InternalKiteJsApi
+    public fun pow(exponent: Int, work: BigIntWork?): KBigInt {
         if (exponent < 0) throw ArithmeticException("BigInt negative exponent")
         if (exponent == 0) return ONE
         if (sign == 0) return ZERO
@@ -116,9 +138,9 @@ public class KBigInt private constructor(
         var base = shiftRight(twos)
         var e = exponent
         while (e > 0) {
-            if ((e and 1) == 1) result = result.multiply(base)
+            if ((e and 1) == 1) result = result.multiply(base, work)
             e = e ushr 1
-            if (e > 0) base = base.multiply(base)
+            if (e > 0) base = base.multiply(base, work)
         }
         return result.shiftLeft(shift.toInt())
     }
@@ -200,20 +222,20 @@ public class KBigInt private constructor(
     override fun equals(other: Any?): Boolean =
         other is KBigInt && sign == other.sign && mag.contentEquals(other.mag)
 
-    override fun hashCode(): Int {
-        var h = sign
-        for (limb in mag) h = h * 31 + limb
-        return h
-    }
+    @OptIn(InternalKiteJsApi::class)
+    override fun hashCode(): Int = SeededHash.of(sign, mag)
 
     // ---- Conversion ----------------------------------------------------------------------------
 
     override fun toString(): String = toString(10)
 
-    public fun toString(radix: Int): String {
+    public fun toString(radix: Int): String = toString(radix, null)
+
+    @InternalKiteJsApi
+    public fun toString(radix: Int, work: BigIntWork?): String {
         if (radix < 2 || radix > 36) throw ArithmeticException("radix $radix out of range")
         if (sign == 0) return "0"
-        val digits = magToString(mag, radix)
+        val digits = magToString(mag, radix, work)
         return if (sign < 0) "-$digits" else digits
     }
 
@@ -336,7 +358,10 @@ public class KBigInt private constructor(
         }
 
         /** Reads [text] in [radix], with an optional leading sign. */
-        public fun parse(text: String, radix: Int = 10): KBigInt {
+        public fun parse(text: String, radix: Int = 10): KBigInt = parse(text, radix, null)
+
+        @InternalKiteJsApi
+        public fun parse(text: String, radix: Int, work: BigIntWork?): KBigInt {
             if (radix < 2 || radix > 36) throw ArithmeticException("radix $radix out of range")
             if (text.isEmpty()) throw ArithmeticException("empty BigInt literal")
 
@@ -348,7 +373,7 @@ public class KBigInt private constructor(
             }
             if (i == text.length) throw ArithmeticException("no digits in BigInt literal")
 
-            return make(sign, if (isRadixPowerOfTwo(radix)) parseBits(text, i, radix) else parseDigits(text, i, text.length, radix, ArrayList()))
+            return make(sign, if (isRadixPowerOfTwo(radix)) parseBits(text, i, radix) else parseDigits(text, i, text.length, radix, ArrayList(), work))
         }
 
         private fun isRadixPowerOfTwo(radix: Int): Boolean = radix and (radix - 1) == 0
@@ -376,21 +401,22 @@ public class KBigInt private constructor(
          * The digits of [text] in [from] until [to]. Many digits are read in two halves, so the
          * multiplication that joins them can be the fast one. [powers] holds radix^(perChunk * 2^i).
          */
-        private fun parseDigits(text: String, from: Int, to: Int, radix: Int, powers: ArrayList<IntArray>): IntArray {
+        private fun parseDigits(text: String, from: Int, to: Int, radix: Int, powers: ArrayList<IntArray>, work: BigIntWork?): IntArray {
             val perChunk = digitsPerLimb(radix)
             if (to - from > perChunk * SPLIT_LIMBS) {
                 var level = 0
                 while ((to - from).toLong() > (perChunk.toLong() shl (level + 1))) level++
                 val middle = to - (perChunk shl level)
-                val high = parseDigits(text, from, middle, radix, powers)
-                val low = parseDigits(text, middle, to, radix, powers)
-                return magAdd(magMultiply(high, chunkPower(radix, level, powers)), low)
+                val high = parseDigits(text, from, middle, radix, powers, work)
+                val low = parseDigits(text, middle, to, radix, powers, work)
+                return magAdd(magMultiply(high, chunkPower(radix, level, powers, work), work), low)
             }
             // Digits go in a chunk at a time: as many as fit in a limb without overflowing.
             val chunkScale = powInt(radix, perChunk)
             var i = from
             var mag = IntArray(0)
             while (i < to) {
+                work?.did(mag.size)
                 val take = minOf(perChunk, to - i)
                 var chunk = 0L
                 for (k in 0 until take) {
@@ -405,9 +431,9 @@ public class KBigInt private constructor(
         }
 
         /** radix^(perChunk * 2^level), from [powers] or put there. */
-        private fun chunkPower(radix: Int, level: Int, powers: ArrayList<IntArray>): IntArray {
+        private fun chunkPower(radix: Int, level: Int, powers: ArrayList<IntArray>, work: BigIntWork?): IntArray {
             if (powers.isEmpty()) powers.add(intArrayOf(powInt(radix, digitsPerLimb(radix))))
-            while (powers.size <= level) powers.add(powers.last().let { magMultiply(it, it) })
+            while (powers.size <= level) powers.add(powers.last().let { magMultiply(it, it, work) })
             return powers[level]
         }
 
@@ -483,14 +509,15 @@ public class KBigInt private constructor(
             return normalize(out)
         }
 
-        private fun magMultiply(a: IntArray, b: IntArray): IntArray =
-            if (a.size >= KARATSUBA_LIMBS && b.size >= KARATSUBA_LIMBS) magMulKaratsuba(a, b)
-            else magMulSchoolbook(a, b)
+        private fun magMultiply(a: IntArray, b: IntArray, work: BigIntWork?): IntArray =
+            if (a.size >= KARATSUBA_LIMBS && b.size >= KARATSUBA_LIMBS) magMulKaratsuba(a, b, work)
+            else magMulSchoolbook(a, b, work)
 
-        private fun magMulSchoolbook(a: IntArray, b: IntArray): IntArray {
+        private fun magMulSchoolbook(a: IntArray, b: IntArray, work: BigIntWork?): IntArray {
             if (a.isEmpty() || b.isEmpty()) return IntArray(0)
             val out = IntArray(a.size + b.size)
             for (i in a.indices) {
+                work?.did(b.size)
                 val x = a[i].toLong() and 0xFFFFFFFFL
                 if (x == 0L) continue
                 var carry = 0L
@@ -506,17 +533,17 @@ public class KBigInt private constructor(
         }
 
         /** Splits both operands in half and trades one multiplication for three additions. */
-        private fun magMulKaratsuba(a: IntArray, b: IntArray): IntArray {
+        private fun magMulKaratsuba(a: IntArray, b: IntArray, work: BigIntWork?): IntArray {
             val half = (maxOf(a.size, b.size) + 1) / 2
             val aLow = normalize(a.copyOfRange(0, minOf(half, a.size)))
             val aHigh = if (a.size > half) normalize(a.copyOfRange(half, a.size)) else IntArray(0)
             val bLow = normalize(b.copyOfRange(0, minOf(half, b.size)))
             val bHigh = if (b.size > half) normalize(b.copyOfRange(half, b.size)) else IntArray(0)
 
-            val low = magMultiply(aLow, bLow)
-            val high = magMultiply(aHigh, bHigh)
+            val low = magMultiply(aLow, bLow, work)
+            val high = magMultiply(aHigh, bHigh, work)
             val middle = magSub(
-                magSub(magMultiply(magAdd(aLow, aHigh), magAdd(bLow, bHigh)), low),
+                magSub(magMultiply(magAdd(aLow, aHigh), magAdd(bLow, bHigh), work), low),
                 high,
             )
             return magAdd(
@@ -526,7 +553,7 @@ public class KBigInt private constructor(
         }
 
         /** Knuth's algorithm D, in the shape Hacker's Delight gives it. */
-        private fun magDivRem(u: IntArray, v: IntArray): Pair<IntArray, IntArray> {
+        private fun magDivRem(u: IntArray, v: IntArray, work: BigIntWork?): Pair<IntArray, IntArray> {
             if (v.isEmpty()) throw ArithmeticException("BigInt division by zero")
             if (magCompare(u, v) < 0) return IntArray(0) to u
 
@@ -534,6 +561,7 @@ public class KBigInt private constructor(
             val m = u.size
 
             if (n == 1) {
+                work?.did(m)
                 // ULong, not Long: the running remainder times 2^32 runs past the signed range.
                 val divisor = ul(v[0])
                 val q = IntArray(m)
@@ -567,6 +595,7 @@ public class KBigInt private constructor(
             val vNext = ul(vn[n - 2])
 
             for (j in m - n downTo 0) {
+                work?.did(n)
                 // D3: guess the digit from the top two limbs, then walk it back at most twice.
                 // The intermediates here run to a full 64 unsigned bits, so they are ULong.
                 val head = (ul(un[j + n]) shl 32) or ul(un[j + n - 1])
@@ -704,12 +733,12 @@ public class KBigInt private constructor(
             return normalize(out)
         }
 
-        private fun magToString(a: IntArray, radix: Int): String {
+        private fun magToString(a: IntArray, radix: Int, work: BigIntWork?): String {
             if (isRadixPowerOfTwo(radix)) return magToBitString(a, radix)
             val sb = StringBuilder()
             var level = 0
             while ((1L shl (level + 1)) < a.size) level++
-            appendDigits(a, radix, level, 0, ArrayList(), sb)
+            appendDigits(a, radix, level, 0, ArrayList(), sb, work)
             return sb.toString()
         }
 
@@ -738,20 +767,21 @@ public class KBigInt private constructor(
          * Appends [a] with zeros in front up to [width] digits. A long number is divided by a power
          * of the radix that has about half its digits, and each half is written on its own.
          */
-        private fun appendDigits(a: IntArray, radix: Int, level: Int, width: Int, powers: ArrayList<IntArray>, sb: StringBuilder) {
+        private fun appendDigits(a: IntArray, radix: Int, level: Int, width: Int, powers: ArrayList<IntArray>, sb: StringBuilder, work: BigIntWork?) {
             if (a.size <= SPLIT_LIMBS || level < 0) {
+                work?.did(a.size * SPLIT_LIMBS)
                 appendChunks(a, radix, width, sb)
                 return
             }
-            val power = chunkPower(radix, level, powers)
+            val power = chunkPower(radix, level, powers, work)
             if (magCompare(a, power) < 0) {
-                appendDigits(a, radix, level - 1, width, powers, sb)
+                appendDigits(a, radix, level - 1, width, powers, sb, work)
                 return
             }
             val low = digitsPerLimb(radix) shl level
-            val (quotient, rest) = magDivRem(a, power)
-            appendDigits(quotient, radix, level - 1, maxOf(width - low, 0), powers, sb)
-            appendDigits(rest, radix, level - 1, low, powers, sb)
+            val (quotient, rest) = magDivRem(a, power, work)
+            appendDigits(quotient, radix, level - 1, maxOf(width - low, 0), powers, sb, work)
+            appendDigits(rest, radix, level - 1, low, powers, sb, work)
         }
 
         private fun appendChunks(a: IntArray, radix: Int, width: Int, sb: StringBuilder) {

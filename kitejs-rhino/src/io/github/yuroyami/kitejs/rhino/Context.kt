@@ -154,15 +154,58 @@ public open class Context internal constructor(public val factory: ContextFactor
 
     internal fun hasNativeStackSpace(): Boolean = stackProbe?.invoke() != false
 
+    private var calls = 0
+
+    /**
+     * [hasNativeStackSpace] for the start of a call that is [depth] calls deep. Where the probe is slow,
+     * shallow calls do not ask and one deep call in eight does.
+     */
+    internal fun hasStackForCall(depth: Int): Boolean =
+        isStackProbeSlow && (depth < 4 || ++calls % 8 != 0) || hasNativeStackSpace()
+
+    /** How many built-in functions are running inside each other. */
+    internal var builtInDepth: Int = 0
+
+    /** Ends in a RangeError the script can catch when little of the host's stack is left. */
+    internal fun checkNativeStack() {
+        if (!hasNativeStackSpace()) throw ScriptRuntime.rangeError("Maximum call stack size exceeded")
+    }
+
+    /**
+     * Runs a built-in function. One built-in can call the next without entering the interpreter, so
+     * this looks at the host's stack every few levels.
+     */
+    internal inline fun <T> builtIn(body: () -> T): T {
+        if (++builtInDepth % STACK_CHECK_INTERVAL == 0) enterDeepBuiltIn()
+        try {
+            return body()
+        } finally {
+            builtInDepth--
+        }
+    }
+
+    private fun enterDeepBuiltIn() {
+        if (hasNativeStackSpace()) return
+        builtInDepth--
+        checkNativeStack()
+        builtInDepth++
+    }
+
     /** Refuses another native execution entry before creating or activating its frame. */
     internal fun checkInterpreterInvocation() {
-        if (interpreterInvocationDepth >= maximumInterpreterInvocations || !hasNativeStackSpace()) {
+        if (interpreterInvocationDepth >= maximumInterpreterInvocations || !hasStackForCall(interpreterInvocationDepth)) {
             throw ScriptRuntime.rangeError("Maximum call stack size exceeded")
         }
     }
 
     internal var instructionCount: Int = 0
     internal var instructionThreshold: Int = 0
+
+    /**
+     * What the budget or the interrupt hook stopped the script with. While it is set, no script code
+     * runs: every charge throws it again, and the interpreter skips `finally` blocks.
+     */
+    internal var stop: Throwable? = null
 
     /** One entry per `"use asm"` function this context has parsed, compiled or not. */
     internal val asmDiagnostics: MutableList<io.github.yuroyami.kitejs.rhino.asm.AsmDiagnostic> = ArrayList()
@@ -424,6 +467,7 @@ public open class Context internal constructor(public val factory: ContextFactor
      */
     internal fun addInstructionCount(cost: Int) {
         if (instructionThreshold == 0) return
+        stop?.let { throw it }
         val pending = instructionCount.toLong() + cost
         if (pending >= instructionThreshold) {
             val charged = minOf(pending, Int.MAX_VALUE.toLong()).toInt()
@@ -434,6 +478,35 @@ public open class Context internal constructor(public val factory: ContextFactor
         } else {
             instructionCount = pending.toInt()
         }
+    }
+
+    /**
+     * Charges a built-in for reading or writing [units] characters, elements or the like, before it
+     * does so. An instruction stands for [UNITS_PER_INSTRUCTION] of them.
+     */
+    internal fun chargeWork(units: Long) {
+        if (instructionThreshold == 0 || units < UNITS_PER_INSTRUCTION) return
+        addInstructionCount(minOf(units / UNITS_PER_INSTRUCTION, Int.MAX_VALUE.toLong()).toInt())
+    }
+
+    internal fun chargeWork(units: Int) = chargeWork(units.toLong())
+
+    internal fun chargeWork(units: Double) = chargeWork(units.toLong())
+
+    /** Charges a built-in for a fast pass over [count] elements, each a few units of work. */
+    internal fun chargeElements(count: Long) = chargeWork(count * 4)
+
+    /** Charges step [index] of a loop over elements that can end early: one instruction for every sixteen. */
+    internal fun chargeStep(index: Int) {
+        if (index and 15 == 0) addInstructionCount(1)
+    }
+
+    internal fun chargeElements(count: Int) = chargeElements(count.toLong())
+
+    /** Charges for sorting [length] elements, which takes `length * log2(length)` comparisons. */
+    internal fun chargeSort(length: Int) {
+        if (instructionThreshold == 0 || length < 2) return
+        chargeElements(length.toLong() * (32 - length.countLeadingZeroBits()))
     }
 
     // ---- Microtasks ----------------------------------------------------------------------------
@@ -542,6 +615,14 @@ public open class Context internal constructor(public val factory: ContextFactor
 
     // ---- Compilation ---------------------------------------------------------------------------
 
+    /** Charges one instruction for each of the [length] characters of source text that a script compiles. */
+    internal fun chargeCompile(length: Int) {
+        // What the host compiles on its own is no script's work.
+        if (instructionThreshold != 0 && topCallScope != null) {
+            addInstructionCount(length)
+        }
+    }
+
     protected open fun compileImpl(
         scope: Scriptable?,
         sourceString: String,
@@ -553,6 +634,7 @@ public open class Context internal constructor(public val factory: ContextFactor
         compilationErrorReporter: ErrorReporter?,
         compilerEnvironProcessor: ((CompilerEnvirons) -> Unit)?,
     ): Any {
+        chargeCompile(sourceString.length)
         val name = sourceName ?: "unnamed script"
         // A scope is given exactly when a function is wanted.
         if (!((scope == null) xor returnFunction)) throw Kit.codeBug()
@@ -574,7 +656,7 @@ public open class Context internal constructor(public val factory: ContextFactor
 
     /** What the parser reports to the host, an early error of a later step is too: an [EvaluatorException]. */
     private inline fun <T> earlyErrorsFor(forHost: Boolean, compile: () -> T): T = try {
-        compile()
+        RecursionGuard.compiling(compile)
     } catch (e: EcmaError) {
         if (!forHost || e.name != "SyntaxError") throw e
         throw EvaluatorException(e.errorMessage, e.sourceName, e.lineNumber, e.lineSource, e.columnNumber)
@@ -710,6 +792,26 @@ public open class Context internal constructor(public val factory: ContextFactor
          * it off makes such a function run like any other, which is the same answer, only slower.
          */
         public const val FEATURE_ASM_JS: Int = 23
+
+        /** How many levels of built-in functions go by between two checks of the native stack. */
+        private const val STACK_CHECK_INTERVAL: Int = 16
+
+        /** How many characters, elements or limbs a built-in goes through for one instruction. */
+        internal const val UNITS_PER_INSTRUCTION: Int = 64
+
+        /** What normalizing one character costs, in units of [chargeWork]. */
+        internal const val NORMALIZE_UNITS: Int = 16
+
+        /** Work below this many units is not worth asking for the current context. */
+        private const val LONG_WORK: Int = 4096
+
+        /**
+         * [chargeWork] for the code that has no context at hand. It counts a unit as an element and charges only long work, so that
+         * a short string costs one comparison here.
+         */
+        internal fun chargeLongWork(units: Int) {
+            if (units >= LONG_WORK) currentContext?.chargeElements(units)
+        }
 
         public const val languageVersionProperty: String = "language version"
         public const val errorReporterProperty: String = "error reporter"

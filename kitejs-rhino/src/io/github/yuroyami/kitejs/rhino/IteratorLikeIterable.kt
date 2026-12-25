@@ -35,6 +35,7 @@ public class IteratorLikeIterable(
     override fun close() {
         if (closed) return
         closed = true
+        if (cx.stop != null) return
         val method = ScriptRuntime.getObjectPropNoWarn(target, ES6Iterator.RETURN_PROPERTY, cx, scope)
         if (method == null || Undefined.isUndefined(method)) return
         if (method !is Callable) throw ScriptRuntime.notFunctionError(target, method, ES6Iterator.RETURN_PROPERTY)

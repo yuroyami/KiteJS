@@ -188,6 +188,7 @@ public open class NativeRegExp : IdScriptableObject {
         val re = re!!
         val from = minOf(indexp[0], str.length)
         val everyLine = res.multiline && cx.languageVersion < Context.VERSION_ES6
+        cx.chargeElements(re.program.registerCount)
         val matcher = RegExpMatcher(cx, re.program, str, everyLine)
         if (!matcher.find(from, sticky)) return null
 
@@ -893,6 +894,7 @@ public open class NativeRegExp : IdScriptableObject {
                 }
                 flags = flags or flag
             }
+            cx.chargeCompile(source.length)
             val parser = RegExpParser(cx, source, flags)
             val root = try {
                 if (flat) parser.parseLiterally() else parser.parse()

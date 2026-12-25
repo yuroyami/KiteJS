@@ -243,8 +243,10 @@ public class AsyncKiteJs internal constructor(
         val job = scope.launch { outcome = runCatching { work() } }
         val owner = scope.coroutineContext[Job]
         // A failure while the reactions run has nobody waiting for it, so it goes to the handler
-        // the caller's scope names, as an uncaught failure in that scope would.
-        val handler = scope.coroutineContext[CoroutineExceptionHandler] ?: EmptyCoroutineContext
+        // the caller's scope names, as an uncaught failure in that scope would. Without one, a stop
+        // by a limit is dropped: a script can cause it, and the platform's handler may end the app.
+        val named = scope.coroutineContext[CoroutineExceptionHandler]
+        val handler = named ?: EmptyCoroutineContext
         job.invokeOnCompletion { cause ->
             val result = outcome ?: Result.failure(cause ?: CancellationException("the work never ran"))
             state.settling.launch(handler) {
@@ -256,7 +258,7 @@ public class AsyncKiteJs internal constructor(
                     try {
                         settle(result, handle)
                     } catch (e: JsEngineError) {
-                        if (!state.stopped()) throw e
+                        if (!state.stopped() && !(named == null && e.isStop)) throw e
                     } finally {
                         state.runningJob = null
                     }

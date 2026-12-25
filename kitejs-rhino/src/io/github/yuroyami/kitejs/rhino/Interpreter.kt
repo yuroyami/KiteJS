@@ -890,6 +890,10 @@ public class Interpreter : Evaluator {
                         jsThrowable = ex
                     }
                     throwable = jsThrowable ?: throw Kit.codeBug()
+                    // The host ran out of stack below this loop, which is the script's own deep recursion.
+                    if (throwable is Throwable && isHostStackOverflow(throwable)) {
+                        throwable = ScriptRuntime.rangeError("Maximum call stack size exceeded")
+                    }
 
                     // What script can see of this throwable: a catch clause, only finally blocks,
                     // or nothing at all.
@@ -897,6 +901,8 @@ public class Interpreter : Evaluator {
                     val exFinallyState = 1
                     val exNoJsState = 0
                     var exState = when {
+                        // No script code runs once the budget or the hook stopped the script.
+                        cx.stop != null -> exNoJsState
                         generatorState != null && generatorState.operation == NativeGenerator.GENERATOR_CLOSE && throwable === generatorState.value -> exFinallyState
                         throwable is JavaScriptException || throwable is EcmaError || throwable is EvaluatorException -> exCatchState
                         throwable is RuntimeException -> exFinallyState
@@ -908,7 +914,7 @@ public class Interpreter : Evaluator {
                             addInstructionCount(cx, frame, EXCEPTION_COST)
                         } catch (ex: RuntimeException) {
                             throwable = ex
-                            exState = exFinallyState
+                            exState = if (cx.stop != null) exNoJsState else exFinallyState
                         } catch (ex: Error) {
                             throwable = ex
                             exState = exNoJsState
@@ -2393,7 +2399,7 @@ public class Interpreter : Evaluator {
                     val lNum = if (lhs is Number || lhs is KBigInt) lhs else ScriptRuntime.toNumeric(lhs)
                     val rNum = if (rhs is Number || rhs is KBigInt) rhs else ScriptRuntime.toNumeric(rhs)
                     if (lNum is KBigInt && rNum is KBigInt) {
-                        stack[state.stackTop] = ScriptRuntime.checked(lNum.add(rNum))
+                        stack[state.stackTop] = ScriptRuntime.add(lNum, rNum, cx)
                     } else if (lNum is KBigInt || rNum is KBigInt) {
                         throw ScriptRuntime.typeErrorById("msg.cant.convert.to.number", "BigInt")
                     } else {
@@ -2451,6 +2457,7 @@ public class Interpreter : Evaluator {
                 frame.stack[state.stackTop] = DBL_MRK
                 frame.sDbl[state.stackTop] = if (post) d else d2
             } else {
+                ScriptRuntime.pass(bi)
                 val result = if ((incrDecrMask and Node.DECR_FLAG) == 0) ScriptRuntime.checked(bi.add(KBigInt.ONE)) else ScriptRuntime.checked(bi.subtract(KBigInt.ONE))
                 vars[state.indexReg] = result
                 frame.stack[state.stackTop] = if (post) bi else result

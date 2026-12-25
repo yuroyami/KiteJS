@@ -4,6 +4,7 @@
 
 package io.github.yuroyami.kitejs.rhino
 
+import io.github.yuroyami.kitejs.api.BigIntWork
 import io.github.yuroyami.kitejs.api.KBigInt
 import io.github.yuroyami.kitejs.api.dtoa.DecimalParser
 import io.github.yuroyami.kitejs.api.dtoa.DoubleFormatter
@@ -245,6 +246,7 @@ public object ScriptRuntime {
      * are not recognised at all.
      */
     public fun toNumber(s: String): Double {
+        Context.chargeLongWork(s.length)
         val len = s.length
 
         // Skip the leading whitespace.
@@ -433,7 +435,7 @@ public object ScriptRuntime {
     public fun bigIntToString(n: KBigInt, base: Int): String {
         if (base < 2 || base > 36) throw rangeErrorById("msg.bad.radix", base.toString())
         checkStringLength(kotlin.math.floor((n.abs().bitLength() - 1) / kotlin.math.log2(base.toDouble())))
-        return n.toString(base).also { checkStringLength(it.length.toDouble()) }
+        return n.toString(base, workOn(n)).also { checkStringLength(it.length.toDouble()) }
     }
 
     public fun toString(d: Double): String = numberToString(d, 10)
@@ -594,7 +596,7 @@ public object ScriptRuntime {
                 Undefined.isUndefined(v) -> return "undefined"
                 v is String -> return v
                 v is CharSequence -> return v.toString()
-                v is KBigInt -> return v.toString(10)
+                v is KBigInt -> return v.toString(10, workOn(v))
                 v is Number -> return numberToString(v.toDouble(), 10)
                 v is Boolean -> return v.toString()
                 isSymbol(v) -> throw typeErrorById("msg.not.a.string")
@@ -673,9 +675,9 @@ public object ScriptRuntime {
                 (x === Undefined.SCRIPTABLE_UNDEFINED && y === Undefined.instance)
         }
         when {
-            x is KBigInt -> if (y is KBigInt) return x == y
+            x is KBigInt -> if (y is KBigInt) return pass(x) == y
             x is Number -> if (y is Number && y !is KBigInt) return x.toDouble() == y.toDouble()
-            x is CharSequence -> if (y is CharSequence) return x.toString() == y.toString()
+            x is CharSequence -> if (y is CharSequence) return sameText(x, y)
             x is Boolean -> if (y is Boolean) return x == y
             x is Scriptable -> if (x is Wrapper && y is Wrapper) return x.unwrap() === y.unwrap()
             // Upstream warns about a plain Java object here. There is no Java interop in this port.
@@ -1234,7 +1236,7 @@ public object ScriptRuntime {
     /** SameValueZero: like [same], but +0 and -0 are equal. */
     public fun sameZero(x: Any?, y: Any?): Boolean {
         if (typeOf(x) != typeOf(y)) return false
-        if (x is KBigInt) return x == y
+        if (x is KBigInt) return pass(x) == y
         if (x is Number) {
             if (isNaN(x) && isNaN(y)) return true
             val dx = x.toDouble()
@@ -1441,6 +1443,7 @@ public object ScriptRuntime {
         }
         val len = longLen.toInt()
         if (len == 0) return emptyArgs
+        cx.chargeElements(len)
         return Array(len) { i ->
             val elem = ScriptableObject.getProperty(obj, i)
             if (elem === Scriptable.NOT_FOUND) Undefined.instance else elem
@@ -1708,7 +1711,7 @@ public object ScriptRuntime {
     private fun parseBigIntOrThrow(text: String, radix: Int): KBigInt {
         val digits = text.length - (text.indexOfFirst { it != '0' && it != '+' && it != '-' }).coerceAtLeast(0)
         val value = try {
-            if (exceedsBigIntBits(digits, radix)) null else KBigInt.parse(text, radix)
+            if (exceedsBigIntBits(digits, radix)) null else KBigInt.parse(text, radix, if (text.length < 1024) null else bigIntWork)
         } catch (e: ArithmeticException) {
             null
         }
@@ -1728,10 +1731,31 @@ public object ScriptRuntime {
 
     // ---- Arithmetic ----------------------------------------------------------------------------
 
+    /** Charges the budget for a long BigInt operation while it runs. */
+    private val bigIntWork = BigIntWork { limbs -> Context.getCurrentContext()?.addInstructionCount(limbs / 32 + 1) }
+
+    /** [bigIntWork] when [value] is long enough to need it. */
+    private fun workOn(value: KBigInt): BigIntWork? = if (value.bitLength() < 4096) null else bigIntWork
+
+    private fun workOn(a: KBigInt, b: KBigInt): BigIntWork? = workOn(a) ?: workOn(b)
+
+    /** Charges for one pass over the limbs of [value]. */
+    internal fun pass(value: KBigInt): KBigInt {
+        Context.chargeLongWork(value.bitLength() / 32)
+        return value
+    }
+
+    /** Whether two strings hold the same characters, which costs what reading them does. */
+    internal fun sameText(x: CharSequence, y: CharSequence): Boolean {
+        if (x.length != y.length) return false
+        Context.chargeLongWork(x.length)
+        return x.toString() == y.toString()
+    }
+
     /** The `+` operator: string concatenation when either side is a string, addition otherwise. */
     public fun add(lval: Any?, rval: Any?, cx: Context): Any? {
         if (isInt(lval) && isInt(rval)) return add(lval as Int, rval as Int)
-        if (lval is KBigInt && rval is KBigInt) return checked(lval.add(rval))
+        if (lval is KBigInt && rval is KBigInt) return checked(pass(lval).add(pass(rval)))
         if (lval is Number && lval !is KBigInt && rval is Number && rval !is KBigInt) {
             return wrapNumber(lval.toDouble() + rval.toDouble())
         }
@@ -1744,7 +1768,7 @@ public object ScriptRuntime {
         }
         val lnum = toNumeric(lprim)
         val rnum = toNumeric(rprim)
-        if (lnum is KBigInt && rnum is KBigInt) return checked(lnum.add(rnum))
+        if (lnum is KBigInt && rnum is KBigInt) return checked(pass(lnum).add(pass(rnum)))
         if (lnum is KBigInt || rnum is KBigInt) throw bigIntOperand()
         return numericToDouble(lnum) + numericToDouble(rnum)
     }
@@ -1770,7 +1794,7 @@ public object ScriptRuntime {
     }
 
     public fun subtract(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> checked(val1.subtract(val2))
+        val1 is KBigInt && val2 is KBigInt -> checked(pass(val1).subtract(pass(val2)))
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> subtract(val1 as Int, val2 as Int)
         else -> numericToDouble(val1) - numericToDouble(val2)
@@ -1779,7 +1803,7 @@ public object ScriptRuntime {
     public fun multiply(val1: Any?, val2: Any?): Any = when {
         val1 is KBigInt && val2 is KBigInt -> {
             checkBigIntBits(val1.bitLength().toDouble() + val2.bitLength() - 1)
-            checked(val1.multiply(val2))
+            checked(val1.multiply(val2, workOn(val1, val2)))
         }
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> multiply(val1 as Int, val2 as Int)
@@ -1789,7 +1813,7 @@ public object ScriptRuntime {
     public fun divide(val1: Any?, val2: Any?): Any = when {
         val1 is KBigInt && val2 is KBigInt -> {
             if (val2.isZero) throw rangeErrorById("msg.division.zero")
-            val1.divide(val2)
+            val1.divide(val2, workOn(val1, val2))
         }
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         else -> numericToDouble(val1) / numericToDouble(val2)
@@ -1798,7 +1822,7 @@ public object ScriptRuntime {
     public fun remainder(val1: Any?, val2: Any?): Any = when {
         val1 is KBigInt && val2 is KBigInt -> {
             if (val2.isZero) throw rangeErrorById("msg.division.zero")
-            val1.remainder(val2)
+            val1.remainder(val2, workOn(val1, val2))
         }
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         else -> numericToDouble(val1).rem(numericToDouble(val2))
@@ -1839,24 +1863,26 @@ public object ScriptRuntime {
         val bits = base.abs().bitLength()
         val log = if (bits <= 1023) kotlin.math.log2(base.abs().toDouble()) else bits - 1.0
         checkBigIntBits(log * exponent.toDouble())
-        return checked(base.pow(exponent.toInt()))
+        return checked(base.pow(exponent.toInt(), if (log * exponent.toDouble() < 4096) null else bigIntWork))
     }
 
     /** `value << count` or `value >> count`, where a negative [count] shifts the other way. */
     private fun bigIntShift(value: KBigInt, count: KBigInt, left: Boolean): KBigInt {
         if (value.isZero || count.isZero) return value
         if (left == (count.signum() > 0)) {
-            checkBigIntBits(value.bitLength() + count.abs().toDouble())
+            val bits = value.bitLength() + count.abs().toDouble()
+            checkBigIntBits(bits)
+            Context.chargeLongWork((bits / 32).toInt())
             return value.shiftLeft(count.abs().toInt())
         }
         if (count.abs().toDouble() >= value.bitLength()) return if (value.signum() < 0) KBigInt.ONE.negate() else KBigInt.ZERO
-        return value.shiftRight(count.abs().toInt())
+        return pass(value).shiftRight(count.abs().toInt())
     }
 
     public fun bitwiseAND(val1: Double, val2: Double): Double = (toInt32(val1) and toInt32(val2)).toDouble()
 
     public fun bitwiseAND(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> val1.and(val2)
+        val1 is KBigInt && val2 is KBigInt -> pass(val1).and(pass(val2))
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> (val1 as Int) and (val2 as Int)
         else -> (toInt32(numericToDouble(val1)) and toInt32(numericToDouble(val2))).toDouble()
@@ -1865,7 +1891,7 @@ public object ScriptRuntime {
     public fun bitwiseOR(val1: Double, val2: Double): Double = (toInt32(val1) or toInt32(val2)).toDouble()
 
     public fun bitwiseOR(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> val1.or(val2)
+        val1 is KBigInt && val2 is KBigInt -> pass(val1).or(pass(val2))
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> (val1 as Int) or (val2 as Int)
         else -> (toInt32(numericToDouble(val1)) or toInt32(numericToDouble(val2))).toDouble()
@@ -1874,7 +1900,7 @@ public object ScriptRuntime {
     public fun bitwiseXOR(val1: Double, val2: Double): Double = (toInt32(val1) xor toInt32(val2)).toDouble()
 
     public fun bitwiseXOR(val1: Any?, val2: Any?): Any = when {
-        val1 is KBigInt && val2 is KBigInt -> val1.xor(val2)
+        val1 is KBigInt && val2 is KBigInt -> pass(val1).xor(pass(val2))
         val1 is KBigInt || val2 is KBigInt -> throw bigIntOperand()
         isInt(val1) && isInt(val2) -> (val1 as Int) xor (val2 as Int)
         else -> (toInt32(numericToDouble(val1)) xor toInt32(numericToDouble(val2))).toDouble()
@@ -1899,13 +1925,13 @@ public object ScriptRuntime {
     }
 
     public fun bitwiseNOT(value: Any?): Any = when {
-        value is KBigInt -> value.not()
+        value is KBigInt -> pass(value).not()
         isInt(value) -> (value as Int).inv()
         else -> toInt32(numericToDouble(value)).inv().toDouble()
     }
 
     public fun negate(value: Any?): Any {
-        if (value is KBigInt) return value.negate()
+        if (value is KBigInt) return pass(value).negate()
         if (isInt(value)) {
             val i = value as Int
             if (i == 0) return negativeZeroObj
@@ -2040,7 +2066,7 @@ public object ScriptRuntime {
         while (true) {
             when {
                 y == null || Undefined.isUndefined(y) -> return false
-                y is CharSequence -> return x.length == y.length && x.toString() == y.toString()
+                y is CharSequence -> return sameText(x, y)
                 y is KBigInt -> {
                     val bix = try { toBigInt(x.toString()) } catch (e: EcmaError) { return false }
                     return bix == y
@@ -2101,7 +2127,7 @@ public object ScriptRuntime {
      */
     internal fun ordinaryHasInstance(cx: Context, c: Any?, o: Any?): Boolean {
         if (c !is Callable) return false
-        if (c is BoundFunction) return instanceOf(o, c.targetFunction, cx)
+        if (c is BoundFunction) return cx.builtIn { instanceOf(o, c.targetFunction, cx) }
         if (o !is Scriptable || isSymbol(o)) return false
         val proto = if (c is Scriptable) ScriptableObject.getProperty(c, "prototype") else Scriptable.NOT_FOUND
         if (proto !is Scriptable || !isObject(proto)) {
@@ -2123,7 +2149,7 @@ public object ScriptRuntime {
         val v1 = toPrimitive(val1, NumberClass)
         val v2 = toPrimitive(val2, NumberClass)
         if (v1 is CharSequence) {
-            if (v2 is CharSequence) return compareTo(v1.toString(), v2.toString(), op)
+            if (v2 is CharSequence) return compareText(v1, v2, op)
             if (v2 is KBigInt) {
                 return try { compareTo(toBigInt(v1.toString()).compareTo(v2), op) } catch (e: EcmaError) { false }
             }
@@ -2136,7 +2162,7 @@ public object ScriptRuntime {
 
     /** The numeric half, where each side is already a number or a bigint. */
     public fun compareNumeric(val1: Any?, val2: Any?, op: Int): Boolean {
-        if (val1 is KBigInt && val2 is KBigInt) return compareTo(val1.compareTo(val2), op)
+        if (val1 is KBigInt && val2 is KBigInt) return compareTo(pass(val1).compareTo(val2), op)
         if (val1 is KBigInt || val2 is KBigInt) {
             // A bigint against a double, with the infinities settled first.
             if (val1 is KBigInt) {
@@ -2155,7 +2181,10 @@ public object ScriptRuntime {
         return compareTo(numericToDouble(val1), numericToDouble(val2), op)
     }
 
-    private fun compareTo(val1: String, val2: String, op: Int): Boolean = compareTo(val1.compareTo(val2), op)
+    private fun compareText(val1: CharSequence, val2: CharSequence, op: Int): Boolean {
+        Context.chargeLongWork(minOf(val1.length, val2.length))
+        return compareTo(val1.toString().compareTo(val2.toString()), op)
+    }
 
     private fun compareTo(cmp: Int, op: Int): Boolean = when (op) {
         Token.GE -> cmp >= 0
@@ -3089,7 +3118,7 @@ public object ScriptRuntime {
     }
 
     private fun incrDecrResult(number: Any?, incrDecrMask: Int): Any = when {
-        number is KBigInt -> if ((incrDecrMask and Node.DECR_FLAG) == 0) checked(number.add(KBigInt.ONE)) else checked(number.subtract(KBigInt.ONE))
+        number is KBigInt -> if ((incrDecrMask and Node.DECR_FLAG) == 0) checked(pass(number).add(KBigInt.ONE)) else checked(pass(number).subtract(KBigInt.ONE))
         isInt(number) -> if ((incrDecrMask and Node.DECR_FLAG) == 0) (number as Int) + 1 else (number as Int) - 1
         else -> if ((incrDecrMask and Node.DECR_FLAG) == 0) toNumber(number) + 1.0 else toNumber(number) - 1.0
     }

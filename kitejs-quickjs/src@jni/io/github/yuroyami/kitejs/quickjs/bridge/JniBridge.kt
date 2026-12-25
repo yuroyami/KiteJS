@@ -146,6 +146,21 @@ internal actual fun bridgeLoaded(): Boolean = library.loaded
 
 internal actual fun currentThreadToken(): Any = Thread.currentThread()
 
+/** The references go to their queues on another thread, so this waits for one that is sure to go. */
+internal actual fun collectGarbage() {
+    val queue = ReferenceQueue<Any>()
+    val sentinel = PhantomReference(Any(), queue)
+    Runtime.getRuntime().gc()
+    try {
+        queue.remove(COLLECTION_WAIT_MILLIS)
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+    }
+    sentinel.clear()
+}
+
+private const val COLLECTION_WAIT_MILLIS = 100L
+
 internal actual class HandleCleaner actual constructor(private val release: (Int) -> Unit) {
 
     private val queue = ReferenceQueue<Any>()

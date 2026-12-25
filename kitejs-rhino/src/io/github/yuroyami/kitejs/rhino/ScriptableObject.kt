@@ -987,6 +987,7 @@ public abstract class ScriptableObject :
         }
         if (map.isEmpty()) return a
 
+        Context.chargeLongWork(map.dirtySize())
         var c = externalLen
         for (slot in map) {
             if ((getNonEnumerable || (slot.attributes and DONTENUM) == 0) &&

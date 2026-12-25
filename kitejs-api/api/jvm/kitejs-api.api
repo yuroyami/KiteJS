@@ -1,3 +1,7 @@
+public abstract interface class io/github/yuroyami/kitejs/api/BigIntWork {
+	public abstract fun did (I)V
+}
+
 public final class io/github/yuroyami/kitejs/api/BindScope {
 	public final fun method (Ljava/lang/String;ILkotlin/jvm/functions/Function2;)V
 	public static synthetic fun method$default (Lio/github/yuroyami/kitejs/api/BindScope;Ljava/lang/String;ILkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
@@ -140,6 +144,8 @@ public final class io/github/yuroyami/kitejs/api/JsEngine$DefaultImpls {
 public final class io/github/yuroyami/kitejs/api/JsEngineError : io/github/yuroyami/kitejs/api/JsException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun isStop ()Z
+	public final fun setStop (Z)V
 }
 
 public final class io/github/yuroyami/kitejs/api/JsEngineKt {
@@ -362,6 +368,7 @@ public final class io/github/yuroyami/kitejs/api/KBigInt : java/lang/Comparable 
 	public synthetic fun compareTo (Ljava/lang/Object;)I
 	public final fun compareToDouble (D)I
 	public final fun divide (Lio/github/yuroyami/kitejs/api/KBigInt;)Lio/github/yuroyami/kitejs/api/KBigInt;
+	public final fun divide (Lio/github/yuroyami/kitejs/api/KBigInt;Lio/github/yuroyami/kitejs/api/BigIntWork;)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun divideAndRemainder (Lio/github/yuroyami/kitejs/api/KBigInt;)Lkotlin/Pair;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
@@ -370,11 +377,14 @@ public final class io/github/yuroyami/kitejs/api/KBigInt : java/lang/Comparable 
 	public final fun longValueExact ()J
 	public final fun mod (Lio/github/yuroyami/kitejs/api/KBigInt;)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun multiply (Lio/github/yuroyami/kitejs/api/KBigInt;)Lio/github/yuroyami/kitejs/api/KBigInt;
+	public final fun multiply (Lio/github/yuroyami/kitejs/api/KBigInt;Lio/github/yuroyami/kitejs/api/BigIntWork;)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun negate ()Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun not ()Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun or (Lio/github/yuroyami/kitejs/api/KBigInt;)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun pow (I)Lio/github/yuroyami/kitejs/api/KBigInt;
+	public final fun pow (ILio/github/yuroyami/kitejs/api/BigIntWork;)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun remainder (Lio/github/yuroyami/kitejs/api/KBigInt;)Lio/github/yuroyami/kitejs/api/KBigInt;
+	public final fun remainder (Lio/github/yuroyami/kitejs/api/KBigInt;Lio/github/yuroyami/kitejs/api/BigIntWork;)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun shiftLeft (I)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun shiftRight (I)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun signum ()I
@@ -388,6 +398,7 @@ public final class io/github/yuroyami/kitejs/api/KBigInt : java/lang/Comparable 
 	public final fun toShort ()S
 	public fun toString ()Ljava/lang/String;
 	public final fun toString (I)Ljava/lang/String;
+	public final fun toString (ILio/github/yuroyami/kitejs/api/BigIntWork;)Ljava/lang/String;
 	public final fun xor (Lio/github/yuroyami/kitejs/api/KBigInt;)Lio/github/yuroyami/kitejs/api/KBigInt;
 }
 
@@ -398,12 +409,14 @@ public final class io/github/yuroyami/kitejs/api/KBigInt$Companion {
 	public final fun getONE ()Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun getZERO ()Lio/github/yuroyami/kitejs/api/KBigInt;
 	public final fun parse (Ljava/lang/String;I)Lio/github/yuroyami/kitejs/api/KBigInt;
+	public final fun parse (Ljava/lang/String;ILio/github/yuroyami/kitejs/api/BigIntWork;)Lio/github/yuroyami/kitejs/api/KBigInt;
 	public static synthetic fun parse$default (Lio/github/yuroyami/kitejs/api/KBigInt$Companion;Ljava/lang/String;IILjava/lang/Object;)Lio/github/yuroyami/kitejs/api/KBigInt;
 }
 
 public abstract class io/github/yuroyami/kitejs/api/KiteJs : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kitejs/api/KiteJs$Companion;
 	public fun <init> ()V
+	public abstract fun asOneCall (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public abstract fun close ()V
 	public final fun compile (Ljava/lang/String;)Lio/github/yuroyami/kitejs/api/JsScript;
 	public abstract fun compile (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kitejs/api/JsScript;
@@ -523,6 +536,13 @@ public final class io/github/yuroyami/kitejs/api/PropertyFlags {
 	public final fun getConfigurable ()Z
 	public final fun getEnumerable ()Z
 	public final fun getWritable ()Z
+}
+
+public final class io/github/yuroyami/kitejs/api/SeededHash {
+	public static final field INSTANCE Lio/github/yuroyami/kitejs/api/SeededHash;
+	public final fun of (D)I
+	public final fun of (I[I)I
+	public final fun of (Ljava/lang/String;)I
 }
 
 public final class io/github/yuroyami/kitejs/api/dtoa/Decimal {

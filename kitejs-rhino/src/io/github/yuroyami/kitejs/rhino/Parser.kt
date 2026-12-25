@@ -556,6 +556,9 @@ public class Parser(
         }
     }
 
+    /** For the recursions that a long flat expression reaches, which may be far longer than [MAX_PARSE_DEPTH]. */
+    private val recursion = RecursionGuard()
+
     /** The check of [nested], out of line so that every frame it is inlined into stays small. */
     private fun enterNested() {
         if (++parseDepth > MAX_PARSE_DEPTH ||
@@ -1554,7 +1557,7 @@ public class Parser(
             parseFunctionParams(fnNode)
             inFunctionParameters = false
             awaitContext = if (isAsync) AWAIT_OPERATOR else awaitOutsideAsync
-            val body = parseFunctionBody(type, fnNode)
+            val body = recursion.deeper { parseFunctionBody(type, fnNode) }
             fnNode.body = body
             val end = functionSourceStart + body.position + body.length
             fnNode.setRawSourceBounds(functionTextStart, end)
@@ -1689,7 +1692,7 @@ public class Parser(
             // The body of a plain arrow function takes `await` as a name even inside an async
             // function; only its parameters are the enclosing function's (ECMAScript 2017, 14.2).
             awaitContext = if (isAsync) AWAIT_OPERATOR else awaitOutsideAsync
-            val body = parseFunctionBody(FunctionNode.ARROW_FUNCTION, fnNode)
+            val body = recursion.deeper { parseFunctionBody(FunctionNode.ARROW_FUNCTION, fnNode) }
             fnNode.body = body
             val end =
                 if (body.getProp(Node.EXPRESSION_CLOSURE_PROP) != null) expressionBodyEnd
@@ -3799,7 +3802,7 @@ public class Parser(
         var pn = orExpr()
         if (matchToken(Token.NULLISH_COALESCING, true)) {
             val opPos = ts.tokenBeg
-            val rn = nullishCoalescingExpr()
+            val rn = recursion.deeper { nullishCoalescingExpr() }
 
             // Cannot immediately contain, or be contained within, an && or || operation.
             if (pn.type == Token.OR ||
@@ -3819,7 +3822,7 @@ public class Parser(
         var pn = andExpr()
         if (matchToken(Token.OR, true)) {
             val opPos = ts.tokenBeg
-            pn = InfixExpression(Token.OR, pn, orExpr(), opPos)
+            pn = InfixExpression(Token.OR, pn, recursion.deeper { orExpr() }, opPos)
         }
         return pn
     }
@@ -3828,7 +3831,7 @@ public class Parser(
         var pn = bitOrExpr()
         if (matchToken(Token.AND, true)) {
             val opPos = ts.tokenBeg
-            pn = InfixExpression(Token.AND, pn, andExpr(), opPos)
+            pn = InfixExpression(Token.AND, pn, recursion.deeper { andExpr() }, opPos)
         }
         return pn
     }
@@ -3955,7 +3958,7 @@ public class Parser(
             when (tt) {
                 Token.MUL, Token.DIV, Token.MOD -> {
                     consumeToken()
-                    pn = InfixExpression(tt, pn, expExpr(), opPos)
+                    pn = InfixExpression(tt, pn, recursion.deeper { expExpr() }, opPos)
                 }
                 else -> return pn
             }
@@ -3981,7 +3984,7 @@ public class Parser(
                         return makeErrorNode()
                     }
                     consumeToken()
-                    pn = InfixExpression(tt, pn, expExpr(), opPos)
+                    pn = InfixExpression(tt, pn, recursion.deeper { expExpr() }, opPos)
                 }
                 else -> return pn
             }

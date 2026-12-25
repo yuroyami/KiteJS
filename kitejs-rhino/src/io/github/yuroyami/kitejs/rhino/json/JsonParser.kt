@@ -12,7 +12,7 @@ import io.github.yuroyami.kitejs.rhino.Scriptable
 
 /** The strict JSON reader behind `JSON.parse`. Builds script objects and arrays as it goes. */
 @RhinoInternals
-public class JsonParser internal constructor(private val cx: Context, private val scope: Scriptable, private val recording: Boolean) {
+public class JsonParser internal constructor(internal val cx: Context, private val scope: Scriptable, private val recording: Boolean) {
 
     public constructor(cx: Context, scope: Scriptable) : this(cx, scope, false)
 
