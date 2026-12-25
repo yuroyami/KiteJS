@@ -83,9 +83,12 @@ internal class ArgumentType(private val type: KType) {
                     for (i in content.parts.indices step 2) {
                         val part = content.parts[i]
                         val plainKey = part.raw as? JsObject ?: part.toKotlin()
-                        put(if (key == null) plainKey else key.convert(part), if (whole != null) whole[plainKey] else value!!.convert(content.parts[i + 1]))
+                        put(if (key == null || key.type.classifier == Any::class && plainKey != null) plainKey else key.convert(part), if (whole != null) whole[plainKey] else value!!.convert(content.parts[i + 1]))
                     }
                 }
+            }
+            if (content.kind == ObjectContent.Kind.SET || content.kind == ObjectContent.Kind.DATE) {
+                throw typeError("expected a Map or an object with properties, got a ${if (content.kind == ObjectContent.Kind.SET) "Set" else "Date"}")
             }
             val names = if (isPlain) obj.toMap() else null
             val out = LinkedHashMap<Any?, Any?>()

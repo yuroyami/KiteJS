@@ -719,7 +719,7 @@ public abstract class ValuesContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     @Test
     public fun toKotlinLeavesTheHandleOfWhatHasNoKotlinForm(): TestResult = withEngine { js ->
         for (source in listOf("new Error('boom')", "new TypeError('x')", "/x/g", "Promise.resolve(1)", "new WeakMap()", "new WeakSet()",
-            "new WeakRef({})", "(function* () {})()", "[][Symbol.iterator]()", "new Map().keys()")) {
+            "new WeakRef({})", "(function* () {})()", "[][Symbol.iterator]()", "new Map().keys()", "[1].values().map(x => x)", "Iterator.from({ next() {} })")) {
             assertIs<JsObject>(js.evaluate(source).toKotlin(), source)
         }
         assertEquals("boom", (js.evaluate("({ e: new Error('boom') })").toKotlin() as Map<*, *>)["e"].let { it as JsObject }["message"].asString())
@@ -774,6 +774,11 @@ public abstract class ValuesContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         assertFailsWith<JsError> { js.evaluate("new Date(NaN)").convertTo<Instant>() }
         assertFailsWith<JsError> { js.evaluate("3").convertTo<Instant>() }
         assertEquals(mapOf(1 to "a"), js.evaluate("new Map([[1, 'a']])").convertTo<Map<Int, String>>())
+        assertEquals(2, js.evaluate("new Map([[{}, 1], [{}, 2]])").convertTo<Map<Any, Int>>().size)
+        assertEquals(2, js.evaluate("new Map([[{}, 1], [{}, 2]])").convertTo<Map<Any?, Any?>>().size)
+        for (other in listOf("new Set([1])", "new Date(0)")) {
+            assertFailsWith<JsError>(other) { js.evaluate(other).convertTo<Map<String, Any?>>() }
+        }
         assertEquals(mapOf<String, Any?>("a" to listOf(1.0)), js.evaluate("new Map([['a', [1]]])").convertTo<Map<String, Any?>>())
         assertEquals(setOf(1, 2), js.evaluate("new Set([1, 2])").convertTo<Set<Int>>())
         assertEquals(listOf<Any?>("x"), js.evaluate("new Set(['x'])").convertTo<List<Any?>>())

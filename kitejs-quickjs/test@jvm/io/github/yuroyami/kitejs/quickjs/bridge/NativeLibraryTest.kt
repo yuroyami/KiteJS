@@ -122,6 +122,8 @@ class NativeLibraryTest {
         assertFalse(isMusl("x86_64", maps, lib))
         maps.writeText("7f00-7f01 r-xp 00000000 08:01 1 /lib/ld-musl-x86_64.so.1\n")
         assertTrue(isMusl("x86_64", maps, lib))
+        maps.writeText("7f00-7f01 r-xp 00000000 08:01 1 /usr/lib/libc.so\n")
+        assertTrue(isMusl("x86_64", maps, lib))
         // Without /proc, the file says.
         assertTrue(isMusl("x86_64", File(root, "none"), lib))
         assertFalse(isMusl("aarch64", File(root, "none"), lib))

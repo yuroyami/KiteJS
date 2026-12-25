@@ -86,7 +86,11 @@ public abstract class JsObject @InternalKiteJsApi constructor() {
      */
     public open fun toByteArrayOrNull(): ByteArray? = null
 
-    /** A plain Kotlin map, all the way down. Cycles come back as the [JsObject] that closed them. */
+    /**
+     * The object's own enumerable properties as a plain Kotlin map, all the way down. Cycles come
+     * back as the [JsObject] that closed them. What a `Map` holds is no property, so read one with
+     * [JsValue.toKotlin].
+     */
     @Suppress("UNCHECKED_CAST")
     @Throws(JsException::class)
     public fun toMap(): Map<String, Any?> = Converters.toKotlinMap(this, HashSet()) as Map<String, Any?>

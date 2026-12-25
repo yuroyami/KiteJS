@@ -23,13 +23,14 @@ int main(void)
 {
     static const char *const lines[] = {
         "x.p(1,'k',y[2]);\n", "f(a,b,c.d,1+2);\n", "if(q)z=w+1-u*2;\n", "{let a=1;(()=>a)}\n",
+        "for(let i=0;i<1;i++){f(i)}\n", "for(let k in o){f(k)}\n", "try{f()}catch(e){g(e)}\n",
     };
     uint16_t file[] = { 't' };
     int stopped = 0, wrong = 0;
 
     kite_set_host(host_call, host_interrupt, host_now, host_tz_offset);
     for (size_t kind = 0; kind < sizeof(lines) / sizeof(*lines); kind++) {
-        uint16_t *source = malloc(LINES * 20 * sizeof(*source));
+        uint16_t *source = malloc(LINES * 32 * sizeof(*source));
         int32_t length = 0;
         for (int i = 0; i < LINES; i++) {
             for (const char *c = lines[kind]; *c; c++)

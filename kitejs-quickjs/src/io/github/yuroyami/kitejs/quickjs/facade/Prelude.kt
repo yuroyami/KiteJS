@@ -220,10 +220,14 @@ internal const val PRELUDE: String = """
     var textOf = function (o) {
         try { return String_(o); } catch (e) { return '[object ' + classOf(o) + ']'; }
     };
-    var classOf = function (o) { return o instanceof Error_ ? 'Error' : o instanceof RegExp_ ? 'RegExp' : 'Object'; };
+    // A script can put a proxy in the prototype chain, or a Symbol.hasInstance on Error, that throws.
+    var isError = function (o) { try { return o instanceof Error_; } catch (e) { return false; } };
+    var isText = function (o) { try { return isError(o) || o instanceof RegExp_; } catch (e) { return false; } };
+    var classOf = function (o) { return isError(o) ? 'Error' : contentKind(o) === OPAQUE && isText(o) ? 'RegExp' : 'Object'; };
     // The numbers of QuickJsBridge.TYPE_*.
     var MAP = 12, SET = 13, BOXED = 14, OPAQUE = 15;
-    var inspect = function (v, path) {
+    // k is the key that v came from. rawJson says that v came from a toJSON, which is asked once.
+    var inspect = function (v, path, k, rawJson) {
         if (v === null) return 'null';
         if (v === undefined) return 'undefined';
         if (typeof v === 'string') return stringify(v);
@@ -233,17 +237,18 @@ internal const val PRELUDE: String = """
             return stringify('function ' + (typeof name === 'string' ? name : '') + '() {...}');
         }
         if (typeof v !== 'object') return formatString(v);
+        if (rawJson && path[path.length - 1] === v) return inspectProperties(v, path, k, true);
         for (var i = 0; i < path.length; i++) if (path[i] === v) return '[Circular]';
         // The host's bridge tells the built-in classes apart, which a script cannot disguise.
         var kind = contentKind(v);
         if (kind === BOXED) return inspect(helpers.boxedContent(v)[0], path);
-        if (kind === OPAQUE && (v instanceof Error_ || v instanceof RegExp_)) return textOf(v);
+        if (kind === OPAQUE && isText(v)) return textOf(v);
         if (path.length >= MAX_DEPTH) return kind === 7 ? '[Array]' : '[Object]';
         add(path, v);
         var out;
         if (kind === MAP) out = inspectParts('Map(', helpers.mapContent(v), 2, path);
         else if (kind === SET) out = inspectParts('Set(', helpers.setContent(v), 1, path);
-        else out = inspectProperties(v, path);
+        else out = inspectProperties(v, path, k, rawJson);
         path.length--;
         return out;
     };
@@ -264,21 +269,21 @@ internal const val PRELUDE: String = """
     var inspectRead = function (o, k, path) {
         var v;
         try { v = o[k]; } catch (e) { return threw(e); }
-        return inspect(v, path);
+        return inspect(v, path, k);
     };
     var threw = function (e) {
         return '[Threw ' + (e !== null && (typeof e === 'object' || typeof e === 'function') ? textOf(e) : formatString(e)) + ']';
     };
-    var inspectProperties = function (o, path) {
+    var inspectProperties = function (o, path, k, rawJson) {
         var names, json, hasJson, length = -1;
         try {
-            var toJSON = o.toJSON;
+            var toJSON = rawJson ? undefined : o.toJSON;
             hasJson = typeof toJSON === 'function';
-            if (hasJson) json = apply(toJSON, o, ['']);
+            if (hasJson) json = apply(toJSON, o, [k === undefined ? '' : String_(k)]);
             else if (isArray(o)) length = o.length;
             else names = keys(o);
         } catch (e) { return threw(e); }
-        if (hasJson) return inspect(json, path);
+        if (hasJson) return inspect(json, path, k, true);
         if (length >= 0) return inspectList(o, length, path);
         var out = '{';
         for (var i = 0; i < names.length; i++) {
@@ -287,7 +292,11 @@ internal const val PRELUDE: String = """
         return out + '}';
     };
     var formatObj = function (arg) {
-        if (arg instanceof Error_) return String_(arg) + '\n' + arg.stack;
+        if (arg !== null && typeof arg === 'object' && contentKind(arg) === OPAQUE && isError(arg)) {
+            var stack;
+            try { stack = String_(arg.stack); } catch (e) { stack = ''; }
+            return textOf(arg) + '\n' + stack;
+        }
         return inspect(arg, []);
     };
     var format = function (args) {

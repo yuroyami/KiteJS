@@ -3,11 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 @file:JvmName("HostBinding")
+@file:OptIn(ExperimentalObjCRefinement::class)
 
 package io.github.yuroyami.kitejs.api
 
 import kotlin.jvm.JvmName
 import kotlin.jvm.JvmOverloads
+import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.native.HiddenFromObjC
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
 import kotlin.reflect.KType
@@ -113,7 +116,7 @@ public fun JsObject.method(
     flags: PropertyFlags = PropertyFlags(enumerable = false),
     body: (self: JsValue, args: List<JsValue>) -> Any?,
 ): JsFunction {
-    val fn = engine.newFunction("[${key.description ?: ""}]", arity, body)
+    val fn = engine.newFunction(key.description?.let { "[$it]" }.orEmpty(), arity, body)
     defineValue(key, fn, flags)
     return fn
 }
@@ -198,6 +201,7 @@ public class BindScope<T : Any> internal constructor(private val obj: JsObject, 
      * rules of [convertTo], and a value that has no such form is a `TypeError` in the script. When
      * the rules have nothing for [V], such as a class of your own, a script can only read it.
      */
+    @HiddenFromObjC
     public inline fun <reified V> property(name: String, prop: KMutableProperty1<T, V>) {
         writableProperty(name, typeOf<V>(), { prop.get(it) }) { target, value -> prop.set(target, value as V) }
     }
@@ -256,6 +260,7 @@ public fun <T : Any> JsObject.bind(name: String, instance: T, build: BindScope<T
  * A nullable [T] is null for `null` and `undefined`. A type that is not in the table throws a
  * [JsEngineError] that names it.
  */
+@HiddenFromObjC
 @Throws(JsException::class)
 public inline fun <reified T> JsValue.convertTo(): T = convertTo(typeOf<T>()) as T
 
@@ -267,6 +272,7 @@ internal fun JsValue.convertTo(type: KType): Any? = ArgumentType(type).convert(t
  * [convertTo]. A missing argument is `undefined`. When one cannot be converted, the script gets the
  * error and can catch it. A type that no value can be converted to is refused here, with a [JsEngineError].
  */
+@HiddenFromObjC
 @JvmName("typedFunction")
 @Throws(JsException::class)
 public inline fun <reified A, reified R> JsObject.function(
@@ -275,6 +281,7 @@ public inline fun <reified A, reified R> JsObject.function(
 ): JsFunction = typedFunction(name, listOf(typeOf<A>())) { args -> body(args[0] as A) }
 
 /** A two-argument host function. */
+@HiddenFromObjC
 @Throws(JsException::class)
 public inline fun <reified A, reified B, reified R> JsObject.function(
     name: String,
@@ -282,6 +289,7 @@ public inline fun <reified A, reified B, reified R> JsObject.function(
 ): JsFunction = typedFunction(name, listOf(typeOf<A>(), typeOf<B>())) { args -> body(args[0] as A, args[1] as B) }
 
 /** A three-argument host function. */
+@HiddenFromObjC
 @Throws(JsException::class)
 public inline fun <reified A, reified B, reified C, reified R> JsObject.function(
     name: String,

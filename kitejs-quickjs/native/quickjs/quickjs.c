@@ -22850,6 +22850,7 @@ typedef struct JSFunctionDef {
     int home_object_var_idx;
 
     int scope_level;    /* index into fd->scopes if the current lexical scope */
+    int failed_scopes;  /* KiteJS: scopes that push_scope() had no memory for, and pop_scope() skips */
     int scope_first;    /* index into vd->vars of first lexically scoped variable */
     int scope_size;     /* allocated size of fd->scopes array */
     int scope_count;    /* number of entries used in the fd->scopes array */
@@ -22945,6 +22946,8 @@ typedef struct JSParseState {
     const uint8_t *line_start; /* first character of the current line */
     const uint8_t *eol;  // most recently seen end-of-line character
     const uint8_t *mark; // first token character, invariant: eol < mark
+    const uint8_t *col_eol, *col_mark; // KiteJS: what js_parse_col() counted last, and where
+    int col_num_at_mark;
 
     /* current function code */
     JSFunctionDef *cur_func;
@@ -23088,6 +23091,34 @@ static void __attribute((unused)) dump_token(JSParseState *s,
     }
 }
 
+/* KiteJS: the UTF-16 units of the UTF-8 text from p to end, which a source map counts in */
+static int js_utf16_units(const uint8_t *p, const uint8_t *end)
+{
+    int n = 0;
+    for(; p < end; p++)
+        n += (*p & 0xc0) == 0x80 ? 0 : *p < 0xf0 ? 1 : 2;
+    return n;
+}
+
+/* KiteJS: the column of p, from 1, in the line that starts after s->eol. It goes on from the last
+   answer in either direction, so a line of a megabyte costs no more than its length. */
+static int js_parse_col(JSParseState *s, const uint8_t *p)
+{
+    if (s->col_eol != s->eol || !s->col_mark) {
+        s->col_eol = s->eol;
+        s->col_mark = s->eol + 1;
+        s->col_num_at_mark = 1;
+    }
+    if (p > s->col_mark)
+        s->col_num_at_mark += js_utf16_units(s->col_mark, p);
+    else if (p > s->eol)
+        s->col_num_at_mark -= js_utf16_units(p, s->col_mark);
+    else
+        return 1;
+    s->col_mark = p;
+    return s->col_num_at_mark;
+}
+
 int JS_PRINTF_FORMAT_ATTR(2, 3) js_parse_error(JSParseState *s, JS_PRINTF_FORMAT const char *fmt, ...)
 {
     JSContext *ctx = s->ctx;
@@ -23109,7 +23140,7 @@ int JS_PRINTF_FORMAT_ATTR(2, 3) js_parse_error(JSParseState *s, JS_PRINTF_FORMAT
     // s->col_num isn't updated while scanning tokens
     int err_col_num = s->token.col_num;
     if (s->token.ptr && s->token.ptr >= s->token.line_start)
-        err_col_num = (int)(s->token.ptr - s->token.line_start) + 1;
+        err_col_num = js_utf16_units(s->token.line_start, s->token.ptr) + 1;
     /* KiteJS: when the host compiles, the stack is where it reads the position, so a script's
        Error.stackTraceLimit and Error.prepareStackTrace stay out of it */
     if (!ctx->rt->current_stack_frame || ctx->rt->kite_host_compiles) {
@@ -23853,7 +23884,7 @@ static __exception int next_token(JSParseState *s)
             if (JS_VALUE_IS_NAN(ret) ||
                 lre_js_is_ident_next(utf8_decode(p, &p1))) {
                 JS_FreeValue(s->ctx, ret);
-                s->col_num = max_int(1, s->mark - s->eol);
+                s->col_num = js_parse_col(s, s->mark);
                 js_parse_error(s, "invalid number literal");
                 goto fail;
             }
@@ -24073,7 +24104,7 @@ static __exception int next_token(JSParseState *s)
         p++;
         break;
     }
-    s->token.col_num = max_int(1, s->mark - s->eol);
+    s->token.col_num = js_parse_col(s, s->mark);
     s->buf_ptr = p;
 
     //    dump_token(s, &s->token);
@@ -24894,6 +24925,14 @@ static int find_lexical_decl(JSContext *ctx, JSFunctionDef *fd, JSAtom name,
     return -1;
 }
 
+/* KiteJS: most callers go on after a failure, so the compile is made to fail here. */
+static int push_scope_failed(JSFunctionDef *fd)
+{
+    fd->failed_scopes++;
+    dbuf_set_error(&fd->byte_code);
+    return -1;
+}
+
 static int push_scope(JSParseState *s) {
     if (s->cur_func) {
         JSFunctionDef *fd = s->cur_func;
@@ -24907,12 +24946,12 @@ static int push_scope(JSParseState *s) {
             if (fd->scopes == fd->def_scope_array) {
                 new_buf = js_realloc(s->ctx, NULL, new_size * sizeof(*fd->scopes));
                 if (!new_buf)
-                    return -1;
+                    return push_scope_failed(fd);
                 memcpy(new_buf, fd->scopes, fd->scope_count * sizeof(*fd->scopes));
             } else {
                 new_buf = js_realloc(s->ctx, fd->scopes, new_size * sizeof(*fd->scopes));
                 if (!new_buf)
-                    return -1;
+                    return push_scope_failed(fd);
             }
             fd->scopes = new_buf;
             fd->scope_size = new_size;
@@ -24947,6 +24986,10 @@ static void pop_scope(JSParseState *s) {
         /* disable scoped variables */
         JSFunctionDef *fd = s->cur_func;
         int scope = fd->scope_level;
+        if (fd->failed_scopes > 0) {
+            fd->failed_scopes--;
+            return;
+        }
         emit_op(s, OP_leave_scope);
         emit_u16(s, scope);
         fd->scope_level = fd->scopes[scope].parent;
@@ -27769,7 +27812,7 @@ static __exception int js_parse_postfix_expr(JSParseState *s, int parse_flags)
             JSAtom name;
             int identifier_line_num = s->token.line_num;
             int identifier_col_num =
-                (int)(s->token.ptr - s->line_start) + 1;
+                js_parse_col(s, s->token.ptr);
             if (s->token.u.ident.is_reserved) {
                 return js_parse_error_reserved_identifier(s);
             }
@@ -29833,8 +29876,10 @@ static __exception int js_parse_for_in_of(JSParseState *s, int label_name,
         int chunk_size = pos_expr - pos_next;
         int offset = bc->size - pos_next;
         int i;
-        if (dbuf_claim(bc, chunk_size))
+        if (dbuf_claim(bc, chunk_size)) {
+            JS_ThrowOutOfMemory(s->ctx);
             return -1;
+        }
         dbuf_put(bc, bc->buf + pos_next, chunk_size);
         memset(bc->buf + pos_next, OP_nop, chunk_size);
         /* `next` part ends with a goto */
@@ -30353,8 +30398,10 @@ static __exception int js_parse_statement_or_decl(JSParseState *s,
                 int chunk_size = pos_body - pos_cont;
                 int offset = bc->size - pos_cont;
                 int i;
-                if (dbuf_claim(bc, chunk_size))
+                if (dbuf_claim(bc, chunk_size)) {
+                    JS_ThrowOutOfMemory(s->ctx);
                     return -1;
+                }
                 dbuf_put(bc, bc->buf + pos_cont, chunk_size);
                 memset(bc->buf + pos_cont, OP_nop, chunk_size);
                 /* increment part ends with a goto */
@@ -39029,7 +39076,7 @@ static void js_parse_init(JSContext *ctx, JSParseState *s,
     s->buf_end = s->buf_ptr + input_len;
     s->line_start = s->buf_ptr;
     s->mark = s->buf_ptr + min_int(1, input_len);
-    s->eol = s->buf_ptr;
+    s->eol = s->buf_ptr - 1; /* KiteJS: upstream's columns in the first line were one too low */
     s->token.val = ' ';
     s->token.line_num = 1;
     s->token.col_num = 1;
@@ -53923,14 +53970,26 @@ static int js_proxy_delete_property(JSContext *ctx, JSValueConst obj,
 }
 
 /* return the index of the property or -1 if not found */
-static int find_prop_key(const JSPropertyEnum *tab, int n, JSAtom atom)
+/* KiteJS: a binary search in the keys ordered by atom. Upstream's scan of all keys for each key took
+   minutes on a million of them, and nothing could stop it. */
+static int find_prop_key(const JSPropertyEnum *tab, const uint32_t *order, uint32_t n, JSAtom atom)
 {
-    int i;
-    for(i = 0; i < n; i++) {
-        if (tab[i].atom == atom)
-            return i;
+    uint32_t lo = 0, hi = n;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if (tab[order[mid]].atom < atom)
+            lo = mid + 1;
+        else
+            hi = mid;
     }
-    return -1;
+    return lo < n && tab[order[lo]].atom == atom ? (int)order[lo] : -1;
+}
+
+static int prop_key_cmp(const void *a, const void *b, void *opaque)
+{
+    const JSPropertyEnum *tab = opaque;
+    JSAtom atom1 = tab[*(const uint32_t *)a].atom, atom2 = tab[*(const uint32_t *)b].atom;
+    return (atom1 > atom2) - (atom1 < atom2);
 }
 
 static int js_proxy_get_own_property_names(JSContext *ctx,
@@ -53942,6 +54001,7 @@ static int js_proxy_get_own_property_names(JSContext *ctx,
     JSValue method, prop_array, val;
     uint32_t len, target_len, tab_size, i, len2;
     JSPropertyEnum *tab, *tab2;
+    uint32_t *order;
     JSAtom atom;
     int res, is_extensible, idx;
 
@@ -53967,9 +54027,12 @@ static int js_proxy_get_own_property_names(JSContext *ctx,
     tab_size = 0;
     tab2 = NULL;
     len2 = 0;
+    order = NULL;
     if (js_get_length32(ctx, &target_len, prop_array))
         goto fail;
     for(i = 0; i < target_len; i++) {
+        if (js_poll_interrupts(ctx))
+            goto fail;
         val = JS_GetPropertyUint32(ctx, prop_array, i);
         if (JS_IsException(val))
             goto fail;
@@ -54004,10 +54067,15 @@ static int js_proxy_get_own_property_names(JSContext *ctx,
         len++;
     }
 
-    /* check duplicate properties (XXX: inefficient, could store the
-     * properties an a temporary object to use the hash) */
+    /* check duplicate properties */
+    order = js_malloc(ctx, sizeof(order[0]) * max_uint32(len, 1));
+    if (!order)
+        goto fail;
+    for(i = 0; i < len; i++)
+        order[i] = i;
+    rqsort(order, len, sizeof(order[0]), prop_key_cmp, tab);
     for(i = 1; i < len; i++) {
-        if (find_prop_key(tab, i, tab[i].atom) >= 0) {
+        if (tab[order[i - 1]].atom == tab[order[i]].atom) {
             JS_ThrowTypeError(ctx, "proxy: duplicate property");
             goto fail;
         }
@@ -54038,7 +54106,7 @@ static int js_proxy_get_own_property_names(JSContext *ctx,
                 goto fail;
             if (res) {  /* safety, property should be found */
                 if (!(desc_flags & JS_PROP_CONFIGURABLE) || !is_extensible) {
-                    idx = find_prop_key(tab, len, tab2[i].atom);
+                    idx = find_prop_key(tab, order, len, tab2[i].atom);
                     if (idx < 0) {
                         JS_ThrowTypeError(ctx, "proxy: target property must be present in proxy ownKeys");
                         goto fail;
@@ -54060,12 +54128,14 @@ static int js_proxy_get_own_property_names(JSContext *ctx,
         }
     }
 
+    js_free(ctx, order);
     js_free_prop_enum(ctx, tab2, len2);
     JS_FreeValue(ctx, prop_array);
     *ptab = tab;
     *plen = len;
     return 0;
  fail:
+    js_free(ctx, order);
     js_free_prop_enum(ctx, tab2, len2);
     js_free_prop_enum(ctx, tab, len);
     JS_FreeValue(ctx, prop_array);

@@ -153,6 +153,8 @@ internal class RhinoKiteJs private constructor(
 
     override fun wellKnownSymbol(name: String): JsSymbol = RhinoSymbol(this, when (name) {
         "iterator" -> SymbolKey.ITERATOR
+        "dispose" -> SymbolKey.DISPOSE
+        "asyncDispose" -> SymbolKey.ASYNC_DISPOSE
         "asyncIterator" -> SymbolKey.ASYNC_ITERATOR
         "toPrimitive" -> SymbolKey.TO_PRIMITIVE
         "toStringTag" -> SymbolKey.TO_STRING_TAG

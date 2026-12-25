@@ -4,6 +4,8 @@
 
 package io.github.yuroyami.kitejs.testkit
 
+import io.github.yuroyami.kitejs.api.obj
+import io.github.yuroyami.kitejs.api.accessor
 import kotlin.test.assertNotNull
 import io.github.yuroyami.kitejs.api.JsArray
 import io.github.yuroyami.kitejs.api.property
@@ -464,7 +466,18 @@ public abstract class HandlesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
         assertEquals("ab", js.evaluate("var t = ''; for (const row of rows) t += row; t").asString())
         assertEquals("[object Rows]", js.evaluate("String(rows)").asString())
         assertEquals("[Symbol.iterator]false", js.evaluate("rows[Symbol.iterator].name + rows[Symbol.isConcatSpreadable]").asString())
-        assertEquals("get [Symbol.toStringTag]", js.evaluate("'get ' + Object.getOwnPropertyDescriptor(rows, Symbol.toStringTag).get.name.replace('get ', '')").asString())
+        assertEquals("get [Symbol.toStringTag]", js.evaluate("Object.getOwnPropertyDescriptor(rows, Symbol.toStringTag).get.name").asString())
+    }
+
+    @Test
+    public fun aHostAccessorIsNamedAsAScriptsIs(): TestResult = withEngine { js ->
+        val o = js.global.obj("o")
+        o.accessor("x", read = { 1 }, write = {})
+        o.method(js.evaluate("Symbol()").asSymbol()) { _, _ -> null }
+        assertEquals("get x,set x", js.evaluate("var d = Object.getOwnPropertyDescriptor(o, 'x'); d.get.name + ',' + d.set.name").asString())
+        assertEquals("[]", js.evaluate("JSON.stringify(Object.getOwnPropertySymbols(o).map(s => o[s].name).filter(n => n))").asString())
+        assertEquals(js.evaluate("Symbol.dispose").asSymbol(), js.symbols.dispose)
+        assertEquals(js.evaluate("Symbol.asyncDispose").asSymbol(), js.symbols.asyncDispose)
     }
 
     @Test

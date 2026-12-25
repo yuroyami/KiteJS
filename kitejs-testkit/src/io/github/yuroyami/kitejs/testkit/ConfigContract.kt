@@ -230,6 +230,24 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     }
 
     @Test
+    public fun printingAnErrorNeverThrows(): TestResult = test {
+        val lines = mutableListOf<String>()
+        open { console = ConsolePrinters.of { _, text -> lines += text } }.use { js ->
+            for (broken in listOf(
+                "Object.defineProperty(new Error('x'), 'message', { get() { throw 1 } })",
+                "Object.defineProperty(new Error('x'), 'stack', { get() { throw 1 } })",
+                "Object.assign(new Error('x'), { toString() { throw 1 } })",
+                "(() => { var r = Proxy.revocable({}, {}); r.revoke(); return r.proxy })()",
+                "(() => { Error.prototype.toString = null; return new Error('y') })()",
+            )) {
+                lines.clear()
+                assertEquals("done", js.evaluate("console.log($broken); 'done'").asString(), broken)
+                assertEquals(1, lines.size, broken)
+            }
+        }
+    }
+
+    @Test
     public fun anErrorKeepsItsMessageUnderAFrozenPrototype(): TestResult = withEngine { js ->
         js.evaluate("Object.freeze(Error.prototype); Object.freeze(TypeError.prototype); Object.freeze(AggregateError.prototype)")
         assertEquals("a b c", js.evaluate("[new Error('a'), new TypeError('b'), new AggregateError([], 'c')].map(e => e.message).join(' ')").asString())
@@ -321,6 +339,7 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
             "new Uint8Array({ length: 3e7 })",
             "new Uint8Array(3e7).set({ length: 3e7 })",
             "Uint8Array.from({ length: 3e7 })",
+            "Reflect.ownKeys(new Proxy({}, { ownKeys: () => new Array(3e7).fill('a') }))",
         )) {
             var asked = 0
             open { interruptWhen = { ++asked > 2 } }.use { js ->
@@ -429,6 +448,13 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
                 "new Proxy([1, 2], {})" to "[1,2]",
                 "new Proxy({ a: 1 }, {})" to "{\"a\":1}",
                 "(() => { var r = Proxy.revocable({}, {}); r.revoke(); return [r.proxy, 1].length })()" to "2",
+                "{ a: 1, toJSON() { return this } }" to "{\"a\":1,\"toJSON\":\"function toJSON() {...}\"}",
+                "new (class P { constructor() { this.a = 1 } toJSON() { return this } })" to "{\"a\":1}",
+                "{ a: 1, toJSON() { return Object.assign({}, this) } }" to "{\"a\":1,\"toJSON\":\"function toJSON() {...}\"}",
+                "{ a: { toJSON(k) { return 'key:' + k } } }" to "{\"a\":\"key:a\"}",
+                "(() => { var o = {}; o.toJSON = () => [o]; return o })()" to "[\"[Circular]\"]".replace("\"", ""),
+                "(() => { var r = Proxy.revocable(function () {}, {}); r.revoke(); return r.proxy })()" to "\"function () {...}\"",
+                "new Proxy({}, { getPrototypeOf() { throw 7 } })" to "{}",
                 "Object.create(null)" to "{}",
                 "Object.create(Map.prototype)" to "{}",
                 "Promise.resolve(1)" to "{}",

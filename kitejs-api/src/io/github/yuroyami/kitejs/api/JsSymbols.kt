@@ -50,6 +50,12 @@ public class JsSymbols internal constructor(private val js: KiteJs) {
     /** `Symbol.search`, which `String.prototype.search` calls. */
     public val search: JsSymbol get() = of("search")
 
+    /** `Symbol.dispose`, the method that a `using` declaration calls. */
+    public val dispose: JsSymbol get() = of("dispose")
+
+    /** `Symbol.asyncDispose`, the method that an `await using` declaration calls. */
+    public val asyncDispose: JsSymbol get() = of("asyncDispose")
+
     /** `Symbol.split`, which `String.prototype.split` calls. */
     public val split: JsSymbol get() = of("split")
 }

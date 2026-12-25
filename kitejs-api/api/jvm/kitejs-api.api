@@ -261,7 +261,9 @@ public abstract class io/github/yuroyami/kitejs/api/JsSymbol {
 }
 
 public final class io/github/yuroyami/kitejs/api/JsSymbols {
+	public final fun getAsyncDispose ()Lio/github/yuroyami/kitejs/api/JsSymbol;
 	public final fun getAsyncIterator ()Lio/github/yuroyami/kitejs/api/JsSymbol;
+	public final fun getDispose ()Lio/github/yuroyami/kitejs/api/JsSymbol;
 	public final fun getHasInstance ()Lio/github/yuroyami/kitejs/api/JsSymbol;
 	public final fun getIterator ()Lio/github/yuroyami/kitejs/api/JsSymbol;
 	public final fun getMatch ()Lio/github/yuroyami/kitejs/api/JsSymbol;

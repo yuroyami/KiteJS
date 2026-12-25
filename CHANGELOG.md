@@ -168,6 +168,9 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - The interrupt hook and a budget of time stop a regular expression whose matches are each short, and a typed array made from an object with a large length. After a stop, the modules that waited for the same module do not run, and the error names the module that ran.
 - `Reflect.set`, `Reflect.deleteProperty` and `Reflect.setPrototypeOf` answer false for a sealed built-in of Rhino, and `sealBuiltins` on QuickJS reaches the properties under a symbol. An error keeps its message on Rhino when a script froze `Error.prototype`.
 - An `AsyncKiteJs` on `Dispatchers.Unconfined` can be closed. On JavaScript and Wasm, `close()` releases the engine in a later turn, so open the next Rhino engine after `closeAndJoin()`.
+- `memoryLimit` on QuickJS stops a compile that runs out of memory in a block. It could read outside its memory and end the process.
+- Columns of QuickJS count UTF-16 units, as a source map does, and are right in the first line of a source, where they were one too low.
+- A `toJSON` that answers its own object prints in `console.log`, an error or a proxy that throws when it is read prints too, and an iterator helper stays a `JsObject` in `toKotlin()` on Rhino.
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0.

@@ -52,7 +52,7 @@ fun buildJniLibraries(
 
 /** Whether the C library of this Linux is musl, as the loader in src@jni tells. */
 private fun isMusl(): Boolean =
-    Path("/proc/self/maps").let { it.exists() && "ld-musl-" in it.readText() }
+    Path("/proc/self/maps").let { maps -> maps.exists() && maps.readText().let { "ld-musl-" in it || "/libc.so\n" in it } }
 
 /** Builds the JNI library for the machine the build runs on, in the same layout as [buildJniLibraries]. */
 @OptIn(kotlin.io.path.ExperimentalPathApi::class)

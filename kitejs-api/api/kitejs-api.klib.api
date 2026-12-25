@@ -325,8 +325,12 @@ final class io.github.yuroyami.kitejs.api/JsStackFrame { // io.github.yuroyami.k
 }
 
 final class io.github.yuroyami.kitejs.api/JsSymbols { // io.github.yuroyami.kitejs.api/JsSymbols|null[0]
+    final val asyncDispose // io.github.yuroyami.kitejs.api/JsSymbols.asyncDispose|{}asyncDispose[0]
+        final fun <get-asyncDispose>(): io.github.yuroyami.kitejs.api/JsSymbol // io.github.yuroyami.kitejs.api/JsSymbols.asyncDispose.<get-asyncDispose>|<get-asyncDispose>(){}[0]
     final val asyncIterator // io.github.yuroyami.kitejs.api/JsSymbols.asyncIterator|{}asyncIterator[0]
         final fun <get-asyncIterator>(): io.github.yuroyami.kitejs.api/JsSymbol // io.github.yuroyami.kitejs.api/JsSymbols.asyncIterator.<get-asyncIterator>|<get-asyncIterator>(){}[0]
+    final val dispose // io.github.yuroyami.kitejs.api/JsSymbols.dispose|{}dispose[0]
+        final fun <get-dispose>(): io.github.yuroyami.kitejs.api/JsSymbol // io.github.yuroyami.kitejs.api/JsSymbols.dispose.<get-dispose>|<get-dispose>(){}[0]
     final val hasInstance // io.github.yuroyami.kitejs.api/JsSymbols.hasInstance|{}hasInstance[0]
         final fun <get-hasInstance>(): io.github.yuroyami.kitejs.api/JsSymbol // io.github.yuroyami.kitejs.api/JsSymbols.hasInstance.<get-hasInstance>|<get-hasInstance>(){}[0]
     final val isConcatSpreadable // io.github.yuroyami.kitejs.api/JsSymbols.isConcatSpreadable|{}isConcatSpreadable[0]

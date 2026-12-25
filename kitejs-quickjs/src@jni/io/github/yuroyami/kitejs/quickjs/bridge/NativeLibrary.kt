@@ -70,10 +70,11 @@ internal fun loadNativeLibrary() {
 /**
  * Whether this process runs on musl, the C library of Alpine Linux, which cannot load a library
  * built for glibc. A glibc system can have musl installed next to it, so what the process has
- * mapped decides. The dynamic loader of musl, `ld-musl-x86_64.so.1`, is its C library too.
+ * mapped decides. The dynamic loader of musl, `ld-musl-x86_64.so.1`, is its C library too, and can
+ * be a link to `libc.so`. The library of glibc is `libc.so.6`.
  */
 internal fun isMusl(arch: String, maps: File = File("/proc/self/maps"), lib: File = File("/lib")): Boolean = try {
-    maps.useLines { lines -> lines.any { "ld-musl-" in it || "libc.musl-" in it } }
+    maps.useLines { lines -> lines.any { "ld-musl-" in it || "libc.musl-" in it || it.endsWith("/libc.so") } }
 } catch (_: IOException) {
     File(lib, "ld-musl-$arch.so.1").exists()
 } catch (_: SecurityException) {

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Git for Windows ships no unzip since the runner image of December 2026, and the kotlin wrapper
+# needs one: unzip -q <archive> -d <directory>. The tar of Windows reads zip archives.
+exec /c/Windows/System32/tar.exe -xf "$(cygpath -w "$2")" -C "$(cygpath -w "$4")"

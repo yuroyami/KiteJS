@@ -17,6 +17,7 @@ import io.github.yuroyami.kitejs.api.PropertyFlags
 import io.github.yuroyami.kitejs.rhino.BoundFunction
 import io.github.yuroyami.kitejs.rhino.Callable
 import io.github.yuroyami.kitejs.rhino.ES6Iterator
+import io.github.yuroyami.kitejs.rhino.IteratorHelpers
 import io.github.yuroyami.kitejs.rhino.LambdaFunction
 import io.github.yuroyami.kitejs.rhino.NativeArray
 import io.github.yuroyami.kitejs.rhino.NativeDate
@@ -122,7 +123,7 @@ internal interface RhinoHandle {
             is NativeSymbol -> of(ObjectContent.Kind.PRIMITIVE, t.key)
             is PrimitiveWrapper -> of(ObjectContent.Kind.PRIMITIVE, t.primitiveValue)
             is NativeProxy -> ObjectContent.none
-            is NativeError, is ES6Iterator, is NativeRegExp -> ObjectContent.opaque
+            is NativeError, is ES6Iterator, is IteratorHelpers.StatefulIterator, is NativeRegExp -> ObjectContent.opaque
             else -> if (t.className in OPAQUE) ObjectContent.opaque else ObjectContent.none
         }
     }
@@ -147,9 +148,9 @@ internal interface RhinoHandle {
         // A real accessor, so a missing half reads as undefined and the descriptor shows get and
         // set, as one a script defines would. An accessor has no writable flag to carry.
         engine.call(drain = false) {
-            val name = if (key is JsSymbol) "[${key.description ?: ""}]" else key as String
-            val getter = read?.let { r -> accessor(name, 0) { engine.toRhino(r()) } }
-            val setter = write?.let { w -> accessor(name, 1) { args -> w(engine.toJs(args.getOrElse(0) { Undefined.instance })); Undefined.instance } }
+            val name = if (key is JsSymbol) key.description?.let { "[$it]" }.orEmpty() else key as String
+            val getter = read?.let { r -> accessor("get $name", 0) { engine.toRhino(r()) } }
+            val setter = write?.let { w -> accessor("set $name", 1) { args -> w(engine.toJs(args.getOrElse(0) { Undefined.instance })); Undefined.instance } }
             define(
                 key,
                 DescriptorInfo(

@@ -271,7 +271,7 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
         private fun formatObj(cx: Context, scope: Scriptable, arg: Any?): String {
             if (arg == null) return "null"
             if (Undefined.isUndefined(arg)) return Undefined.SCRIPTABLE_UNDEFINED.toString()
-            if (arg is NativeError) return arg.toString() + "\n" + arg.get("stack")
+            if (arg is NativeError) return Inspector(cx, scope).errorWithStack(arg)
             return Inspector(cx, scope).also { it.write(arg) }.toString()
         }
 
@@ -287,11 +287,18 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
 
             override fun toString(): String = out.toString()
 
-            fun write(value: Any?) {
+            /** [key] is where [value] came from. [rawJson] says that it came from a `toJSON`, which is asked once. */
+            fun write(value: Any?, key: Any? = "", rawJson: Boolean = false) {
                 cx.addInstructionCount(1)
                 var v = value
                 while (v is Delegator) v = v.delegee
-                if (v is Scriptable && !Undefined.isUndefined(v)) writeObject(v) else writePrimitive(v)
+                if (v is Scriptable && !Undefined.isUndefined(v)) writeObject(v, key, rawJson) else writePrimitive(v)
+            }
+
+            fun errorWithStack(error: NativeError): String {
+                var stack = ""
+                attempt { stack = ScriptRuntime.toString(ScriptRuntime.getObjectElem(error, "stack", cx)) }
+                return textOf(error) + "\n" + stack
             }
 
             private fun writePrimitive(v: Any?) {
@@ -305,14 +312,18 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
                 )
             }
 
-            private fun writeObject(obj: Scriptable) {
+            private fun writeObject(obj: Scriptable, key: Any?, rawJson: Boolean) {
+                if (rawJson && path.lastOrNull() === obj) return writeProperties(obj, key, true)
                 if (path.any { it === obj }) {
                     out.append("[Circular]")
                     return
                 }
                 when (obj) {
-                    is BaseFunction -> out.append(NativeJSON.quote("function " + obj.functionName + "() {...}"))
-                    is Callable -> out.append(NativeJSON.quote(textOf(obj)))
+                    is Callable -> {
+                        var name = ""
+                        attempt { name = (ScriptRuntime.getObjectElem(obj, "name", cx) as? CharSequence)?.toString().orEmpty() }
+                        out.append(NativeJSON.quote("function $name() {...}"))
+                    }
                     is NativeSymbol -> out.append(obj.key.toString())
                     is PrimitiveWrapper -> writePrimitive(obj.primitiveValue)
                     is NativeError, is NativeRegExp -> out.append(textOf(obj))
@@ -322,7 +333,7 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
                             return
                         }
                         path.add(obj)
-                        writeParts(obj)
+                        writeParts(obj, key, rawJson)
                         path.removeAt(path.lastIndex)
                     }
                 }
@@ -336,7 +347,7 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
                 "[object ${obj.className}]"
             }
 
-            private fun writeParts(obj: Scriptable) {
+            private fun writeParts(obj: Scriptable, key: Any?, rawJson: Boolean) {
                 when (obj) {
                     is NativeMap -> {
                         val entries = obj.entriesOf()
@@ -350,7 +361,7 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
                         val entries = obj.entriesOf()
                         list("Set(${entries.size}) {", "}", entries.size.toLong()) { write(entries[it.toInt()].key()) }
                     }
-                    else -> writeProperties(obj)
+                    else -> writeProperties(obj, key, rawJson)
                 }
             }
 
@@ -364,34 +375,34 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
                 out.append(close)
             }
 
-            private fun writeProperties(obj: Scriptable) {
+            private fun writeProperties(obj: Scriptable, key: Any?, rawJson: Boolean) {
                 val failure: String?
                 var json: Any? = Scriptable.NOT_FOUND
                 var ids = emptyArray<Any?>()
                 var length = -1L
                 failure = attempt {
-                    val toJson = ScriptRuntime.getObjectElem(obj, "toJSON", cx)
+                    val toJson = if (rawJson) null else ScriptRuntime.getObjectElem(obj, "toJSON", cx)
                     when {
-                        toJson is Callable -> json = toJson.call(cx, scope, obj, arrayOf(""))
+                        toJson is Callable -> json = toJson.call(cx, scope, obj, arrayOf(ScriptRuntime.toString(key)))
                         NativeArray.isArray(obj) -> length = AbstractEcmaObjectOperations.lengthOfArrayLike(cx, obj)
                         else -> ids = obj.getIds()
                     }
                 }
                 when {
                     failure != null -> out.append(failure)
-                    json !== Scriptable.NOT_FOUND -> write(json)
-                    length >= 0 -> list("[", "]", length) { writeRead { ScriptRuntime.getObjectElem(obj, it.toDouble(), cx) } }
+                    json !== Scriptable.NOT_FOUND -> write(json, key, rawJson = true)
+                    length >= 0 -> list("[", "]", length) { writeRead(it) { ScriptRuntime.getObjectElem(obj, it.toDouble(), cx) } }
                     else -> list("{", "}", ids.size.toLong()) {
                         out.append(NativeJSON.quote(ScriptRuntime.toString(ids[it.toInt()]))).append(':')
-                        writeRead { ScriptRuntime.getObjectElem(obj, ids[it.toInt()], cx) }
+                        writeRead(ids[it.toInt()]) { ScriptRuntime.getObjectElem(obj, ids[it.toInt()], cx) }
                     }
                 }
             }
 
-            private inline fun writeRead(crossinline read: () -> Any?) {
+            private inline fun writeRead(key: Any?, crossinline read: () -> Any?) {
                 var value: Any? = null
                 val failure = attempt { value = read() }
-                if (failure != null) out.append(failure) else write(value)
+                if (failure != null) out.append(failure) else write(value, key)
             }
 
             /** Runs script that a getter, a proxy or `toJSON` may hold. Answers what to print when it threw, else null. */

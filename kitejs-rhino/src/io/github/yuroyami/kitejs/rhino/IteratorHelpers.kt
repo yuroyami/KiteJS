@@ -136,8 +136,11 @@ internal object IteratorHelpers {
         return wrapper
     }
 
+    /** An iterator of this file, whose state no property shows. */
+    internal abstract class StatefulIterator : ScriptableObject()
+
     /** An object of %WrapForValidIteratorPrototype%: [record] is the spec's [[Iterated]]. */
-    private class Wrapper(val record: OpenIterator) : ScriptableObject() {
+    private class Wrapper(val record: OpenIterator) : StatefulIterator() {
         override val className: String get() = "Object"
     }
 
@@ -230,7 +233,7 @@ internal object IteratorHelpers {
         thisObj as? HelperObject ?: throw ScriptRuntime.typeErrorById("msg.incompat.call", "Iterator Helper.$name")
 
     /** An object of %IteratorHelperPrototype%, whose `next` and `return` it answers. */
-    private abstract class HelperObject : ScriptableObject() {
+    private abstract class HelperObject : StatefulIterator() {
         override val className: String get() = "Object"
 
         abstract fun next(cx: Context, scope: Scriptable): Any?
