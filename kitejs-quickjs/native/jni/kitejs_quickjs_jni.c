@@ -305,9 +305,9 @@ JNIEXPORT jint JNICALL NATIVE(delete)(JNIEnv *env, jclass cls, jlong e, jint obj
     return r;
 }
 
-JNIEXPORT jint JNICALL NATIVE(newPromiseThen)(JNIEnv *env, jclass cls, jlong e)
+JNIEXPORT jint JNICALL NATIVE(newNatives)(JNIEnv *env, jclass cls, jlong e)
 {
-    return kite_new_promise_then(ENGINE(e));
+    return kite_new_natives(ENGINE(e));
 }
 
 JNIEXPORT jint JNICALL NATIVE(global)(JNIEnv *env, jclass cls, jlong e)

@@ -7,6 +7,7 @@ package io.github.yuroyami.kitejs.api
 
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
+import kotlin.time.Instant
 
 /**
  * How a value becomes a Kotlin [type]: the table of [convertTo]. The type is looked up once, when
@@ -35,6 +36,10 @@ internal class ArgumentType(private val type: KType) {
         JsArray::class -> JsValue::asArray
         JsFunction::class -> JsValue::asFunction
         JsSymbol::class -> JsValue::asSymbol
+        Instant::class -> { v ->
+            v.asObjectOrNull()?.content()?.takeIf { it.kind == ObjectContent.Kind.DATE }?.let(Converters::dateOrNull)
+                ?: throw typeError("expected a Date that holds a time, got ${v.typeOf}")
+        }
         List::class, MutableList::class, Collection::class, MutableCollection::class, Iterable::class, MutableIterable::class -> elements(type)
         Set::class, MutableSet::class -> elements(type).let { list -> { v -> list(v).toMutableSet() } }
         Map::class, MutableMap::class -> entries(type)
@@ -52,19 +57,36 @@ internal class ArgumentType(private val type: KType) {
     /** The one type argument at [index], where a star stands for any value. */
     private fun argument(type: KType, index: Int): ArgumentType? = type.arguments[index].type?.let(::ArgumentType)
 
+    private fun JsValue.isSet(): Boolean = raw is JsObject && raw !is JsArray && raw.content().kind == ObjectContent.Kind.SET
+
+    /** The elements of an array or of a `Set`. */
+    private fun JsValue.elements(): List<JsValue> = if (isSet()) asObject().content().parts else asArray().values()
+
+    @Suppress("UNCHECKED_CAST")
     private fun elements(type: KType): (JsValue) -> List<Any?> {
         val element = argument(type, 0)
         // A list of anything keeps the handle that closes a cycle, which only the whole walk can tell.
-        if (element == null || element.type.classifier == Any::class && element.type.isMarkedNullable) return { v -> v.asArray().toList() }
-        return { v -> v.asArray().values().map(element::convert) }
+        if (element == null || element.type.classifier == Any::class && element.type.isMarkedNullable) return { v -> if (v.isSet()) v.toKotlin() as List<Any?> else v.asArray().toList() }
+        return { v -> v.elements().map(element::convert) }
     }
 
     private fun entries(type: KType): (JsValue) -> Map<Any?, Any?> {
         val key = argument(type, 0)
         val value = argument(type, 1)
         val isPlain = value == null || value.type.classifier == Any::class && value.type.isMarkedNullable
-        return { v ->
+        return convert@{ v ->
             val obj = v.asObject()
+            val content = obj.content()
+            if (content.kind == ObjectContent.Kind.MAP) {
+                val whole = if (isPlain) obj.value.toKotlin() as Map<*, *> else null
+                return@convert buildMap {
+                    for (i in content.parts.indices step 2) {
+                        val part = content.parts[i]
+                        val plainKey = part.raw as? JsObject ?: part.toKotlin()
+                        put(if (key == null) plainKey else key.convert(part), if (whole != null) whole[plainKey] else value!!.convert(content.parts[i + 1]))
+                    }
+                }
+            }
             val names = if (isPlain) obj.toMap() else null
             val out = LinkedHashMap<Any?, Any?>()
             for (name in names?.keys ?: obj.keys) {
@@ -77,7 +99,7 @@ internal class ArgumentType(private val type: KType) {
 
     private inline fun <reified E> arrayOf(crossinline copy: (List<E>) -> Any): (JsValue) -> Any {
         val element = ArgumentType(kotlin.reflect.typeOf<E>())
-        return { v -> copy(v.asArray().values().map { element.convert(it) as E }) }
+        return { v -> copy(v.elements().map { element.convert(it) as E }) }
     }
 }
 

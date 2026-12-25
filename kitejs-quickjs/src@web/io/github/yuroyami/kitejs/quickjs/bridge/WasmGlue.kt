@@ -223,7 +223,7 @@ internal const val GLUE: String = """(function () {
         delete: function (e, o, k) {
             return withString(k, function (p) { return exports.kite_delete(e, o, p, k.length); });
         },
-        newPromiseThen: function (e) { return exports.kite_new_promise_then(e); },
+        newNatives: function (e) { return exports.kite_new_natives(e); },
         global: function (e) { return exports.kite_global(e); },
 
         compile: function (e, source, file) {

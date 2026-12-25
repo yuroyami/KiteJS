@@ -44,7 +44,7 @@ import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_bytes
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_function
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_number
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_object
-import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_promise_then
+import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_natives
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_new_string
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_number
 import io.github.yuroyami.kitejs.quickjs.cinterop.kite_object_put
@@ -176,7 +176,7 @@ private object NativeBridge : QuickJsBridge {
     override fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int = kite_set_index(e(e), obj, index, value)
     override fun has(e: Long, obj: Int, key: String): Int = utf16(key) { kite_has(e(e), obj, it, key.length) }
     override fun delete(e: Long, obj: Int, key: String): Int = utf16(key) { kite_delete(e(e), obj, it, key.length) }
-    override fun newPromiseThen(e: Long): Int = kite_new_promise_then(e(e))
+    override fun newNatives(e: Long): Int = kite_new_natives(e(e))
     override fun global(e: Long): Int = kite_global(e(e))
 
     override fun compile(e: Long, source: String, file: String): Int =

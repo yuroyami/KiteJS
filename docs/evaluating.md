@@ -82,10 +82,20 @@ JavaScript length before writing anything.
 ### Converting the whole thing
 
 `toKotlin()` walks the value all the way down. An object becomes a `Map`, an array becomes a
-`List`, a number becomes a `Double`, and `undefined` becomes null. A function has no Kotlin twin,
-so it stays a `JsFunction`.
+`List`, a number becomes a `Double`, and `undefined` becomes null. The built-in types that keep
+their content outside their properties have a form too:
 
-In the other direction, Kotlin collections keep their graph: a list containing itself becomes
+| JavaScript | Kotlin |
+|---|---|
+| `Date` | `kotlin.time.Instant`, or null when it is invalid |
+| `Map` | `Map`. A key that is an object stays a `JsObject` |
+| `Set` | `List`, in its order |
+| `new Number(5)`, `new String('a')`, `Object(true)` | The primitive |
+
+What has no Kotlin twin stays a handle: a function, a symbol, an error, a regular expression, a
+promise, a generator, a `WeakMap` and the like.
+
+In the other direction, an `Instant` becomes a `Date`, and Kotlin collections keep their graph: a list containing itself becomes
 an array whose first element is that same array, and two references to one child collection
 become two references to the same JavaScript object. This includes primitive arrays, byte
 arrays and objects that registered converters turn into collections. Each call makes a separate
@@ -109,6 +119,23 @@ val config = js.evaluate("({ retries: 3, hosts: ['a', 'b'] })").toKotlin()
 If the object points back at itself, the cycle stops at the `JsObject` that closed it rather
 than looping forever.
 
+### Going through an iterable
+
+`for` works on an array, a `Map`, a `Set`, a generator and any object with a `Symbol.iterator`.
+`asSequence()` gives the same values lazily, and the code points of a string.
+
+```kotlin
+for (entry in js.evaluate("new Map([['a', 1]])").asObject()) println(entry.toKotlin())   // [a, 1.0]
+
+js.evaluate("numbers()").asSequence().take(3).forEach { println(it.asDouble()) }
+```
+
+A loop that may end early closes the iterator, so that a generator runs its `finally`:
+
+```kotlin
+rows.iterator().use { for (row in it) if (row.asString() == wanted) break }
+```
+
 ## Errors
 
 Three things can go wrong, and each has its own type. All three are `JsException`.
@@ -129,6 +156,9 @@ try {
     e.scriptStack.forEach { println("  $it") }
 }
 ```
+
+A frame has the function, the file and the line. On QuickJS it has the column too, which a source
+map of a bundled script needs. On Rhino `columnNumber` is null.
 
 A script can throw anything, not only an `Error`. `e.value` is whatever it threw.
 

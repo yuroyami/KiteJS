@@ -63298,6 +63298,51 @@ static bool dataview_is_oob(JSObject *p)
     return (int64_t)ta->offset + ta->length > abuf->byte_length;
 }
 
+/* KiteJS: what an object keeps outside its properties, by its class alone. */
+int JS_KiteGetContentKind(JSValueConst obj)
+{
+    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT)
+        return JS_KITE_CONTENT_NONE;
+    switch (JS_VALUE_GET_OBJ(obj)->class_id) {
+    case JS_CLASS_DATE:
+        return JS_KITE_CONTENT_DATE;
+    case JS_CLASS_MAP:
+        return JS_KITE_CONTENT_MAP;
+    case JS_CLASS_SET:
+        return JS_KITE_CONTENT_SET;
+    case JS_CLASS_NUMBER:
+    case JS_CLASS_STRING:
+    case JS_CLASS_BOOLEAN:
+    case JS_CLASS_SYMBOL:
+    case JS_CLASS_BIG_INT:
+        return JS_KITE_CONTENT_BOXED;
+    case JS_CLASS_ERROR:
+    case JS_CLASS_REGEXP:
+    case JS_CLASS_WEAKMAP:
+    case JS_CLASS_WEAKSET:
+    case JS_CLASS_WEAK_REF:
+    case JS_CLASS_FINALIZATION_REGISTRY:
+    case JS_CLASS_ITERATOR_CONCAT:
+    case JS_CLASS_ITERATOR_HELPER:
+    case JS_CLASS_ITERATOR_WRAP:
+    case JS_CLASS_MAP_ITERATOR:
+    case JS_CLASS_SET_ITERATOR:
+    case JS_CLASS_ARRAY_ITERATOR:
+    case JS_CLASS_STRING_ITERATOR:
+    case JS_CLASS_REGEXP_STRING_ITERATOR:
+    case JS_CLASS_GENERATOR:
+    case JS_CLASS_ASYNC_GENERATOR:
+    case JS_CLASS_ASYNC_FROM_SYNC_ITERATOR:
+    case JS_CLASS_PROMISE:
+    case JS_CLASS_DISPOSABLE_STACK:
+    case JS_CLASS_ASYNC_DISPOSABLE_STACK:
+    case JS_CLASS_DOM_EXCEPTION:
+        return JS_KITE_CONTENT_OPAQUE;
+    default:
+        return JS_KITE_CONTENT_NONE;
+    }
+}
+
 /* KiteJS: the bytes an ArrayBuffer, a typed array or a DataView views, read without running any
    script, so a getter the script redefined cannot change them. False for any other value. A
    detached buffer or a view out of its bounds views no bytes, as its byteLength says. */

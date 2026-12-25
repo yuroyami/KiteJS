@@ -48,7 +48,8 @@ import kotlin.time.TimeSource
 /** The prelude's helpers, in the order it hands them back. */
 internal enum class Helper {
     KEYS, CALL_METHOD, BIND, TO_STRING_PRIMITIVE, TO_NUMBER_PRIMITIVE, DEFINE_VALUE, DEFINE_ACCESSOR, THENABLE,
-    WATCH, BIGINT, DESCRIPTION, SYNTAX_ERROR, NEW_PROMISE, MAKE_CONSTRUCTOR, NATIVE_ERROR,
+    WATCH, BIGINT, DESCRIPTION, SYNTAX_ERROR, NEW_PROMISE, MAKE_CONSTRUCTOR, NATIVE_ERROR, GET, SET, HAS, DELETE,
+    WELL_KNOWN_SYMBOL, NEW_DATE, DATE_CONTENT, MAP_CONTENT, SET_CONTENT, BOXED_CONTENT,
 }
 
 /**
@@ -271,6 +272,9 @@ internal class QuickJsKiteJs private constructor(
             val impl = hostFunction(name, arity) { self, args -> build(self.asObject(), args) }
             helper(Helper.MAKE_CONSTRUCTOR, name, arity, impl).asFunction()
         }
+
+    override fun wellKnownSymbol(name: String): JsSymbol =
+        call(drain = false) { helper(Helper.WELL_KNOWN_SYMBOL, name).asSymbol() }
 
     override fun thenableCheck(obj: JsObject): Boolean = call(drain = false) { helper(Helper.THENABLE, obj).asBoolean() }
 
@@ -522,7 +526,8 @@ internal class QuickJsKiteJs private constructor(
         // A script can set any text as a stack, so the number may not fit.
         val lineNumber = (if (inFunction) g[3] else g[6])?.value?.toIntOrNull() ?: return null
         val function = g[1]?.value?.takeIf { it.isNotEmpty() && it != "<eval>" && it != "<anonymous>" }
-        return JsStackFrame(function, oddNames[file] ?: file, lineNumber)
+        val column = (if (inFunction) g[4] else g[7])?.value?.toIntOrNull()
+        return JsStackFrame(function, oddNames[file] ?: file, lineNumber, column)
     }
 
     // ---- Host functions, and the callbacks from C ------------------------------------------
@@ -664,8 +669,7 @@ internal class QuickJsKiteJs private constructor(
             }
             QuickJsBridge.TYPE_ARRAY -> JsValue(QuickJsArray(this, adopt(h)))
             QuickJsBridge.TYPE_FUNCTION -> JsValue(QuickJsFunction(this, adopt(h)))
-            QuickJsBridge.TYPE_BYTES -> JsValue(QuickJsObject(this, adopt(h), viewsBytes = true))
-            else -> JsValue(QuickJsObject(this, adopt(h)))
+            else -> JsValue(QuickJsObject(this, adopt(h), type))
         }
     }
 
@@ -733,6 +737,14 @@ internal class QuickJsKiteJs private constructor(
                 bridge.release(ptr, text)
             }
         }
+        is Instant -> {
+            val millis = bridge.newNumber(ptr, value.toEpochMilliseconds().toDouble())
+            try {
+                callHelper(Helper.NEW_DATE, intArrayOf(millis))
+            } finally {
+                bridge.release(ptr, millis)
+            }
+        }
         is QuickJsHandle -> bridge.dup(ptr, ownHandle(value))
         is QuickJsSymbol -> bridge.dup(ptr, ownHandle(value))
         is JsObject, is JsSymbol -> throw foreign()
@@ -773,9 +785,7 @@ internal class QuickJsKiteJs private constructor(
 
     fun has(obj: QuickJsHandle, key: String): Boolean = check(bridge.has(ptr, ownHandle(obj), key)) != 0
 
-    fun delete(obj: QuickJsHandle, key: String) {
-        check(bridge.delete(ptr, ownHandle(obj), key))
-    }
+    fun delete(obj: QuickJsHandle, key: String): Boolean = check(bridge.delete(ptr, ownHandle(obj), key)) != 0
 
     /** Every element of [array], which has [size], read a block at a time. */
     fun elementsOf(array: QuickJsHandle, size: Int): List<JsValue> = call(drain = false) {
@@ -887,8 +897,8 @@ internal class QuickJsKiteJs private constructor(
                 }
                 val monotonic = hostFunction("monotonic", 0) { _, _ -> started.elapsedNow().inWholeNanoseconds / 1_000_000.0 }
                 val formatNumber = hostFunction("toLocaleString", 0) { _, args -> formatLocaleNumber(args) }
-                val promiseThen = toJs(check(bridge.newPromiseThen(ptr)))
-                val list = callWith(factory, UNDEFINED, arrayOf(print, monotonic, formatNumber, config.sealBuiltins, promiseThen))
+                val natives = toJs(check(bridge.newNatives(ptr)))
+                val list = callWith(factory, UNDEFINED, arrayOf(print, monotonic, formatNumber, config.sealBuiltins, natives))
                 try {
                     helpers = IntArray(Helper.entries.size) { check(bridge.arrayGet(ptr, list, it)) }
                 } finally {

@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.rhino
 
 import io.github.yuroyami.kitejs.api.KBigInt
+import io.github.yuroyami.kitejs.rhino.regexp.NativeRegExp
 import kotlin.time.TimeSource
 
 /**
@@ -17,6 +18,9 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
     private val timers = HashMap<String, TimeSource.Monotonic.ValueTimeMark>()
     private val counters = HashMap<String, Int>()
 
+    /** What `console.group` put in front of each line. */
+    private var indent = ""
+
     /** How loud a message is. */
     public enum class Level { TRACE, DEBUG, INFO, WARN, ERROR }
 
@@ -28,18 +32,45 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
     override val className: String get() = CLASS_NAME
 
     private fun print(cx: Context, scope: Scriptable, level: Level, message: String) {
-        printer.print(cx, scope, level, arrayOf(message), null)
+        printArgs(cx, scope, level, arrayOf(message))
+    }
+
+    private fun printArgs(cx: Context, scope: Scriptable, level: Level, args: Array<Any?>, stack: Array<ScriptStackElement>? = null) {
+        if (indent.isEmpty()) return printer.print(cx, scope, level, args, stack)
+        // The printer formats what it gets, so the finished text goes as one argument of `%s`.
+        val text = indent + format(cx, scope, args).replace("\n", "\n$indent")
+        printer.print(cx, scope, level, arrayOf("%s", text), stack)
+    }
+
+    private fun jsGroup(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
+        if (args.isNotEmpty()) printArgs(cx, scope, Level.INFO, args)
+        // A script that never ends its groups does not make each line longer for ever.
+        if (indent.length < MAX_INDENT) indent += INDENT else unindented++
+        return Undefined.instance
+    }
+
+    private fun jsGroupEnd(): Any {
+        if (unindented > 0) unindented-- else indent = indent.dropLast(INDENT.length)
+        return Undefined.instance
+    }
+
+    /** How many open groups are past the deepest indent. */
+    private var unindented = 0
+
+    private fun jsFirst(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
+        printArgs(cx, scope, Level.INFO, arrayOf("%s", if (args.isEmpty()) "undefined" else formatOne(cx, scope, args[0])))
+        return Undefined.instance
     }
 
     private fun jsTrace(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
-        printer.print(cx, scope, Level.TRACE, args, EvaluatorException("[object Object]").scriptStack)
+        printArgs(cx, scope, Level.TRACE, args, EvaluatorException("[object Object]").scriptStack)
         return Undefined.instance
     }
 
     private fun jsAssert(cx: Context, scope: Scriptable, args: Array<Any?>): Any {
         if (args.isNotEmpty() && ScriptRuntime.toBoolean(args[0])) return Undefined.instance
         if (args.size < 2) {
-            printer.print(cx, scope, Level.ERROR, arrayOf("Assertion failed: console.assert"), null)
+            printArgs(cx, scope, Level.ERROR, arrayOf("Assertion failed: console.assert"))
             return Undefined.instance
         }
         val first = args[1]
@@ -49,7 +80,7 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
             } else {
                 Array(args.size) { if (it == 0) "Assertion failed:" else args[it] }
             }
-        printer.print(cx, scope, Level.ERROR, rest, null)
+        printArgs(cx, scope, Level.ERROR, rest)
         return Undefined.instance
     }
 
@@ -112,6 +143,11 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
     public companion object {
         private const val CLASS_NAME = "Console"
         private const val DEFAULT_LABEL = "default"
+        private const val INDENT = "  "
+        private const val MAX_INDENT = 200
+
+        /** How deep [Inspector] goes into an object before it prints only what is there. */
+        private const val MAX_DEPTH = 100
 
         /** The specifiers `format` understands, in the order it finds them. */
         private val FORMAT_SPECIFIER = Regex("%[sfdioOc%]")
@@ -134,13 +170,19 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
             obj.builtin(scope, "time", 1) { cx, s, args -> obj.jsTime(cx, s, args) }
             obj.builtin(scope, "timeEnd", 1) { cx, s, args -> obj.jsTimeEnd(cx, s, args) }
             obj.builtin(scope, "timeLog", 2) { cx, s, args -> obj.jsTimeLog(cx, s, args) }
+            obj.builtin(scope, "group", 0) { cx, s, args -> obj.jsGroup(cx, s, args) }
+            obj.builtin(scope, "groupCollapsed", 0) { cx, s, args -> obj.jsGroup(cx, s, args) }
+            obj.builtin(scope, "groupEnd", 0) { _, _, _ -> obj.jsGroupEnd() }
+            obj.builtin(scope, "dir", 1) { cx, s, args -> obj.jsFirst(cx, s, args) }
+            obj.builtin(scope, "table", 1) { cx, s, args -> obj.jsFirst(cx, s, args) }
+            obj.builtin(scope, "clear", 0) { _, _, _ -> Undefined.instance }
             if (sealed) obj.sealObject()
             defineProperty(scope, "console", obj, DONTENUM)
         }
 
         private fun NativeConsole.level(scope: Scriptable, name: String, level: Level) {
             builtin(scope, name, 1) { cx, s, args ->
-                printer.print(cx, s, level, args, null)
+                printArgs(cx, s, level, args)
                 Undefined.instance
             }
         }
@@ -199,10 +241,13 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
             for (i in argIndex until args.size) {
                 if (buffer.isNotEmpty()) buffer.append(' ')
                 val v = args[i]
-                buffer.append(if (v is CharSequence) formatString(v) else formatObj(cx, scope, v))
+                buffer.append(formatOne(cx, scope, v))
             }
             return buffer.toString()
         }
+
+        private fun formatOne(cx: Context, scope: Scriptable, v: Any?): String =
+            if (v is CharSequence) formatString(v) else formatObj(cx, scope, v)
 
         private fun formatString(value: Any?): String = when {
             value is KBigInt -> ScriptRuntime.toString(value) + "n"
@@ -227,23 +272,139 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
             if (arg == null) return "null"
             if (Undefined.isUndefined(arg)) return Undefined.SCRIPTABLE_UNDEFINED.toString()
             if (arg is NativeError) return arg.toString() + "\n" + arg.get("stack")
-            // JSON has no form for these; a browser console prints them as a literal would.
-            if (arg is KBigInt || ScriptRuntime.isSymbol(arg)) return formatString(arg)
-            val replacer = SerializableCallable { _, _, _, callArgs ->
-                var value = callArgs[1]
-                while (value is Delegator) value = value.delegee
-                when {
-                    value is BaseFunction -> "function " + value.functionName + "() {...}"
-                    value is Callable -> ScriptRuntime.toString(value)
-                    arg is NativeError -> arg.toString()
-                    else -> value
+            return Inspector(cx, scope).also { it.write(arg) }.toString()
+        }
+
+        /**
+         * Prints a value about as `JSON.stringify` does, and what JSON has no form for as a browser
+         * console might: a `Map`, a `Set`, a regular expression, an error, a BigInt, a symbol, a
+         * function, an object that contains itself and a getter that throws. The prelude of
+         * kitejs-quickjs has the same in JavaScript, and prints the same.
+         */
+        private class Inspector(private val cx: Context, private val scope: Scriptable) {
+            private val out = StringBuilder()
+            private val path = ArrayList<Scriptable>()
+
+            override fun toString(): String = out.toString()
+
+            fun write(value: Any?) {
+                cx.addInstructionCount(1)
+                var v = value
+                while (v is Delegator) v = v.delegee
+                if (v is Scriptable && !Undefined.isUndefined(v)) writeObject(v) else writePrimitive(v)
+            }
+
+            private fun writePrimitive(v: Any?) {
+                out.append(
+                    when {
+                        v == null -> "null"
+                        Undefined.isUndefined(v) -> "undefined"
+                        v is CharSequence -> NativeJSON.quote(v.toString())
+                        else -> formatString(v)
+                    },
+                )
+            }
+
+            private fun writeObject(obj: Scriptable) {
+                if (path.any { it === obj }) {
+                    out.append("[Circular]")
+                    return
+                }
+                when (obj) {
+                    is BaseFunction -> out.append(NativeJSON.quote("function " + obj.functionName + "() {...}"))
+                    is Callable -> out.append(NativeJSON.quote(textOf(obj)))
+                    is NativeSymbol -> out.append(obj.key.toString())
+                    is PrimitiveWrapper -> writePrimitive(obj.primitiveValue)
+                    is NativeError, is NativeRegExp -> out.append(textOf(obj))
+                    else -> {
+                        if (path.size >= MAX_DEPTH) {
+                            out.append(if (obj is NativeArray) "[Array]" else "[Object]")
+                            return
+                        }
+                        path.add(obj)
+                        writeParts(obj)
+                        path.removeAt(path.lastIndex)
+                    }
                 }
             }
-            return try {
-                ScriptRuntime.toString(NativeJSON.stringify(cx, scope, arg, replacer, null))
-            } catch (e: EcmaError) {
-                if (e.name == "TypeError") ScriptRuntime.toString(arg) else throw e
+
+            /** What `String(obj)` gives, or its class when that throws. */
+            private fun textOf(obj: Scriptable): String = try {
+                ScriptRuntime.toString(obj)
+            } catch (e: RhinoException) {
+                if (e is EvaluatorException) throw e
+                "[object ${obj.className}]"
             }
+
+            private fun writeParts(obj: Scriptable) {
+                when (obj) {
+                    is NativeMap -> {
+                        val entries = obj.entriesOf()
+                        list("Map(${entries.size}) {", "}", entries.size.toLong()) {
+                            write(entries[it.toInt()].key())
+                            out.append(" => ")
+                            write(entries[it.toInt()].value())
+                        }
+                    }
+                    is NativeSet -> {
+                        val entries = obj.entriesOf()
+                        list("Set(${entries.size}) {", "}", entries.size.toLong()) { write(entries[it.toInt()].key()) }
+                    }
+                    else -> writeProperties(obj)
+                }
+            }
+
+            private inline fun list(open: String, close: String, size: Long, item: (Long) -> Unit) {
+                out.append(open)
+                for (i in 0 until size) {
+                    ScriptRuntime.checkStringLength(out.length.toDouble())
+                    if (i > 0) out.append(',')
+                    item(i)
+                }
+                out.append(close)
+            }
+
+            private fun writeProperties(obj: Scriptable) {
+                val failure: String?
+                var json: Any? = Scriptable.NOT_FOUND
+                var ids = emptyArray<Any?>()
+                var length = -1L
+                failure = attempt {
+                    val toJson = ScriptRuntime.getObjectElem(obj, "toJSON", cx)
+                    when {
+                        toJson is Callable -> json = toJson.call(cx, scope, obj, arrayOf(""))
+                        NativeArray.isArray(obj) -> length = AbstractEcmaObjectOperations.lengthOfArrayLike(cx, obj)
+                        else -> ids = obj.getIds()
+                    }
+                }
+                when {
+                    failure != null -> out.append(failure)
+                    json !== Scriptable.NOT_FOUND -> write(json)
+                    length >= 0 -> list("[", "]", length) { writeRead { ScriptRuntime.getObjectElem(obj, it.toDouble(), cx) } }
+                    else -> list("{", "}", ids.size.toLong()) {
+                        out.append(NativeJSON.quote(ScriptRuntime.toString(ids[it.toInt()]))).append(':')
+                        writeRead { ScriptRuntime.getObjectElem(obj, ids[it.toInt()], cx) }
+                    }
+                }
+            }
+
+            private inline fun writeRead(crossinline read: () -> Any?) {
+                var value: Any? = null
+                val failure = attempt { value = read() }
+                if (failure != null) out.append(failure) else write(value)
+            }
+
+            /** Runs script that a getter, a proxy or `toJSON` may hold. Answers what to print when it threw, else null. */
+            private fun attempt(body: () -> Unit): String? = try {
+                body()
+                null
+            } catch (e: JavaScriptException) {
+                "[Threw " + threw(e.value) + "]"
+            } catch (e: EcmaError) {
+                "[Threw " + e.name + ": " + e.errorMessage + "]"
+            }
+
+            private fun threw(value: Any?): String = if (value is Scriptable) textOf(value) else formatString(value)
         }
     }
 }

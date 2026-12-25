@@ -4,6 +4,9 @@
 
 package io.github.yuroyami.kitejs.testkit
 
+import kotlin.test.assertIs
+import io.github.yuroyami.kitejs.api.convertTo
+import kotlin.time.Instant
 import io.github.yuroyami.kitejs.api.Converters
 import io.github.yuroyami.kitejs.api.JsEngine
 import io.github.yuroyami.kitejs.api.JsEngineError
@@ -692,6 +695,89 @@ public abstract class ValuesContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         assertEquals("[object Object]", js.evaluate("({ toString: function () { throw new Error('no') } })").toString())
         assertEquals("[object Object]", js.evaluate("Object.create(null)").toString())
         assertEquals("1", js.evaluate("1n").toString())
+    }
+
+    // ---- The built-in objects that keep their content outside their properties (#199) ------------
+
+    @Test
+    public fun toKotlinReadsADateAMapASetAndTheObjectOfAPrimitive(): TestResult = withEngine { js ->
+        fun of(source: String): Any? = js.evaluate(source).toKotlin()
+        assertEquals(Instant.fromEpochMilliseconds(5), of("new Date(5)"))
+        assertEquals(Instant.fromEpochMilliseconds(-8_640_000_000_000_000), of("new Date(-8640000000000000)"))
+        assertNull(of("new Date(NaN)"))
+        assertEquals(mapOf<Any?, Any?>(1.0 to listOf("a"), "k" to 2.0, null to true), of("new Map([[1, ['a']], ['k', 2], [null, true]])"))
+        assertEquals(listOf(1.0, mapOf("a" to 1.0)), of("new Set([1, { a: 1 }, 1])"))
+        assertEquals(listOf(5.0, "ab", true), of("[new Number(5), new String('ab'), Object(true)]"))
+        assertEquals("7", of("Object(7n)").toString())
+        assertEquals("Symbol(s)", of("Object(Symbol('s'))").toString())
+        assertEquals(
+            mapOf("id" to 7.0, "due" to Instant.fromEpochMilliseconds(0), "tags" to listOf("a", "b")),
+            of("({ id: 7, due: new Date(0), tags: new Set(['a', 'b']) })"),
+        )
+    }
+
+    @Test
+    public fun toKotlinLeavesTheHandleOfWhatHasNoKotlinForm(): TestResult = withEngine { js ->
+        for (source in listOf("new Error('boom')", "new TypeError('x')", "/x/g", "Promise.resolve(1)", "new WeakMap()", "new WeakSet()",
+            "new WeakRef({})", "(function* () {})()", "[][Symbol.iterator]()", "new Map().keys()")) {
+            assertIs<JsObject>(js.evaluate(source).toKotlin(), source)
+        }
+        assertEquals("boom", (js.evaluate("({ e: new Error('boom') })").toKotlin() as Map<*, *>)["e"].let { it as JsObject }["message"].asString())
+        // What only looks like one is a plain object, and so is an instance of a class of the script.
+        assertEquals(emptyMap<String, Any?>(), js.evaluate("Object.create(Map.prototype)").toKotlin())
+        assertEquals(mapOf("a" to 1.0), js.evaluate("class A { a = 1 }; new A").toKotlin())
+    }
+
+    @Test
+    public fun toKotlinRunsNoScriptForABuiltIn(): TestResult = withEngine { js ->
+        js.evaluate("""
+            Date.prototype.getTime = Date.prototype.valueOf = Map.prototype.forEach = Set.prototype.forEach =
+                Number.prototype.valueOf = () => { throw 'no' };
+            Map.prototype[Symbol.iterator] = Set.prototype[Symbol.iterator] = null;
+            Object.defineProperty(Array.prototype, 0, { set() { throw 'no' }, configurable: true });
+        """)
+        assertEquals(Instant.fromEpochMilliseconds(5), js.evaluate("new Date(5)").toKotlin())
+        assertEquals(mapOf<Any?, Any?>(1.0 to 2.0), js.evaluate("{ let m = new Map(); m.set(1, 2); m }").toKotlin())
+        assertEquals(listOf(1.0), js.evaluate("{ let s = new Set(); s.add(1); s }").toKotlin())
+        assertEquals(5.0, js.evaluate("new Number(5)").toKotlin())
+    }
+
+    @Test
+    public fun aMapKeepsItsObjectKeysAndACycleItsHandle(): TestResult = withEngine { js ->
+        val map = js.evaluate("var a = {}, b = {}; new Map([[a, 1], [b, 2]])").toKotlin() as Map<*, *>
+        assertEquals(1.0, map[js.global["a"].raw])
+        assertEquals(2.0, map[js.global["b"].raw])
+        val cyclic = js.evaluate("var m = new Map(); m.set('self', m); var s = new Set(); s.add(s); [m, s]").toKotlin() as List<*>
+        assertEquals(js.global["m"].raw, (cyclic[0] as Map<*, *>)["self"])
+        assertEquals(js.global["s"].raw, (cyclic[1] as List<*>)[0])
+    }
+
+    @Test
+    public fun anInstantBecomesADate(): TestResult = withEngine { js ->
+        js.global["at"] = Instant.fromEpochMilliseconds(1234)
+        assertEquals("true1234", js.evaluate("(at instanceof Date) + '' + at.getTime()").asString())
+        assertEquals(mapOf("t" to Instant.fromEpochMilliseconds(-1)), js.valueOf(mapOf("t" to Instant.fromEpochMilliseconds(-1))).toKotlin())
+        js.evaluate("Date = null")
+        assertEquals(Instant.fromEpochMilliseconds(7), js.valueOf(Instant.fromEpochMilliseconds(7)).toKotlin())
+        assertFailsWith<JsEngineError> { js.valueOf(Instant.fromEpochMilliseconds(8_640_000_000_000_001)) }
+    }
+
+    @Test
+    public fun aRuleForAnInstantComesBeforeTheTable(): TestResult =
+        withEngine({ convert { (it as? Instant)?.toString() } }) { js ->
+            assertEquals("1970-01-01T00:00:00Z", js.valueOf(Instant.fromEpochMilliseconds(0)).toKotlin())
+        }
+
+    @Test
+    public fun convertToReadsADateAMapAndASet(): TestResult = withEngine { js ->
+        assertEquals(Instant.fromEpochMilliseconds(3), js.evaluate("new Date(3)").convertTo<Instant>())
+        assertFailsWith<JsError> { js.evaluate("new Date(NaN)").convertTo<Instant>() }
+        assertFailsWith<JsError> { js.evaluate("3").convertTo<Instant>() }
+        assertEquals(mapOf(1 to "a"), js.evaluate("new Map([[1, 'a']])").convertTo<Map<Int, String>>())
+        assertEquals(mapOf<String, Any?>("a" to listOf(1.0)), js.evaluate("new Map([['a', [1]]])").convertTo<Map<String, Any?>>())
+        assertEquals(setOf(1, 2), js.evaluate("new Set([1, 2])").convertTo<Set<Int>>())
+        assertEquals(listOf<Any?>("x"), js.evaluate("new Set(['x'])").convertTo<List<Any?>>())
+        assertEquals(listOf(1, 2), js.evaluate("new Set([1, 2])").convertTo<IntArray>().toList())
     }
 }
 

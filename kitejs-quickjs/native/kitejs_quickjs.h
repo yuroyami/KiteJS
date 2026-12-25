@@ -42,6 +42,13 @@ typedef struct KiteEngine KiteEngine;
 #define KITE_TYPE_OBJECT 9
 /* An ArrayBuffer, a typed array or a DataView: an object whose bytes kite_view_bytes copies. */
 #define KITE_TYPE_BYTES 10
+/* Objects that keep something outside their properties. A boxed one is the object of a primitive,
+ * and an opaque one has state with no form outside the engine, such as an error or a promise. */
+#define KITE_TYPE_DATE 11
+#define KITE_TYPE_MAP 12
+#define KITE_TYPE_SET 13
+#define KITE_TYPE_BOXED 14
+#define KITE_TYPE_OPAQUE 15
 
 /* Why the engine stopped a script, as kite_stop_reason answers. */
 #define KITE_STOP_NONE 0
@@ -186,9 +193,10 @@ int32_t kite_exception(KiteEngine *e);
 
 /* A host function: calling it calls the host with [fn]. */
 int32_t kite_new_function(KiteEngine *e, int32_t fn, const uint16_t *name, int32_t name_length, int32_t arity);
-/* A function (promise, onFulfilled, onRejected) that watches a promise as `then` does, but looks
- * nothing up on it. */
-int32_t kite_new_promise_then(KiteEngine *e);
+/* An array of what the prelude cannot do in JavaScript: a function (promise, onFulfilled, onRejected)
+ * that watches a promise as `then` does, but looks nothing up on it, and one that answers the
+ * KITE_TYPE of its argument. */
+int32_t kite_new_natives(KiteEngine *e);
 /* A host function QuickJS has collected, so the host can forget it, or -1 when there is none. */
 int32_t kite_dead_function(KiteEngine *e);
 /* Inside a host call: `this` and the arguments, as fresh handles. */

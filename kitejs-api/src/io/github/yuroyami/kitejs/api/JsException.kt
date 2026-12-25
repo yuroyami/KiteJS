@@ -5,9 +5,21 @@
 package io.github.yuroyami.kitejs.api
 
 /** One frame of a script's own call stack. */
-public data class JsStackFrame(val functionName: String?, val fileName: String?, val lineNumber: Int) {
+public class JsStackFrame @InternalKiteJsApi constructor(
+    public val functionName: String?,
+    public val fileName: String?,
+    public val lineNumber: Int,
+    /** The column, from 1, or null where the engine does not keep it. Only QuickJS does. */
+    public val columnNumber: Int?,
+) {
     override fun toString(): String =
-        "at ${functionName ?: "<anonymous>"} (${fileName ?: "<unknown>"}:$lineNumber)"
+        "at ${functionName ?: "<anonymous>"} (${fileName ?: "<unknown>"}:$lineNumber${columnNumber?.let { ":$it" } ?: ""})"
+
+    override fun equals(other: Any?): Boolean = other is JsStackFrame && functionName == other.functionName &&
+        fileName == other.fileName && lineNumber == other.lineNumber && columnNumber == other.columnNumber
+
+    override fun hashCode(): Int =
+        ((functionName.hashCode() * 31 + fileName.hashCode()) * 31 + lineNumber) * 31 + columnNumber.hashCode()
 }
 
 /** Anything the API throws. Every case is one of the three below. */
@@ -18,7 +30,7 @@ public sealed class JsException(message: String, cause: Throwable?) : RuntimeExc
  * value without a `name` or a `message` of its own, [name] is `Error` and the message is the value
  * as a string. [scriptStack] can be empty, as QuickJS keeps no stack for a value that is no `Error`.
  */
-public class JsError(
+public class JsError @InternalKiteJsApi constructor(
     public val value: JsValue,
     public val name: String,
     message: String,
@@ -60,7 +72,7 @@ public class JsError(
 }
 
 /** The source did not parse. */
-public class JsSyntaxError(
+public class JsSyntaxError @InternalKiteJsApi constructor(
     message: String,
     public val fileName: String?,
     public val lineNumber: Int,

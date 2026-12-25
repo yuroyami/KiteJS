@@ -20,7 +20,9 @@ internal const val PRELUDE_FILE = "kitejs:prelude"
  * formatter Rhino uses too.
  */
 internal const val PRELUDE: String = """
-(function (print, monotonic, formatNumber, sealBuiltins, promiseThen) {
+(function (print, monotonic, formatNumber, sealBuiltins, natives) {
+    var promiseThen = natives[0];
+    var contentKind = natives[1];
     var apply = Reflect.apply;
     var slice = Function.prototype.call.bind(Array.prototype.slice);
     var push = Function.prototype.call.bind(Array.prototype.push);
@@ -49,6 +51,18 @@ internal const val PRELUDE: String = """
     var isFinite_ = isFinite;
     var trunc = Math.trunc;
     var regexpExec = Function.prototype.call.bind(RegExp.prototype.exec);
+
+    var uncurry = function (f) { return Function.prototype.call.bind(f); };
+    var Date_ = Date;
+    var dateValue = uncurry(Date.prototype.getTime);
+    var mapForEach = uncurry(Map.prototype.forEach);
+    var setForEach = uncurry(Set.prototype.forEach);
+    var unboxers = [uncurry(Number.prototype.valueOf), uncurry(String.prototype.valueOf), uncurry(Boolean.prototype.valueOf),
+        uncurry(Symbol.prototype.valueOf), uncurry(BigInt.prototype.valueOf)];
+    var wellKnownSymbols = { __proto__: null };
+    getOwnPropertyNames(Symbol).forEach(function (name) {
+        if (typeof Symbol[name] === 'symbol') wellKnownSymbols[name] = Symbol[name];
+    });
 
     // Keep the primitive itself, including BigInt, before the facade applies its reader.
     var toPrimitiveKey = Symbol.toPrimitive;
@@ -146,6 +160,35 @@ internal const val PRELUDE: String = """
             captureStackTrace(e, nativeError);
             return e;
         },
+        // The helpers for a symbol as the key. An assignment that is refused does nothing, as in C.
+        get: function (o, k) { return o[k]; },
+        set: function (o, k, v) { o[k] = v; },
+        has: function (o, k) { return k in o; },
+        'delete': function (o, k) { return delete o[k]; },
+        wellKnownSymbol: function (name) { return wellKnownSymbols[name]; },
+        newDate: function (ms) { return new Date_(ms); },
+        // What an object keeps outside its properties, read without running any script.
+        dateContent: function (o) { return [dateValue(o)]; },
+        mapContent: function (o) {
+            var parts = [];
+            mapForEach(o, function (v, k) { add(parts, k); add(parts, v); });
+            return parts;
+        },
+        setContent: function (o) {
+            var parts = [];
+            setForEach(o, function (v) { add(parts, v); });
+            return parts;
+        },
+        boxedContent: function (o) {
+            for (var i = 0; i < unboxers.length; i++) {
+                try { return [unboxers[i](o)]; } catch (e) {}
+            }
+            return [undefined];
+        },
+    };
+    // As push, but a setter that a script gave Array.prototype never sees the value.
+    var add = function (list, v) {
+        defineProperty(list, list.length, { __proto__: null, value: v, writable: true, enumerable: true, configurable: true });
     };
 
     // ---- The console ------------------------------------------------------------------------
@@ -169,21 +212,82 @@ internal const val PRELUDE: String = """
         if (typeof v === 'bigint' || typeof v === 'symbol') return 'NaN';
         return String_(Number_(v));
     };
-    var replacer = function (k, value) {
-        if (typeof value === 'function') return 'function ' + value.name + '() {...}';
-        return value;
+    // What NativeConsole.Inspector of kitejs-rhino prints, in the same words.
+    var MAX_DEPTH = 100;
+    var isArray = Array.isArray;
+    var Map_ = Map, Set_ = Set, RegExp_ = RegExp;
+    var textOf = function (o) {
+        try { return String_(o); } catch (e) { return '[object ' + classOf(o) + ']'; }
+    };
+    var classOf = function (o) { return o instanceof Error_ ? 'Error' : o instanceof RegExp_ ? 'RegExp' : 'Object'; };
+    // The numbers of QuickJsBridge.TYPE_*.
+    var MAP = 12, SET = 13, BOXED = 14, OPAQUE = 15;
+    var inspect = function (v, path) {
+        if (v === null) return 'null';
+        if (v === undefined) return 'undefined';
+        if (typeof v === 'string') return stringify(v);
+        if (typeof v === 'function') {
+            var name;
+            try { name = v.name; } catch (e) { name = ''; }
+            return stringify('function ' + (typeof name === 'string' ? name : '') + '() {...}');
+        }
+        if (typeof v !== 'object') return formatString(v);
+        for (var i = 0; i < path.length; i++) if (path[i] === v) return '[Circular]';
+        // The host's bridge tells the built-in classes apart, which a script cannot disguise.
+        var kind = contentKind(v);
+        if (kind === BOXED) return inspect(helpers.boxedContent(v)[0], path);
+        if (kind === OPAQUE && (v instanceof Error_ || v instanceof RegExp_)) return textOf(v);
+        if (path.length >= MAX_DEPTH) return kind === 7 ? '[Array]' : '[Object]';
+        add(path, v);
+        var out;
+        if (kind === MAP) out = inspectParts('Map(', helpers.mapContent(v), 2, path);
+        else if (kind === SET) out = inspectParts('Set(', helpers.setContent(v), 1, path);
+        else out = inspectProperties(v, path);
+        path.length--;
+        return out;
+    };
+    var inspectParts = function (open, parts, step, path) {
+        var out = open + parts.length / step + ') {';
+        for (var i = 0; i < parts.length; i += step) {
+            if (i > 0) out += ',';
+            out += inspect(parts[i], path);
+            if (step === 2) out += ' => ' + inspect(parts[i + 1], path);
+        }
+        return out + '}';
+    };
+    var inspectList = function (list, length, path) {
+        var out = '[';
+        for (var i = 0; i < length; i++) out += (i > 0 ? ',' : '') + inspectRead(list, i, path);
+        return out + ']';
+    };
+    var inspectRead = function (o, k, path) {
+        var v;
+        try { v = o[k]; } catch (e) { return threw(e); }
+        return inspect(v, path);
+    };
+    var threw = function (e) {
+        return '[Threw ' + (e !== null && (typeof e === 'object' || typeof e === 'function') ? textOf(e) : formatString(e)) + ']';
+    };
+    var inspectProperties = function (o, path) {
+        var names, json, hasJson, length = -1;
+        try {
+            var toJSON = o.toJSON;
+            hasJson = typeof toJSON === 'function';
+            if (hasJson) json = apply(toJSON, o, ['']);
+            else if (isArray(o)) length = o.length;
+            else names = keys(o);
+        } catch (e) { return threw(e); }
+        if (hasJson) return inspect(json, path);
+        if (length >= 0) return inspectList(o, length, path);
+        var out = '{';
+        for (var i = 0; i < names.length; i++) {
+            out += (i > 0 ? ',' : '') + stringify(names[i]) + ':' + inspectRead(o, names[i], path);
+        }
+        return out + '}';
     };
     var formatObj = function (arg) {
-        if (arg === null) return 'null';
-        if (arg === undefined) return 'undefined';
         if (arg instanceof Error_) return String_(arg) + '\n' + arg.stack;
-        if (typeof arg === 'bigint' || typeof arg === 'symbol') return formatString(arg);
-        try {
-            return String_(stringify(arg, replacer));
-        } catch (e) {
-            if (e instanceof TypeError_) return String_(arg);
-            throw e;
-        }
+        return inspect(arg, []);
     };
     var format = function (args) {
         if (args.length === 0) return '';
@@ -225,6 +329,23 @@ internal const val PRELUDE: String = """
     var TRACE = 0, DEBUG = 1, INFO = 2, WARN = 3, ERROR = 4;
 
     if (print !== undefined) {
+        // What console.group puts in front of each line, and the open groups past the deepest indent.
+        var indent = '';
+        var unindented = 0;
+        var indexOf = uncurry(String.prototype.indexOf);
+        var write = function (lvl, text) {
+            if (indent !== '') text = indent + indented(text);
+            print(lvl, text);
+        };
+        // Splits by hand, as a regular expression looks up methods that a script can change.
+        var indented = function (text) {
+            var out = '', last = 0, at;
+            while ((at = indexOf(text, '\n', last)) >= 0) {
+                out += substring(text, last, at + 1) + indent;
+                last = at + 1;
+            }
+            return out + substring(text, last);
+        };
         var counters = new Map();
         var timers = new Map();
         var mapGet = Function.prototype.call.bind(Map.prototype.get);
@@ -239,19 +360,19 @@ internal const val PRELUDE: String = """
             defineProperty(console, name, { __proto__: null, value: body, writable: false, enumerable: false, configurable: true });
         };
         var level = function (name, lvl) {
-            method(name, 1, function () { print(lvl, format(slice(arguments))); });
+            method(name, 1, function () { write(lvl, format(slice(arguments))); });
         };
         level('debug', DEBUG);
         level('log', INFO);
         level('info', INFO);
         level('warn', WARN);
         level('error', ERROR);
-        method('trace', 1, function () { print(TRACE, format(slice(arguments))); });
+        method('trace', 1, function () { write(TRACE, format(slice(arguments))); });
         method('assert', 2, function () {
             var args = slice(arguments);
             if (args.length > 0 && args[0]) return;
             if (args.length < 2) {
-                print(ERROR, format(['Assertion failed: console.assert']));
+                write(ERROR, format(['Assertion failed: console.assert']));
                 return;
             }
             var first = args[1];
@@ -263,22 +384,22 @@ internal const val PRELUDE: String = """
                 rest = ['Assertion failed:'];
                 for (var j = 1; j < args.length; j++) push(rest, args[j]);
             }
-            print(ERROR, format(rest));
+            write(ERROR, format(rest));
         });
         method('count', 1, function () {
             var label = labelOf(arguments);
             var count = (mapGet(counters, label) || 0) + 1;
             mapSet(counters, label, count);
-            print(INFO, label + ': ' + count);
+            write(INFO, label + ': ' + count);
         });
         method('countReset', 1, function () {
             var label = labelOf(arguments);
-            if (!mapDelete(counters, label)) print(WARN, "Count for '" + label + "' does not exist.");
+            if (!mapDelete(counters, label)) write(WARN, "Count for '" + label + "' does not exist.");
         });
         method('time', 1, function () {
             var label = labelOf(arguments);
             if (mapHas(timers, label)) {
-                print(WARN, "Timer '" + label + "' already exists.");
+                write(WARN, "Timer '" + label + "' already exists.");
                 return;
             }
             mapSet(timers, label, monotonic());
@@ -286,23 +407,36 @@ internal const val PRELUDE: String = """
         method('timeEnd', 1, function () {
             var label = labelOf(arguments);
             if (!mapHas(timers, label)) {
-                print(WARN, "Timer '" + label + "' does not exist.");
+                write(WARN, "Timer '" + label + "' does not exist.");
                 return;
             }
             var start = mapGet(timers, label);
             mapDelete(timers, label);
-            print(INFO, label + ': ' + (monotonic() - start) + 'ms');
+            write(INFO, label + ': ' + (monotonic() - start) + 'ms');
         });
         method('timeLog', 2, function () {
             var label = labelOf(arguments);
             if (!mapHas(timers, label)) {
-                print(WARN, "Timer '" + label + "' does not exist.");
+                write(WARN, "Timer '" + label + "' does not exist.");
                 return;
             }
             var msg = label + ': ' + (monotonic() - mapGet(timers, label)) + 'ms';
             for (var i = 1; i < arguments.length; i++) msg += ' ' + String_(arguments[i]);
-            print(INFO, msg);
+            write(INFO, msg);
         });
+        var group = function () {
+            if (arguments.length > 0) write(INFO, format(slice(arguments)));
+            // A script that never ends its groups does not make each line longer for ever.
+            if (indent.length < 200) indent += '  '; else unindented++;
+        };
+        method('group', 0, function () { apply(group, undefined, arguments); });
+        method('groupCollapsed', 0, function () { apply(group, undefined, arguments); });
+        method('groupEnd', 0, function () {
+            if (unindented > 0) unindented--; else indent = substring(indent, 2);
+        });
+        method('dir', 1, function (v) { write(INFO, typeof v === 'string' ? v : formatObj(v)); });
+        method('table', 1, function (v) { write(INFO, typeof v === 'string' ? v : formatObj(v)); });
+        method('clear', 0, function () {});
         if (sealBuiltins) freeze(console);
         defineProperty(globalThis, 'console', { __proto__: null, value: console, writable: true, enumerable: false, configurable: true });
     }
@@ -402,6 +536,7 @@ internal const val PRELUDE: String = """
     return [helpers.keys, helpers.callMethod, helpers.bind, helpers.toStringPrimitive, helpers.toNumberPrimitive,
         helpers.defineValue, helpers.defineAccessor, helpers.thenable, helpers.watch, helpers.bigint,
         helpers.description, helpers.syntaxError, helpers.newPromise, helpers.makeConstructor,
-        helpers.nativeError];
+        helpers.nativeError, helpers.get, helpers.set, helpers.has, helpers['delete'], helpers.wellKnownSymbol,
+        helpers.newDate, helpers.dateContent, helpers.mapContent, helpers.setContent, helpers.boxedContent];
 })
 """

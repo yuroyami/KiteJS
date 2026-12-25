@@ -103,8 +103,11 @@ internal interface QuickJsBridge {
 
     fun newFunction(e: Long, fn: Int, name: String, arity: Int): Int
 
-    /** A function (promise, onFulfilled, onRejected) that watches a promise and looks nothing up on it. */
-    fun newPromiseThen(e: Long): Int
+    /**
+     * An array of two functions for the prelude: (promise, onFulfilled, onRejected), which watches a
+     * promise and looks nothing up on it, and (value), which answers its TYPE number.
+     */
+    fun newNatives(e: Long): Int
     fun deadFunction(e: Long): Int
     fun cbThis(e: Long): Int
     fun cbArg(e: Long, index: Int): Int
@@ -125,6 +128,11 @@ internal interface QuickJsBridge {
         const val TYPE_ARRAY = 7
         const val TYPE_FUNCTION = 8
         const val TYPE_BYTES = 10
+        const val TYPE_DATE = 11
+        const val TYPE_MAP = 12
+        const val TYPE_SET = 13
+        const val TYPE_BOXED = 14
+        const val TYPE_OPAQUE = 15
 
         const val STOP_NONE = 0
         const val STOP_BUDGET = 1

@@ -10,6 +10,9 @@ public class NativeSet : ScriptableObject() {
 
     private val entries = Hashtable()
 
+    /** The entries as they are now, for a host that reads them. */
+    internal fun entriesOf(): List<Hashtable.Entry> = entries.toList()
+
     /** Only an object the constructor built counts as a Set; the prototype itself does not. */
     private var instanceOfSet = false
 

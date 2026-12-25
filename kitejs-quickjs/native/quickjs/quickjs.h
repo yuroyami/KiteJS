@@ -1375,6 +1375,14 @@ JS_EXTERN int JS_KiteSetPropertySloppy(JSContext *ctx, JSValueConst this_obj, JS
 /* the bytes an ArrayBuffer, a typed array or a DataView views, running no script; false for any
    other value, and no bytes for a detached or out-of-bounds view */
 JS_EXTERN bool JS_KiteGetViewedBytes(JSValueConst obj, uint8_t **pdata, size_t *psize);
+/* what an object keeps outside its properties */
+#define JS_KITE_CONTENT_NONE   0
+#define JS_KITE_CONTENT_DATE   1
+#define JS_KITE_CONTENT_MAP    2
+#define JS_KITE_CONTENT_SET    3
+#define JS_KITE_CONTENT_BOXED  4 /* the object of a primitive */
+#define JS_KITE_CONTENT_OPAQUE 5 /* an error, a regular expression, a promise and the like */
+JS_EXTERN int JS_KiteGetContentKind(JSValueConst obj);
 
 /* Structure to retrieve (de)serialized SharedArrayBuffer objects. */
 typedef struct JSSABTab {

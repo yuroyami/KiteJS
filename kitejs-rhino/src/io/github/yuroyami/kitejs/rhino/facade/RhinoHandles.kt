@@ -11,12 +11,21 @@ import io.github.yuroyami.kitejs.api.JsObject
 import io.github.yuroyami.kitejs.api.JsScript
 import io.github.yuroyami.kitejs.api.JsSymbol
 import io.github.yuroyami.kitejs.api.JsValue
+import io.github.yuroyami.kitejs.api.ObjectContent
 import io.github.yuroyami.kitejs.api.PrimitiveHint
 import io.github.yuroyami.kitejs.api.PropertyFlags
 import io.github.yuroyami.kitejs.rhino.BoundFunction
 import io.github.yuroyami.kitejs.rhino.Callable
+import io.github.yuroyami.kitejs.rhino.ES6Iterator
 import io.github.yuroyami.kitejs.rhino.LambdaFunction
 import io.github.yuroyami.kitejs.rhino.NativeArray
+import io.github.yuroyami.kitejs.rhino.NativeDate
+import io.github.yuroyami.kitejs.rhino.NativeError
+import io.github.yuroyami.kitejs.rhino.NativeMap
+import io.github.yuroyami.kitejs.rhino.NativeProxy
+import io.github.yuroyami.kitejs.rhino.NativeSet
+import io.github.yuroyami.kitejs.rhino.NativeSymbol
+import io.github.yuroyami.kitejs.rhino.PrimitiveWrapper
 import io.github.yuroyami.kitejs.rhino.RhinoException
 import io.github.yuroyami.kitejs.rhino.Script
 import io.github.yuroyami.kitejs.rhino.ScriptRuntime
@@ -26,6 +35,7 @@ import io.github.yuroyami.kitejs.rhino.ScriptableObject.DescriptorInfo
 import io.github.yuroyami.kitejs.rhino.SerializableCallable
 import io.github.yuroyami.kitejs.rhino.SymbolKey
 import io.github.yuroyami.kitejs.rhino.Undefined
+import io.github.yuroyami.kitejs.rhino.regexp.NativeRegExp
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeArrayBuffer
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeDataView
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeTypedArrayView
@@ -58,19 +68,29 @@ internal interface RhinoHandle {
         engine.call(drain = false) { ScriptRuntime.setObjectElem(target, index, engine.toRhino(value), engine.cx) }
     }
 
-    fun hasKey(name: String): Boolean = engine.call(drain = false) { ScriptRuntime.hasObjectElem(target, name, engine.cx) }
-
-    fun deleteKey(name: String) {
-        engine.call(drain = false) { ScriptRuntime.deleteObjectElem(target, name, engine.cx) }
+    fun getAt(key: JsSymbol): JsValue = engine.call(drain = false) {
+        engine.toJs(ScriptRuntime.getObjectElem(target, engine.toRhino(key), engine.cx))
     }
+
+    fun setAt(key: JsSymbol, value: Any?) {
+        engine.call(drain = false) { ScriptRuntime.setObjectElem(target, engine.toRhino(key), engine.toRhino(value), engine.cx) }
+    }
+
+    /** [key] is a String or a [JsSymbol], here and below. */
+    fun hasKey(key: Any): Boolean =
+        engine.call(drain = false) { ScriptRuntime.hasObjectElem(target, engine.toRhino(key), engine.cx) }
+
+    fun deleteKey(key: Any): Boolean =
+        engine.call(drain = false) { ScriptRuntime.deleteObjectElem(target, engine.toRhino(key), engine.cx) }
 
     /** What `Object.keys` answers: the own enumerable ids, each as a string. */
     fun ownKeys(): List<String> = engine.call(drain = false) { target.getIds().map { ScriptRuntime.toString(it) } }
 
-    fun callMethod(name: String, args: Array<out Any?>): JsValue = engine.call {
+    fun callMethod(key: Any, args: Array<out Any?>): JsValue = engine.call {
         val cx = engine.cx
         val scope = engine.scope
-        val method = ScriptRuntime.getPropAndThis(target, name, cx, scope)!!
+        val method = if (key is String) ScriptRuntime.getPropAndThis(target, key, cx, scope)!!
+            else ScriptRuntime.getElemAndThis(target, engine.toRhino(key), cx, scope)!!
         engine.toJs(method.call(cx, scope, engine.toRhinoArgs(args)))
     }
 
@@ -93,13 +113,27 @@ internal interface RhinoHandle {
         }
     }
 
-    fun defineData(name: String, value: Any?, flags: PropertyFlags) {
+    fun contentOf(): ObjectContent = engine.call(drain = false) {
+        fun of(kind: ObjectContent.Kind, vararg parts: Any?) = ObjectContent(kind, parts.map(engine::toJs))
+        when (val t = target) {
+            is NativeDate -> of(ObjectContent.Kind.DATE, t.jsTimeValue)
+            is NativeMap -> ObjectContent(ObjectContent.Kind.MAP, t.entriesOf().flatMap { listOf(engine.toJs(it.key()), engine.toJs(it.value())) })
+            is NativeSet -> ObjectContent(ObjectContent.Kind.SET, t.entriesOf().map { engine.toJs(it.key()) })
+            is NativeSymbol -> of(ObjectContent.Kind.PRIMITIVE, t.key)
+            is PrimitiveWrapper -> of(ObjectContent.Kind.PRIMITIVE, t.primitiveValue)
+            is NativeProxy -> ObjectContent.none
+            is NativeError, is ES6Iterator, is NativeRegExp -> ObjectContent.opaque
+            else -> if (t.className in OPAQUE) ObjectContent.opaque else ObjectContent.none
+        }
+    }
+
+    fun defineData(key: Any, value: Any?, flags: PropertyFlags) {
         engine.call(drain = false) {
-            val old = holder().getOwnPropertyDescriptor(engine.cx, name)
+            val old = holder().getOwnPropertyDescriptor(engine.cx, engine.toRhino(key)!!)
             // `var` and `function` make a global that keeps its flags, and still takes a value.
             val keepsFlags = old != null && !old.isAccessorDescriptor && old.isWritable(true) && !old.isConfigurable(true)
             define(
-                name,
+                key,
                 DescriptorInfo(
                     if (keepsFlags) Scriptable.NOT_FOUND else flags.enumerable, flags.writable,
                     if (keepsFlags) Scriptable.NOT_FOUND else flags.configurable,
@@ -109,14 +143,15 @@ internal interface RhinoHandle {
         }
     }
 
-    fun defineAccessorProperty(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) {
+    fun defineAccessorProperty(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) {
         // A real accessor, so a missing half reads as undefined and the descriptor shows get and
         // set, as one a script defines would. An accessor has no writable flag to carry.
         engine.call(drain = false) {
+            val name = if (key is JsSymbol) "[${key.description ?: ""}]" else key as String
             val getter = read?.let { r -> accessor(name, 0) { engine.toRhino(r()) } }
             val setter = write?.let { w -> accessor(name, 1) { args -> w(engine.toJs(args.getOrElse(0) { Undefined.instance })); Undefined.instance } }
             define(
-                name,
+                key,
                 DescriptorInfo(
                     flags.enumerable, Scriptable.NOT_FOUND, flags.configurable,
                     getter ?: Undefined.instance, setter ?: Undefined.instance, Scriptable.NOT_FOUND,
@@ -129,14 +164,21 @@ internal interface RhinoHandle {
         LambdaFunction(engine.scope, name, length, SerializableCallable { _, _, _, args -> engine.host { body(args) } })
 
     /** What `Object.defineProperty` does, with its TypeError for an object that cannot take the property. */
-    private fun define(name: String, descriptor: DescriptorInfo) {
-        if (!holder().defineOwnProperty(engine.cx, name, descriptor)) throw ScriptRuntime.typeErrorById("msg.define.refused", name)
+    private fun define(key: Any, descriptor: DescriptorInfo) {
+        val id = engine.toRhino(key)!!
+        if (!holder().defineOwnProperty(engine.cx, id, descriptor)) throw ScriptRuntime.typeErrorById("msg.define.refused", id.toString())
     }
 
     private fun holder(): ScriptableObject =
         target as? ScriptableObject ?: throw JsEngineError("this object cannot take host bindings")
 
     companion object {
+        /** The classes besides errors, iterators and regular expressions whose objects keep state that no property shows. */
+        private val OPAQUE = setOf(
+            "Promise", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry", "Generator", "AsyncGenerator",
+            "DisposableStack", "AsyncDisposableStack",
+        )
+
         /**
          * What a handle prints as where it cannot be touched: its class, without running any
          * script. A revoked proxy has no class to give, and prints as a plain object.
@@ -158,16 +200,22 @@ internal class RhinoObject(override val engine: RhinoKiteJs, override val target
     override fun set(name: String, value: Any?) = setAt(name, value)
     override fun set(index: Int, value: Any?) = setAt(index, value)
     override fun has(name: String): Boolean = hasKey(name)
-    override fun delete(name: String) = deleteKey(name)
+    override fun delete(name: String): Boolean = deleteKey(name)
+    override fun get(key: JsSymbol): JsValue = getAt(key)
+    override fun set(key: JsSymbol, value: Any?) = setAt(key, value)
+    override fun has(key: JsSymbol): Boolean = hasKey(key)
+    override fun delete(key: JsSymbol): Boolean = deleteKey(key)
+    override fun call(key: JsSymbol, vararg args: Any?): JsValue = callMethod(key, args)
     override val keys: List<String> get() = ownKeys()
     override fun call(name: String, vararg args: Any?): JsValue = callMethod(name, args)
     override fun toPrimitive(hint: PrimitiveHint): JsValue = primitive(hint)
     override fun isUsableHere(): Boolean = usable()
     override fun inertText(): String = inert()
     override fun toByteArrayOrNull(): ByteArray? = viewedBytes()
-    override fun defineValue(name: String, value: Any?, flags: PropertyFlags) = defineData(name, value, flags)
-    override fun defineAccessor(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
-        defineAccessorProperty(name, read, write, flags)
+    override fun content(): ObjectContent = contentOf()
+    override fun defineValue(key: Any, value: Any?, flags: PropertyFlags) = defineData(key, value, flags)
+    override fun defineAccessor(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
+        defineAccessorProperty(key, read, write, flags)
     override fun equals(other: Any?): Boolean = other is RhinoHandle && other.target === target
     override fun hashCode(): Int = target.hashCode()
 }
@@ -178,15 +226,20 @@ internal class RhinoArray(override val engine: RhinoKiteJs, override val target:
     override fun set(name: String, value: Any?) = setAt(name, value)
     override fun set(index: Int, value: Any?) = setAt(index, value)
     override fun has(name: String): Boolean = hasKey(name)
-    override fun delete(name: String) = deleteKey(name)
+    override fun delete(name: String): Boolean = deleteKey(name)
+    override fun get(key: JsSymbol): JsValue = getAt(key)
+    override fun set(key: JsSymbol, value: Any?) = setAt(key, value)
+    override fun has(key: JsSymbol): Boolean = hasKey(key)
+    override fun delete(key: JsSymbol): Boolean = deleteKey(key)
+    override fun call(key: JsSymbol, vararg args: Any?): JsValue = callMethod(key, args)
     override val keys: List<String> get() = ownKeys()
     override fun call(name: String, vararg args: Any?): JsValue = callMethod(name, args)
     override fun toPrimitive(hint: PrimitiveHint): JsValue = primitive(hint)
     override fun isUsableHere(): Boolean = usable()
     override fun inertText(): String = inert()
-    override fun defineValue(name: String, value: Any?, flags: PropertyFlags) = defineData(name, value, flags)
-    override fun defineAccessor(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
-        defineAccessorProperty(name, read, write, flags)
+    override fun defineValue(key: Any, value: Any?, flags: PropertyFlags) = defineData(key, value, flags)
+    override fun defineAccessor(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
+        defineAccessorProperty(key, read, write, flags)
     override fun equals(other: Any?): Boolean = other is RhinoHandle && other.target === target
     override fun hashCode(): Int = target.hashCode()
 }
@@ -223,15 +276,20 @@ internal class RhinoFunction(override val engine: RhinoKiteJs, override val targ
     override fun set(name: String, value: Any?) = setAt(name, value)
     override fun set(index: Int, value: Any?) = setAt(index, value)
     override fun has(name: String): Boolean = hasKey(name)
-    override fun delete(name: String) = deleteKey(name)
+    override fun delete(name: String): Boolean = deleteKey(name)
+    override fun get(key: JsSymbol): JsValue = getAt(key)
+    override fun set(key: JsSymbol, value: Any?) = setAt(key, value)
+    override fun has(key: JsSymbol): Boolean = hasKey(key)
+    override fun delete(key: JsSymbol): Boolean = deleteKey(key)
+    override fun call(key: JsSymbol, vararg args: Any?): JsValue = callMethod(key, args)
     override val keys: List<String> get() = ownKeys()
     override fun call(name: String, vararg args: Any?): JsValue = callMethod(name, args)
     override fun toPrimitive(hint: PrimitiveHint): JsValue = primitive(hint)
     override fun isUsableHere(): Boolean = usable()
     override fun inertText(): String = inert()
-    override fun defineValue(name: String, value: Any?, flags: PropertyFlags) = defineData(name, value, flags)
-    override fun defineAccessor(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
-        defineAccessorProperty(name, read, write, flags)
+    override fun defineValue(key: Any, value: Any?, flags: PropertyFlags) = defineData(key, value, flags)
+    override fun defineAccessor(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
+        defineAccessorProperty(key, read, write, flags)
     override fun equals(other: Any?): Boolean = other is RhinoHandle && other.target === target
     override fun hashCode(): Int = target.hashCode()
 }

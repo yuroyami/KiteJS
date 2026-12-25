@@ -4,6 +4,8 @@
 
 package io.github.yuroyami.kitejs.api
 
+import kotlin.time.Instant
+
 /**
  * What a [JsValue] holds. A `when` over this covers every JavaScript value, so the compiler can
  * tell you when you have missed one.
@@ -183,11 +185,14 @@ public class JsValue @InternalKiteJsApi constructor(
     public fun asFunctionOrNull(): JsFunction? = raw as? JsFunction
 
     /**
-     * A plain Kotlin value, all the way down: `Map` for an object, `List` for an array, `ByteArray`
-     * for an `ArrayBuffer`, a typed array or a `DataView`, `Double`, `String`, `Boolean`, [KBigInt],
-     * or null. A function stays a [JsFunction] and a symbol a
-     * [JsSymbol], since they have no Kotlin twin, and an object that closes a cycle stays the
-     * [JsObject] it is.
+     * A plain Kotlin value, all the way down: `Map` for an object or a `Map`, `List` for an array or
+     * a `Set`, `ByteArray` for an `ArrayBuffer`, a typed array or a `DataView`, `Instant` for a
+     * `Date`, `Double`, `String`, `Boolean`, [KBigInt], or null. An invalid `Date` is null, and an
+     * object such as `new Number(5)` is its primitive.
+     *
+     * What has no Kotlin twin stays a handle: a function, a symbol, an error, a regular
+     * expression, a promise and the like, an object that is a key of a `Map`, and an object that
+     * closes a cycle.
      */
     @Throws(JsException::class)
     public fun toKotlin(): Any? = Converters.toKotlin(this, HashSet())
@@ -231,7 +236,7 @@ public class JsValue @InternalKiteJsApi constructor(
         @Throws(IllegalArgumentException::class)
         public fun of(value: Any?): JsValue {
             val canonical = Converters.canonical(value)
-            if (Converters.isCollection(canonical)) {
+            if (Converters.isCollection(canonical) || canonical is Instant) {
                 throw IllegalArgumentException(
                     "a ${value!!::class.simpleName} needs an engine to become a JavaScript value; use KiteJs.valueOf",
                 )

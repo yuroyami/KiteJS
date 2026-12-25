@@ -597,7 +597,20 @@ static int32_t type_of(KiteEngine *e, JSValueConst v)
             if (JS_KiteGetViewedBytes(v, &data, &length))
                 return KITE_TYPE_BYTES;
         }
-        return KITE_TYPE_OBJECT;
+        switch (JS_KiteGetContentKind(v)) {
+        case JS_KITE_CONTENT_DATE:
+            return KITE_TYPE_DATE;
+        case JS_KITE_CONTENT_MAP:
+            return KITE_TYPE_MAP;
+        case JS_KITE_CONTENT_SET:
+            return KITE_TYPE_SET;
+        case JS_KITE_CONTENT_BOXED:
+            return KITE_TYPE_BOXED;
+        case JS_KITE_CONTENT_OPAQUE:
+            return KITE_TYPE_OPAQUE;
+        default:
+            return KITE_TYPE_OBJECT;
+        }
     default:
         /* What a script cannot see, such as the bytecode kite_compile makes. */
         return KITE_TYPE_OBJECT;
@@ -1176,9 +1189,23 @@ static JSValue promise_then(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_UNDEFINED;
 }
 
-int32_t kite_new_promise_then(KiteEngine *e)
+static JSValue type_number(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    return answer(e, JS_NewCFunction(e->ctx, promise_then, "", 3));
+    return JS_NewInt32(ctx, type_of((KiteEngine *)JS_GetContextOpaque(ctx), argv[0]));
+}
+
+int32_t kite_new_natives(KiteEngine *e)
+{
+    JSContext *ctx = e->ctx;
+    JSValue list = JS_NewArray(ctx);
+    if (JS_IsException(list))
+        return -1;
+    if (JS_SetPropertyUint32(ctx, list, 0, JS_NewCFunction(ctx, promise_then, "", 3)) < 0 ||
+        JS_SetPropertyUint32(ctx, list, 1, JS_NewCFunction(ctx, type_number, "", 1)) < 0) {
+        JS_FreeValue(ctx, list);
+        return -1;
+    }
+    return answer(e, list);
 }
 
 int32_t kite_new_function(KiteEngine *e, int32_t fn, const uint16_t *name, int32_t name_length, int32_t arity)

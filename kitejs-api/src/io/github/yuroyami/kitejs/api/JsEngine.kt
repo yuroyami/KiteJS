@@ -6,6 +6,7 @@ package io.github.yuroyami.kitejs.api
 
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.datetime.TimeZone
+import kotlin.jvm.JvmOverloads
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -56,6 +57,7 @@ public interface JsEngine<C : KiteJsConfig> {
  * Builds an engine on [engine], on this thread. See [KiteJsConfig] for what every engine takes and
  * the engine's own configuration for the rest.
  */
+@JvmOverloads
 @Throws(JsException::class)
 public fun <C : KiteJsConfig> KiteJs(engine: JsEngine<C>, configure: C.() -> Unit = {}): KiteJs =
     engine.open(engine.newConfig().apply(configure))

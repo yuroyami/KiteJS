@@ -1463,10 +1463,55 @@
          v = JS_GetPropertyInt64(ctx, arr, k);
          if (JS_IsException(v))
              goto exception;
-@@ -62893,6 +63298,54 @@ static bool dataview_is_oob(JSObject *p)
+@@ -62893,6 +63298,99 @@ static bool dataview_is_oob(JSObject *p)
      return (int64_t)ta->offset + ta->length > abuf->byte_length;
  }
  
++/* KiteJS: what an object keeps outside its properties, by its class alone. */
++int JS_KiteGetContentKind(JSValueConst obj)
++{
++    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT)
++        return JS_KITE_CONTENT_NONE;
++    switch (JS_VALUE_GET_OBJ(obj)->class_id) {
++    case JS_CLASS_DATE:
++        return JS_KITE_CONTENT_DATE;
++    case JS_CLASS_MAP:
++        return JS_KITE_CONTENT_MAP;
++    case JS_CLASS_SET:
++        return JS_KITE_CONTENT_SET;
++    case JS_CLASS_NUMBER:
++    case JS_CLASS_STRING:
++    case JS_CLASS_BOOLEAN:
++    case JS_CLASS_SYMBOL:
++    case JS_CLASS_BIG_INT:
++        return JS_KITE_CONTENT_BOXED;
++    case JS_CLASS_ERROR:
++    case JS_CLASS_REGEXP:
++    case JS_CLASS_WEAKMAP:
++    case JS_CLASS_WEAKSET:
++    case JS_CLASS_WEAK_REF:
++    case JS_CLASS_FINALIZATION_REGISTRY:
++    case JS_CLASS_ITERATOR_CONCAT:
++    case JS_CLASS_ITERATOR_HELPER:
++    case JS_CLASS_ITERATOR_WRAP:
++    case JS_CLASS_MAP_ITERATOR:
++    case JS_CLASS_SET_ITERATOR:
++    case JS_CLASS_ARRAY_ITERATOR:
++    case JS_CLASS_STRING_ITERATOR:
++    case JS_CLASS_REGEXP_STRING_ITERATOR:
++    case JS_CLASS_GENERATOR:
++    case JS_CLASS_ASYNC_GENERATOR:
++    case JS_CLASS_ASYNC_FROM_SYNC_ITERATOR:
++    case JS_CLASS_PROMISE:
++    case JS_CLASS_DISPOSABLE_STACK:
++    case JS_CLASS_ASYNC_DISPOSABLE_STACK:
++    case JS_CLASS_DOM_EXCEPTION:
++        return JS_KITE_CONTENT_OPAQUE;
++    default:
++        return JS_KITE_CONTENT_NONE;
++    }
++}
++
 +/* KiteJS: the bytes an ArrayBuffer, a typed array or a DataView views, read without running any
 +   script, so a getter the script redefined cannot change them. False for any other value. A
 +   detached buffer or a view out of its bounds views no bytes, as its byteLength says. */
@@ -1518,7 +1563,7 @@
  static JSObject *get_dataview(JSContext *ctx, JSValueConst this_val)
  {
      JSObject *p;
-@@ -63857,7 +64310,9 @@ int JS_AddPerformance(JSContext *ctx)
+@@ -63857,7 +64355,9 @@ int JS_AddPerformance(JSContext *ctx)
  {
      // timeOrigin is wall clock time, now() is relative to it but monotonic
      ctx->monotonic_origin = js_monotonic_ns(ctx->rt);
@@ -1529,7 +1574,7 @@
  
      JSValue performance = JS_NewObject(ctx);
      JS_SetPropertyFunctionList(ctx, performance, js_perf_proto_funcs, countof(js_perf_proto_funcs));
-@@ -64009,10 +64464,31 @@ static void delete_finrec_weakref(JSRuntime *rt, JSFinRecEntry *fre)
+@@ -64009,10 +64509,31 @@ static void delete_finrec_weakref(JSRuntime *rt, JSFinRecEntry *fre)
      js_free_rt(rt, wr);
  }
  
@@ -1562,7 +1607,7 @@
      JS_FreeValueRT(rt, fre->cb);
      JS_FreeContext(fre->ctx);
      js_free_rt(rt, fre);
-@@ -64028,6 +64504,7 @@ static void js_finrec_finalizer(JSRuntime *rt, JSValueConst val)
+@@ -64028,6 +64549,7 @@ static void js_finrec_finalizer(JSRuntime *rt, JSValueConst val)
          list_for_each_safe(el, el1, &frd->entries) {
              JSFinRecEntry *fre = list_entry(el, JSFinRecEntry, link);
              delete_finrec_weakref(rt, fre);
@@ -1570,7 +1615,7 @@
          }
          /* second pass to actually free all objects. */
          list_for_each_safe(el, el1, &frd->entries) {
-@@ -64050,7 +64527,7 @@ static void js_finrec_mark(JSRuntime *rt, JSValueConst val,
+@@ -64050,7 +64572,7 @@ static void js_finrec_mark(JSRuntime *rt, JSValueConst val,
          list_for_each(el, &frd->entries) {
              JSFinRecEntry *fre = list_entry(el, JSFinRecEntry, link);
              JS_MarkValue(rt, fre->held_val, mark_func);
@@ -1579,7 +1624,7 @@
              JS_MarkValue(rt, fre->cb, mark_func);
              mark_func(rt, &fre->ctx->header);
          }
-@@ -64109,15 +64586,30 @@ static JSValue js_finrec_register(JSContext *ctx, JSValueConst this_val,
+@@ -64109,15 +64631,30 @@ static JSValue js_finrec_register(JSContext *ctx, JSValueConst this_val,
          js_free(ctx, fre);
          return JS_EXCEPTION;
      }
@@ -1611,7 +1656,7 @@
  
      return JS_UNDEFINED;
  }
-@@ -64242,6 +64734,14 @@ static void reset_weak_ref(JSRuntime *rt, JSWeakRefRecord **first_weak_ref)
+@@ -64242,6 +64779,14 @@ static void reset_weak_ref(JSRuntime *rt, JSWeakRefRecord **first_weak_ref)
          case JS_WEAK_REF_KIND_FINALIZATION_REGISTRY_ENTRY:
              fre = wr->u.fin_rec_entry;
              list_del(&fre->link);
@@ -1626,7 +1671,7 @@
              break;
          default:
              abort();
-@@ -64292,6 +64792,9 @@ static void reset_weak_ref(JSRuntime *rt, JSWeakRefRecord **first_weak_ref)
+@@ -64292,6 +64837,9 @@ static void reset_weak_ref(JSRuntime *rt, JSWeakRefRecord **first_weak_ref)
              js_finrec_free(rt, fre);
              break;
          }
@@ -1683,7 +1728,7 @@
  JS_EXTERN void JS_SetModuleLoaderFunc2(JSRuntime *rt,
                                         JSModuleNormalizeFunc *module_normalize,
                                         JSModuleLoaderFunc2 *module_loader,
-@@ -1358,6 +1367,15 @@ JS_EXTERN bool JS_IsJobPending(JSRuntime *rt);
+@@ -1358,6 +1367,23 @@ JS_EXTERN bool JS_IsJobPending(JSRuntime *rt);
  JS_EXTERN JSContext *JS_GetPendingJobContext(JSRuntime *rt);
  JS_EXTERN int JS_ExecutePendingJob(JSRuntime *rt, JSContext **pctx);
  
@@ -1695,6 +1740,14 @@
 +/* the bytes an ArrayBuffer, a typed array or a DataView views, running no script; false for any
 +   other value, and no bytes for a detached or out-of-bounds view */
 +JS_EXTERN bool JS_KiteGetViewedBytes(JSValueConst obj, uint8_t **pdata, size_t *psize);
++/* what an object keeps outside its properties */
++#define JS_KITE_CONTENT_NONE   0
++#define JS_KITE_CONTENT_DATE   1
++#define JS_KITE_CONTENT_MAP    2
++#define JS_KITE_CONTENT_SET    3
++#define JS_KITE_CONTENT_BOXED  4 /* the object of a primitive */
++#define JS_KITE_CONTENT_OPAQUE 5 /* an error, a regular expression, a promise and the like */
++JS_EXTERN int JS_KiteGetContentKind(JSValueConst obj);
 +
  /* Structure to retrieve (de)serialized SharedArrayBuffer objects. */
  typedef struct JSSABTab {

@@ -54,6 +54,7 @@ import io.github.yuroyami.kitejs.rhino.SymbolKey
 import io.github.yuroyami.kitejs.rhino.TopLevel
 import io.github.yuroyami.kitejs.rhino.Undefined
 import io.github.yuroyami.kitejs.rhino.typedarrays.NativeTypedArrayView
+import kotlin.time.Instant
 
 /**
  * A Rhino engine behind the KiteJS API: one [Context], entered on the thread that opened it, and
@@ -149,6 +150,23 @@ internal class RhinoKiteJs private constructor(
             )
             RhinoFunction(this, fn)
         }
+
+    override fun wellKnownSymbol(name: String): JsSymbol = RhinoSymbol(this, when (name) {
+        "iterator" -> SymbolKey.ITERATOR
+        "asyncIterator" -> SymbolKey.ASYNC_ITERATOR
+        "toPrimitive" -> SymbolKey.TO_PRIMITIVE
+        "toStringTag" -> SymbolKey.TO_STRING_TAG
+        "hasInstance" -> SymbolKey.HAS_INSTANCE
+        "species" -> SymbolKey.SPECIES
+        "isConcatSpreadable" -> SymbolKey.IS_CONCAT_SPREADABLE
+        "unscopables" -> SymbolKey.UNSCOPABLES
+        "match" -> SymbolKey.MATCH
+        "matchAll" -> SymbolKey.MATCH_ALL
+        "replace" -> SymbolKey.REPLACE
+        "search" -> SymbolKey.SEARCH
+        "split" -> SymbolKey.SPLIT
+        else -> throw JsEngineError("there is no Symbol.$name")
+    })
 
     override fun newConstructor(name: String, arity: Int, build: (JsObject, List<JsValue>) -> Unit): JsFunction =
         call(top = false, drain = false) {
@@ -382,6 +400,8 @@ internal class RhinoKiteJs private constructor(
         is RhinoSymbol -> if (c.engine === this) c.key else throw foreign()
         is JsSymbol -> throw foreign()
         is JsObject -> targetOf(c)
+        // The realm's own constructor, whatever a script made of the global Date.
+        is Instant -> Intrinsics.constructor(cx, scope, "Date").construct(cx, scope, arrayOf<Any?>(c.toEpochMilliseconds().toDouble()))
         else -> c
     }
 
@@ -448,7 +468,7 @@ internal class RhinoKiteJs private constructor(
     }
 
     private fun framesOf(e: RhinoException): List<JsStackFrame> =
-        e.scriptStack.map { JsStackFrame(it.functionName, it.fileName, it.lineNumber) }
+        e.scriptStack.map { JsStackFrame(it.functionName, it.fileName, it.lineNumber, null) }
 
     companion object {
         /** How often the interrupt hook is asked, in instructions. */

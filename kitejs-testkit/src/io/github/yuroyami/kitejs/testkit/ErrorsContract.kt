@@ -396,4 +396,12 @@ public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         js.evaluate("SyntaxError.prototype.name = 'X'")
         assertFailsWith<JsSyntaxError> { js.evaluate("((") }
     }
+
+    @Test
+    public fun aFrameHasItsColumnWhereTheEngineKeepsIt(): TestResult = withEngine { js ->
+        val source = "function a(){throw new Error(\"x\")}function b(){a()}b()"
+        val columns = assertFailsWith<JsError> { js.evaluate(source, "app.min.js") }.scriptStack.map { it.columnNumber }
+        assertEquals(3, columns.size)
+        if (js.engine.name == "QuickJS") assertEquals(listOf<Int?>(24, 47, 51), columns) else assertNull(columns.first())
+    }
 }

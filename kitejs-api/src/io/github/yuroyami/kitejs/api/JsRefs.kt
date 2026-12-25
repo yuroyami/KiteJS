@@ -48,9 +48,29 @@ public abstract class JsObject @InternalKiteJsApi constructor() {
     @Throws(JsException::class)
     public abstract fun has(name: String): Boolean
 
-    /** Deletes [name] from the object, as the `delete` operator does. */
+    /** Deletes [name] from the object, as the `delete` operator does. False means that the property stayed. */
     @Throws(JsException::class)
-    public abstract fun delete(name: String)
+    public abstract fun delete(name: String): Boolean
+
+    // The same with a symbol as the key. KiteJs.symbols has the well-known ones.
+
+    @Throws(JsException::class)
+    public abstract operator fun get(key: JsSymbol): JsValue
+
+    @Throws(JsException::class)
+    public abstract operator fun set(key: JsSymbol, value: Any?)
+
+    /** Whether the object has [key], its own or inherited, as the `in` operator answers. */
+    @Throws(JsException::class)
+    public abstract fun has(key: JsSymbol): Boolean
+
+    /** Deletes [key] from the object, as the `delete` operator does. False means that the property stayed. */
+    @Throws(JsException::class)
+    public abstract fun delete(key: JsSymbol): Boolean
+
+    /** Calls a method on this object, the way `obj[key](...)` does in a script. */
+    @Throws(JsException::class)
+    public abstract fun call(key: JsSymbol, vararg args: Any?): JsValue
 
     /** The object's own enumerable string keys, in the order `Object.keys` gives them. */
     public abstract val keys: List<String>
@@ -104,20 +124,58 @@ public abstract class JsObject @InternalKiteJsApi constructor() {
     @InternalKiteJsApi
     public abstract fun inertText(): String
 
-    /** Defines a data property, as `Object.defineProperty` would. */
+    /** What the object keeps outside its properties, read without running any script. */
     @InternalKiteJsApi
     @Throws(JsException::class)
-    public abstract fun defineValue(name: String, value: Any?, flags: PropertyFlags)
+    public open fun content(): ObjectContent = ObjectContent.none
 
-    /** Defines an accessor property whose halves call back into the host. Either can be null. */
+    /** Defines a data property, as `Object.defineProperty` would. [key] is a String or a [JsSymbol]. */
+    @InternalKiteJsApi
+    @Throws(JsException::class)
+    public abstract fun defineValue(key: Any, value: Any?, flags: PropertyFlags)
+
+    /**
+     * Defines an accessor property whose halves call back into the host. Either can be null.
+     * [key] is a String or a [JsSymbol].
+     */
     @InternalKiteJsApi
     @Throws(JsException::class)
     public abstract fun defineAccessor(
-        name: String,
+        key: Any,
         read: (() -> Any?)?,
         write: ((JsValue) -> Unit)?,
         flags: PropertyFlags,
     )
+}
+
+/** What an object of a built-in class keeps outside its properties. */
+@InternalKiteJsApi
+public class ObjectContent(public val kind: Kind, public val parts: List<JsValue> = emptyList()) {
+
+    public enum class Kind {
+        /** Nothing: what there is to read is in the properties. */
+        NONE,
+
+        /** A `Date`. The one part is its time value, a number. */
+        DATE,
+
+        /** A `Map`. The parts are its keys and values in turn. */
+        MAP,
+
+        /** A `Set`. The parts are its elements. */
+        SET,
+
+        /** The object of a primitive, such as `new Number(5)`. The one part is the primitive. */
+        PRIMITIVE,
+
+        /** State that has no Kotlin form, as in an error, a regular expression or a promise. */
+        OPAQUE,
+    }
+
+    public companion object {
+        public val none: ObjectContent = ObjectContent(Kind.NONE)
+        public val opaque: ObjectContent = ObjectContent(Kind.OPAQUE)
+    }
 }
 
 /** A JavaScript array seen from Kotlin. */

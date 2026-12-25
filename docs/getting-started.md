@@ -73,26 +73,55 @@ thread of its own and moves every call onto that thread, so callers never overla
 
 ## From Swift
 
-On iOS and macOS, `tools/apple_frameworks.py` links an Apple framework for each module. Swift sees
-the same API, with two rules:
+On iOS and macOS, `tools/apple_frameworks.py` links the Apple frameworks. Each has the whole API and
+the coroutine support, so an app links exactly one: `KiteJSQuickJS`, `KiteJSRhino`, or `KiteJS` with
+both engines. Two Kotlin frameworks in one app cannot share an object.
 
+```bash
+./kotlin build -m kitejs-quickjs -m kitejs-coroutines -p iosArm64 -p iosSimulatorArm64
+python3 tools/apple_frameworks.py --framework KiteJSQuickJS --platforms iosArm64,iosSimulatorArm64 --xcframework
+```
+
+Swift sees the same API, with three rules:
+
+- `KiteJs.companion.open` builds an engine, and an engine object such as `QuickJs` is `QuickJs.shared`.
 - A call into an engine that can fail is a `throws` function. A script error, a syntax error and a
   stop by a limit all reach the `catch` as an error, and the app goes on.
 - `JsValue` is a class. `type` and `typeOf` say what it holds, and `asString()`, `asDouble()`,
   `asBoolean()`, `asObject()` and `toKotlin()` read it.
 
 ```swift
+import KiteJSQuickJS
+
 do {
-    let answer = try js.evaluate(source: "6 * 7", fileName: "<eval>")
-    print(answer.typeOf, try answer.asDouble())   // number 42.0
+    let js = try KiteJs.companion.open(engine: QuickJs.shared)
+    defer { js.close() }
+
+    let flags = PropertyFlags(writable: true, enumerable: false, configurable: true)
+    _ = try js.global.function(name: "greet", arity: 1, flags: flags) { args in "Hello, \(args[0])" }
+
+    let answer = try js.evaluate(source: "greet('Swift')")
+    print(answer.typeOf, try answer.asString())   // string Hello, Swift
 } catch {
     print(error)
 }
 ```
 
-Objective-C has no default arguments, so Swift passes every argument, such as `fileName` above.
+Objective-C has no default arguments, so Swift passes every argument, such as `flags` above. Go
+through an iterable with `nextOrNull()` of `iterator()`, which is a `throws` function.
 `close()` and the property getters, such as `keys` and `length`, cannot be marked `throws`. Call
 `close()` on the engine's thread, and read the getters only while the engine is open.
+
+## From Java
+
+`KiteJs.open` builds the engine, and the binding functions are static methods of `HostBinding`:
+
+```java
+try (KiteJs js = KiteJs.open(Rhino.INSTANCE, config -> config.setSealBuiltins(true))) {
+    HostBinding.function(js.getGlobal(), "twice", args -> args.get(0).asDouble() * 2);
+    js.evaluate("twice(21)").asDouble();   // 42.0
+}
+```
 
 ## Configure it
 

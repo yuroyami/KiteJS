@@ -301,7 +301,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
             when (value) {
                 null -> state.write("null")
                 is Boolean -> state.write(value.toString())
-                is CharSequence -> quote(value.toString(), state)
+                is CharSequence -> quote(value.toString(), state.out)
                 is Number -> {
                     val d = value.toDouble()
                     state.write(if (d.isNaN() || d.isInfinite()) "null" else ScriptRuntime.toString(value))
@@ -343,7 +343,7 @@ public class NativeJSON private constructor() : ScriptableObject() {
             for (p in k) {
                 val memberStart = state.out.length
                 separate(count, state)
-                quote(p.toString(), state)
+                quote(p.toString(), state.out)
                 // The name is there before the value is known. A value without JSON text takes it back.
                 if (str(p!!, value, colon, state)) count++ else state.out.setLength(memberStart)
             }
@@ -384,9 +384,12 @@ public class NativeJSON private constructor() : ScriptableObject() {
             state.indent = stepback
         }
 
-        private fun quote(string: String, state: StringifyState) {
-            val out = state.out
-            state.write("\"")
+        /** [string] as a JSON string. */
+        internal fun quote(string: String): String = StringBuilder().also { quote(string, it) }.toString()
+
+        private fun quote(string: String, out: StringBuilder) {
+            ScriptRuntime.checkStringLength(out.length.toDouble() + 1)
+            out.append('"')
             val length = string.length
             var done = 0 // everything before this index is written
             var i = 0

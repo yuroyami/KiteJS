@@ -10,8 +10,10 @@ import io.github.yuroyami.kitejs.api.JsObject
 import io.github.yuroyami.kitejs.api.JsScript
 import io.github.yuroyami.kitejs.api.JsSymbol
 import io.github.yuroyami.kitejs.api.JsValue
+import io.github.yuroyami.kitejs.api.ObjectContent
 import io.github.yuroyami.kitejs.api.PrimitiveHint
 import io.github.yuroyami.kitejs.api.PropertyFlags
+import io.github.yuroyami.kitejs.quickjs.bridge.QuickJsBridge
 import kotlin.time.Duration
 
 /*
@@ -34,12 +36,21 @@ internal interface QuickJsHandle {
     fun setAt(name: String, value: Any?) = engine.call(drain = false) { engine.write(this, name, value) }
     fun setAt(index: Int, value: Any?) = engine.call(drain = false) { engine.write(this, index, value) }
     fun hasKey(name: String): Boolean = engine.call(drain = false) { engine.has(this, name) }
-    fun deleteKey(name: String) = engine.call(drain = false) { engine.delete(this, name) }
+    fun deleteKey(name: String): Boolean = engine.call(drain = false) { engine.delete(this, name) }
+
+    // C reads its keys as text, so a symbol as the key goes to the prelude.
+    fun getAt(key: JsSymbol): JsValue = engine.call(drain = false) { engine.helper(Helper.GET, this, key) }
+    fun setAt(key: JsSymbol, value: Any?) {
+        engine.call(drain = false) { engine.helper(Helper.SET, this, key, value) }
+    }
+    fun hasKey(key: JsSymbol): Boolean = engine.call(drain = false) { engine.helper(Helper.HAS, this, key).asBoolean() }
+    fun deleteKey(key: JsSymbol): Boolean = engine.call(drain = false) { engine.helper(Helper.DELETE, this, key).asBoolean() }
 
     fun ownKeys(): List<String> = engine.keysOf(this)
 
-    fun callMethod(name: String, args: Array<out Any?>): JsValue = engine.call {
-        engine.helper(Helper.CALL_METHOD, this, name, *args)
+    /** [key] is a String or a [JsSymbol], here and below. */
+    fun callMethod(key: Any, args: Array<out Any?>): JsValue = engine.call {
+        engine.helper(Helper.CALL_METHOD, this, key, *args)
     }
 
     fun primitive(hint: PrimitiveHint): JsValue = engine.call(drain = false) {
@@ -48,19 +59,20 @@ internal interface QuickJsHandle {
 
     fun usable(): Boolean = engine.isUsableHere
 
-    fun defineData(name: String, value: Any?, flags: PropertyFlags) {
+    fun defineData(key: Any, value: Any?, flags: PropertyFlags) {
         engine.call(drain = false) {
-            engine.helper(Helper.DEFINE_VALUE, this, name, value, flags.writable, flags.enumerable, flags.configurable)
+            engine.helper(Helper.DEFINE_VALUE, this, key, value, flags.writable, flags.enumerable, flags.configurable)
         }
     }
 
-    fun defineAccessorProperty(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) {
+    fun defineAccessorProperty(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) {
         engine.call(drain = false) {
+            val name = if (key is JsSymbol) "[${key.description ?: ""}]" else key as String
             val getter = read?.let { r -> engine.newFunction("get $name", 0) { _, _ -> r() } }
             val setter = write?.let { w ->
                 engine.newFunction("set $name", 1) { _, args -> w(args.firstOrNull() ?: JsValue.undefined) }
             }
-            engine.helper(Helper.DEFINE_ACCESSOR, this, name, getter, setter, flags.enumerable, flags.configurable)
+            engine.helper(Helper.DEFINE_ACCESSOR, this, key, getter, setter, flags.enumerable, flags.configurable)
         }
     }
 
@@ -68,11 +80,11 @@ internal interface QuickJsHandle {
         other is QuickJsHandle && other.engine === engine && other.identity == identity
 }
 
-/** An object handle; [viewsBytes] when the object is an ArrayBuffer, a typed array or a DataView. */
+/** An object handle, with the [type] that the bridge gave it. */
 internal class QuickJsObject(
     override val engine: QuickJsKiteJs,
     adopted: QuickJsKiteJs.Adopted,
-    private val viewsBytes: Boolean = false,
+    private val type: Int,
 ) : JsObject(), QuickJsHandle {
     override val handle: Int = adopted.handle
     override val identity: Double = adopted.identity
@@ -85,16 +97,34 @@ internal class QuickJsObject(
     override fun set(name: String, value: Any?) = setAt(name, value)
     override fun set(index: Int, value: Any?) = setAt(index, value)
     override fun has(name: String): Boolean = hasKey(name)
-    override fun delete(name: String) = deleteKey(name)
+    override fun delete(name: String): Boolean = deleteKey(name)
+    override fun get(key: JsSymbol): JsValue = getAt(key)
+    override fun set(key: JsSymbol, value: Any?) = setAt(key, value)
+    override fun has(key: JsSymbol): Boolean = hasKey(key)
+    override fun delete(key: JsSymbol): Boolean = deleteKey(key)
+    override fun call(key: JsSymbol, vararg args: Any?): JsValue = callMethod(key, args)
     override val keys: List<String> get() = ownKeys()
     override fun call(name: String, vararg args: Any?): JsValue = callMethod(name, args)
     override fun toPrimitive(hint: PrimitiveHint): JsValue = primitive(hint)
     override fun isUsableHere(): Boolean = usable()
     override fun inertText(): String = "[object Object]"
-    override fun toByteArrayOrNull(): ByteArray? = if (viewsBytes) engine.bytesOf(this) else null
-    override fun defineValue(name: String, value: Any?, flags: PropertyFlags) = defineData(name, value, flags)
-    override fun defineAccessor(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
-        defineAccessorProperty(name, read, write, flags)
+    override fun toByteArrayOrNull(): ByteArray? = if (type == QuickJsBridge.TYPE_BYTES) engine.bytesOf(this) else null
+    override fun content(): ObjectContent = when (type) {
+        QuickJsBridge.TYPE_DATE -> contentOf(ObjectContent.Kind.DATE, Helper.DATE_CONTENT)
+        QuickJsBridge.TYPE_MAP -> contentOf(ObjectContent.Kind.MAP, Helper.MAP_CONTENT)
+        QuickJsBridge.TYPE_SET -> contentOf(ObjectContent.Kind.SET, Helper.SET_CONTENT)
+        QuickJsBridge.TYPE_BOXED -> contentOf(ObjectContent.Kind.PRIMITIVE, Helper.BOXED_CONTENT)
+        QuickJsBridge.TYPE_OPAQUE -> ObjectContent.opaque
+        else -> ObjectContent.none
+    }
+
+    private fun contentOf(kind: ObjectContent.Kind, helper: Helper): ObjectContent = engine.call(drain = false) {
+        ObjectContent(kind, engine.helper(helper, this).asArray().values())
+    }
+
+    override fun defineValue(key: Any, value: Any?, flags: PropertyFlags) = defineData(key, value, flags)
+    override fun defineAccessor(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
+        defineAccessorProperty(key, read, write, flags)
     override fun equals(other: Any?): Boolean = sameAs(other)
     override fun hashCode(): Int = identity.hashCode()
 }
@@ -111,16 +141,21 @@ internal class QuickJsArray(override val engine: QuickJsKiteJs, adopted: QuickJs
     override fun set(name: String, value: Any?) = setAt(name, value)
     override fun set(index: Int, value: Any?) = setAt(index, value)
     override fun has(name: String): Boolean = hasKey(name)
-    override fun delete(name: String) = deleteKey(name)
+    override fun delete(name: String): Boolean = deleteKey(name)
+    override fun get(key: JsSymbol): JsValue = getAt(key)
+    override fun set(key: JsSymbol, value: Any?) = setAt(key, value)
+    override fun has(key: JsSymbol): Boolean = hasKey(key)
+    override fun delete(key: JsSymbol): Boolean = deleteKey(key)
+    override fun call(key: JsSymbol, vararg args: Any?): JsValue = callMethod(key, args)
     override val keys: List<String> get() = ownKeys()
     override fun call(name: String, vararg args: Any?): JsValue = callMethod(name, args)
     override fun toPrimitive(hint: PrimitiveHint): JsValue = primitive(hint)
     override fun isUsableHere(): Boolean = usable()
     override fun inertText(): String = "[object Array]"
     override fun values(): List<JsValue> = engine.elementsOf(this, size)
-    override fun defineValue(name: String, value: Any?, flags: PropertyFlags) = defineData(name, value, flags)
-    override fun defineAccessor(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
-        defineAccessorProperty(name, read, write, flags)
+    override fun defineValue(key: Any, value: Any?, flags: PropertyFlags) = defineData(key, value, flags)
+    override fun defineAccessor(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
+        defineAccessorProperty(key, read, write, flags)
     override fun equals(other: Any?): Boolean = sameAs(other)
     override fun hashCode(): Int = identity.hashCode()
 }
@@ -158,15 +193,20 @@ internal class QuickJsFunction(override val engine: QuickJsKiteJs, adopted: Quic
     override fun set(name: String, value: Any?) = setAt(name, value)
     override fun set(index: Int, value: Any?) = setAt(index, value)
     override fun has(name: String): Boolean = hasKey(name)
-    override fun delete(name: String) = deleteKey(name)
+    override fun delete(name: String): Boolean = deleteKey(name)
+    override fun get(key: JsSymbol): JsValue = getAt(key)
+    override fun set(key: JsSymbol, value: Any?) = setAt(key, value)
+    override fun has(key: JsSymbol): Boolean = hasKey(key)
+    override fun delete(key: JsSymbol): Boolean = deleteKey(key)
+    override fun call(key: JsSymbol, vararg args: Any?): JsValue = callMethod(key, args)
     override val keys: List<String> get() = ownKeys()
     override fun call(name: String, vararg args: Any?): JsValue = callMethod(name, args)
     override fun toPrimitive(hint: PrimitiveHint): JsValue = primitive(hint)
     override fun isUsableHere(): Boolean = usable()
     override fun inertText(): String = "[object Function]"
-    override fun defineValue(name: String, value: Any?, flags: PropertyFlags) = defineData(name, value, flags)
-    override fun defineAccessor(name: String, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
-        defineAccessorProperty(name, read, write, flags)
+    override fun defineValue(key: Any, value: Any?, flags: PropertyFlags) = defineData(key, value, flags)
+    override fun defineAccessor(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) =
+        defineAccessorProperty(key, read, write, flags)
     override fun equals(other: Any?): Boolean = sameAs(other)
     override fun hashCode(): Int = identity.hashCode()
 }

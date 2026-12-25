@@ -4,6 +4,13 @@
 
 package io.github.yuroyami.kitejs.testkit
 
+import kotlin.test.assertNotNull
+import io.github.yuroyami.kitejs.api.JsArray
+import io.github.yuroyami.kitejs.api.property
+import io.github.yuroyami.kitejs.api.getter
+import io.github.yuroyami.kitejs.api.method
+import io.github.yuroyami.kitejs.api.iterator
+import io.github.yuroyami.kitejs.api.asSequence
 import io.github.yuroyami.kitejs.api.JsEngine
 import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.JsError
@@ -410,5 +417,93 @@ public abstract class HandlesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
         array[-1] = "minus"
         assertEquals("1,2,,three minus", js.evaluate("(function (a) { return a.join() + ' ' + a[-1] })").asFunction()(array).asString())
         assertEquals("minus", array[-1].asString())
+    }
+
+    // ---- Symbols as keys, and iteration (#207) ---------------------------------------------------
+
+    @Test
+    public fun aSymbolIsAKey(): TestResult = withEngine { js ->
+        js.evaluate("var s = Symbol('s'), o = { [s]: 1, get [Symbol.toStringTag]() { return 'Tag' }, [Symbol.iterator]() { return this } }")
+        val s = js.global["s"].asSymbol()
+        val o = js.global["o"].asObject()
+        assertEquals(1.0, o[s].asDouble())
+        assertEquals("Tag", o[js.symbols.toStringTag].asString())
+        assertEquals(o, o.call(js.symbols.iterator).asObject())
+        assertTrue(o.has(s))
+        o[s] = "x"
+        assertEquals("x", js.evaluate("o[s]").asString())
+        assertTrue(o.delete(s))
+        assertFalse(o.has(s))
+        assertTrue(o[s].isUndefined)
+        assertFailsWith<JsError> { o.call(s) }
+        // An array and a function are objects too.
+        assertTrue(js.newArray(1).has(js.symbols.iterator))
+        assertTrue(js.evaluate("(function () {})").asObject().has(js.symbols.hasInstance))
+    }
+
+    @Test
+    public fun theWellKnownSymbolsAreTheEngines(): TestResult = withEngine { js ->
+        val iterator = js.evaluate("Symbol.iterator").asSymbol()
+        js.evaluate("Symbol = null")
+        assertEquals(iterator, js.symbols.iterator)
+        with(js.symbols) {
+            val all = listOf(iterator, asyncIterator, toPrimitive, toStringTag, hasInstance, species, isConcatSpreadable, unscopables,
+                match, matchAll, replace, search, split)
+            assertEquals(13, all.toSet().size)
+            assertTrue(all.all { it.description!!.startsWith("Symbol.") })
+        }
+    }
+
+    @Test
+    public fun hostMembersGoUnderASymbol(): TestResult = withEngine { js ->
+        val rows = js.newObject()
+        js.global["rows"] = rows
+        rows.method(js.symbols.iterator) { _, _ -> js.newArray("a", "b").call(js.symbols.iterator) }
+        rows.getter(js.symbols.toStringTag) { "Rows" }
+        rows.property(js.symbols.isConcatSpreadable, false)
+        assertEquals("ab", js.evaluate("var t = ''; for (const row of rows) t += row; t").asString())
+        assertEquals("[object Rows]", js.evaluate("String(rows)").asString())
+        assertEquals("[Symbol.iterator]false", js.evaluate("rows[Symbol.iterator].name + rows[Symbol.isConcatSpreadable]").asString())
+        assertEquals("get [Symbol.toStringTag]", js.evaluate("'get ' + Object.getOwnPropertyDescriptor(rows, Symbol.toStringTag).get.name.replace('get ', '')").asString())
+    }
+
+    @Test
+    public fun deleteSaysWhetherThePropertyIsGone(): TestResult = withEngine { js ->
+        val o = js.evaluate("Object.defineProperty({ a: 1, [Symbol.iterator]: 1 }, 'fixed', { value: 1 })").asObject()
+        assertTrue(o.delete("a"))
+        assertTrue(o.delete("never there"))
+        assertFalse(o.delete("fixed"))
+        assertTrue(o.delete(js.symbols.iterator))
+        assertFalse(js.evaluate("Object.freeze({ [Symbol.iterator]: 1 })").asObject().delete(js.symbols.iterator))
+    }
+
+    @Test
+    public fun anIterableIsReadFromKotlin(): TestResult = withEngine { js ->
+        val seen = ArrayList<Any?>()
+        for (entry in js.evaluate("new Map([['a', 1], ['b', 2]])").asObject()) seen += entry.toKotlin()
+        assertEquals(listOf<Any?>(listOf("a", 1.0), listOf("b", 2.0)), seen)
+        val iterator = js.newArray(1).iterator()
+        assertEquals(1.0, iterator.nextOrNull()?.asDouble())
+        assertEquals(null, iterator.nextOrNull())
+        assertEquals(listOf(1.0, 2.0), js.evaluate("new Set([1, 2])").asSequence().map { it.asDouble() }.toList())
+        assertEquals(listOf(0.0, 1.0, 2.0), js.evaluate("(function* () { for (let i = 0; ; i++) yield i })()").asSequence().take(3).map { it.asDouble() }.toList())
+        assertEquals(listOf("a", "\uD83D\uDE00", "\uD800"), JsValue.of("a\uD83D\uDE00\uD800").asSequence().map { it.asString() }.toList())
+        assertEquals("TypeError", assertFailsWith<JsError> { js.newObject().iterator() }.name)
+        assertEquals("TypeError", assertFailsWith<JsError> { JsValue.of(1).asSequence() }.name)
+        assertFailsWith<JsError> { js.evaluate("({ [Symbol.iterator]() { return { next() { return 1 } } } })").asSequence().toList() }
+    }
+
+    @Test
+    public fun anIterationThatEndsEarlyCanBeClosed(): TestResult = withEngine { js ->
+        js.evaluate("var log = ''; function* g() { try { yield 1; yield 2 } finally { log += 'closed' } }")
+        js.evaluate("g()").asObject().iterator().use { for (value in it) if (value.asInt() == 1) break }
+        assertEquals("closed", js.global["log"].asString())
+        // One that finished, or that threw, is not closed again.
+        js.evaluate("log = ''; var it = { n: 0, [Symbol.iterator]() { return this }, next() { if (this.n++) throw 'x'; return { value: 1 } }, return() { log += 'closed' } }")
+        val iterator = js.global["it"].asObject().iterator()
+        assertFailsWith<JsError> { iterator.use { for (value in it) value.asInt() } }
+        iterator.close()
+        assertFalse(iterator.hasNext())
+        assertEquals("", js.global["log"].asString())
     }
 }

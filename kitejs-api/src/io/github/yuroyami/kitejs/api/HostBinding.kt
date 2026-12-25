@@ -2,19 +2,24 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@file:JvmName("HostBinding")
+
 package io.github.yuroyami.kitejs.api
 
+import kotlin.jvm.JvmName
+import kotlin.jvm.JvmOverloads
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 
 /** How a property behaves. The defaults match what `obj.x = 1` gives you in a script. */
-public class PropertyFlags(public val writable: Boolean = true, public val enumerable: Boolean = true, public val configurable: Boolean = true)
+public class PropertyFlags @JvmOverloads constructor(public val writable: Boolean = true, public val enumerable: Boolean = true, public val configurable: Boolean = true)
 
 // ---- Values ---------------------------------------------------------------------------------
 
 /** Puts a value on the object. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.property(name: String, value: Any?, flags: PropertyFlags = PropertyFlags()) {
     defineValue(name, value, flags)
@@ -29,18 +34,21 @@ public fun JsObject.constant(name: String, value: Any?) {
 // ---- Accessors ------------------------------------------------------------------------------
 
 /** A property computed on every read. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.getter(name: String, flags: PropertyFlags = PropertyFlags(), read: () -> Any?) {
     defineAccessor(name, read, null, flags)
 }
 
 /** A property that only accepts writes. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.setter(name: String, flags: PropertyFlags = PropertyFlags(), write: (JsValue) -> Unit) {
     defineAccessor(name, null, write, flags)
 }
 
 /** A property with both halves. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.accessor(
     name: String,
@@ -49,6 +57,65 @@ public fun JsObject.accessor(
     write: (JsValue) -> Unit,
 ) {
     defineAccessor(name, read, write, flags)
+}
+
+// ---- Symbols as keys --------------------------------------------------------------------------
+
+/** Puts a value on the object under a symbol. */
+@JvmOverloads
+@Throws(JsException::class)
+public fun JsObject.property(key: JsSymbol, value: Any?, flags: PropertyFlags = PropertyFlags()) {
+    defineValue(key, value, flags)
+}
+
+/** A property computed on every read, under a symbol. */
+@JvmOverloads
+@Throws(JsException::class)
+public fun JsObject.getter(key: JsSymbol, flags: PropertyFlags = PropertyFlags(), read: () -> Any?) {
+    defineAccessor(key, read, null, flags)
+}
+
+/** A property with both halves, under a symbol. */
+@JvmOverloads
+@Throws(JsException::class)
+public fun JsObject.accessor(
+    key: JsSymbol,
+    flags: PropertyFlags = PropertyFlags(),
+    read: () -> Any?,
+    write: (JsValue) -> Unit,
+) {
+    defineAccessor(key, read, write, flags)
+}
+
+/** A host function under a symbol, which takes the arguments as they came. */
+@JvmOverloads
+@Throws(JsException::class)
+public fun JsObject.function(
+    key: JsSymbol,
+    arity: Int = 0,
+    flags: PropertyFlags = PropertyFlags(enumerable = false),
+    body: (List<JsValue>) -> Any?,
+): JsFunction = method(key, arity, flags) { _, args -> body(args) }
+
+/**
+ * A host function under a symbol, which also wants the `this` it was called on. This one makes a
+ * host object work in a `for...of` loop:
+ *
+ * ```
+ * rows.method(js.symbols.iterator) { _, _ -> js.valueOf(rowList).asObject().call(js.symbols.iterator) }
+ * ```
+ */
+@JvmOverloads
+@Throws(JsException::class)
+public fun JsObject.method(
+    key: JsSymbol,
+    arity: Int = 0,
+    flags: PropertyFlags = PropertyFlags(enumerable = false),
+    body: (self: JsValue, args: List<JsValue>) -> Any?,
+): JsFunction {
+    val fn = engine.newFunction("[${key.description ?: ""}]", arity, body)
+    defineValue(key, fn, flags)
+    return fn
 }
 
 // ---- Functions ------------------------------------------------------------------------------
@@ -63,6 +130,7 @@ public fun KiteJs.newError(constructor: String, message: String): JsObject =
     global[constructor].asFunction().construct(message)
 
 /** A host function that takes the arguments as they came. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.function(
     name: String,
@@ -76,6 +144,7 @@ public fun JsObject.function(
 }
 
 /** A host function that also wants the `this` it was called on. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.method(
     name: String,
@@ -89,6 +158,7 @@ public fun JsObject.method(
 }
 
 /** A host constructor, callable with `new`. [build] fills in the object it is given. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.constructor(
     name: String,
@@ -104,6 +174,7 @@ public fun JsObject.constructor(
 // ---- Nesting --------------------------------------------------------------------------------
 
 /** A nested object, built by [build]. Returns it so you can keep a handle. */
+@JvmOverloads
 @Throws(JsException::class)
 public fun JsObject.obj(name: String, build: JsObject.() -> Unit = {}): JsObject {
     val child = engine.newObject()
@@ -176,8 +247,9 @@ public fun <T : Any> JsObject.bind(name: String, instance: T, build: BindScope<T
  * | `Char` | A string of one UTF-16 code unit |
  * | [KBigInt], [JsObject], [JsArray], [JsFunction], [JsSymbol] | That kind of value and no other |
  * | [JsValue] | Any value, as it is |
- * | `List`, `Set`, `Collection`, `Iterable`, the primitive arrays | An array, whose elements are converted too |
- * | `Map` | An object, whose keys and values are converted too |
+ * | `List`, `Set`, `Collection`, `Iterable`, the primitive arrays | An array or a `Set`, whose elements are converted too |
+ * | `Map` | A `Map` or another object, whose keys and values are converted too |
+ * | `Instant` | A `Date` that holds a time |
  * | `ByteArray` | An `ArrayBuffer`, a typed array, a `DataView`, or an array of bytes |
  * | `Any` | What [JsValue.toKotlin] gives |
  *
@@ -195,6 +267,7 @@ internal fun JsValue.convertTo(type: KType): Any? = ArgumentType(type).convert(t
  * [convertTo]. A missing argument is `undefined`. When one cannot be converted, the script gets the
  * error and can catch it. A type that no value can be converted to is refused here, with a [JsEngineError].
  */
+@JvmName("typedFunction")
 @Throws(JsException::class)
 public inline fun <reified A, reified R> JsObject.function(
     name: String,

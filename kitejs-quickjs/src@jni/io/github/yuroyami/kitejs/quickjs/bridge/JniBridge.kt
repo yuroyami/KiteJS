@@ -39,7 +39,7 @@ internal object JniNatives {
     @JvmStatic external fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int
     @JvmStatic external fun has(e: Long, obj: Int, key: String): Int
     @JvmStatic external fun delete(e: Long, obj: Int, key: String): Int
-    @JvmStatic external fun newPromiseThen(e: Long): Int
+    @JvmStatic external fun newNatives(e: Long): Int
     @JvmStatic external fun global(e: Long): Int
     @JvmStatic external fun compile(e: Long, source: String, file: String): Int
     @JvmStatic external fun run(e: Long, compiled: Int): Int
@@ -113,7 +113,7 @@ private object JniBridge : QuickJsBridge {
     override fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int = JniNatives.setIndex(e, obj, index, value)
     override fun has(e: Long, obj: Int, key: String): Int = JniNatives.has(e, obj, key)
     override fun delete(e: Long, obj: Int, key: String): Int = JniNatives.delete(e, obj, key)
-    override fun newPromiseThen(e: Long): Int = JniNatives.newPromiseThen(e)
+    override fun newNatives(e: Long): Int = JniNatives.newNatives(e)
     override fun global(e: Long): Int = JniNatives.global(e)
     override fun compile(e: Long, source: String, file: String): Int = JniNatives.compile(e, source, file)
     override fun writeScript(e: Long, compiled: Int): ByteArray? = JniNatives.writeScript(e, compiled)

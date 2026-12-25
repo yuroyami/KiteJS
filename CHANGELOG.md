@@ -158,6 +158,12 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - `kitejs-coroutines` depends on the stable kotlinx.coroutines 1.11.0, and a release with a pre-release dependency fails (#203).
 - `AsyncKiteJs.closeAndJoin()` waits until the engine is released. `close()` works from a host function on JavaScript and Wasm, and throws when the dispatcher of the engine was closed first (#204).
 - The jars carry the full licence texts of the code that is not under the MPL, in `META-INF/NOTICE` and, for `kitejs-rhino`, `META-INF/LICENSE-APACHE-2.0`. The POM of `kitejs-api` names the MIT licence too (#215).
+- Breaking: `toKotlin()` gives a `Date` as an `Instant`, a `Map` as a `Map`, a `Set` as a `List` and the object of a primitive as that primitive, and leaves an error, a regular expression, a promise and the like as the `JsObject`. All of them were an empty map. An `Instant` from Kotlin becomes a `Date`, and `convertTo` and typed host functions take `Instant`, and a `Map` or a `Set` for the Kotlin collections (#199).
+- A `JsSymbol` works as a key of a `JsObject` and in `property`, `getter`, `accessor`, `function` and `method`. `KiteJs.symbols` has the well-known ones. `JsObject.iterator()` and `JsValue.asSequence()` go through an iterable. Breaking: `JsObject.delete` answers whether the property is gone (#207).
+- `JsStackFrame.columnNumber`, which QuickJS fills in. Breaking: `JsStackFrame` is no data class, and only an engine makes one, a `JsError` or a `JsSyntaxError` (#208).
+- Java can use the API without default arguments or `Unit`: `KiteJs.open(engine)`, `evaluate(source)`, `compile(source)`, and the binding functions as `HostBinding`. Breaking for the JVM binary: that class was `HostBindingKt` (#209).
+- `console` has `group`, `groupCollapsed`, `groupEnd`, `dir`, `table` and `clear`. It prints a `Map`, a `Set`, a regular expression, a BigInt, an object that contains itself and a getter that throws, where it printed `{}` or `[object Object]`, or threw (#216).
+- The desktop jar of `kitejs-quickjs` has a JNI library for Alpine Linux and other musl systems on x64 and arm64, and for Windows on arm64 (#213).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0. `kitejs-coroutines` depends on kotlinx.coroutines

@@ -54,7 +54,7 @@ internal external interface KiteGlue : JsAny {
     fun setIndex(e: Int, obj: Int, index: Int, value: Int): Int
     fun has(e: Int, obj: Int, key: String): Int
     fun delete(e: Int, obj: Int, key: String): Int
-    fun newPromiseThen(e: Int): Int
+    fun newNatives(e: Int): Int
     fun global(e: Int): Int
     fun compile(e: Int, source: String, file: String): Int
     fun run(e: Int, compiled: Int): Int
@@ -133,7 +133,7 @@ private object WebBridge : QuickJsBridge {
     override fun setIndex(e: Long, obj: Int, index: Int, value: Int): Int = glue.setIndex(e.toInt(), obj, index, value)
     override fun has(e: Long, obj: Int, key: String): Int = glue.has(e.toInt(), obj, key)
     override fun delete(e: Long, obj: Int, key: String): Int = glue.delete(e.toInt(), obj, key)
-    override fun newPromiseThen(e: Long): Int = glue.newPromiseThen(e.toInt())
+    override fun newNatives(e: Long): Int = glue.newNatives(e.toInt())
     override fun global(e: Long): Int = glue.global(e.toInt())
     override fun compile(e: Long, source: String, file: String): Int = glue.compile(e.toInt(), source, file)
     override fun run(e: Long, compiled: Int): Int = glue.run(e.toInt(), compiled)

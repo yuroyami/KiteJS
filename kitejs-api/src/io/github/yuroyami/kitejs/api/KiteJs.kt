@@ -5,6 +5,7 @@
 package io.github.yuroyami.kitejs.api
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.jvm.JvmStatic
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -39,9 +40,16 @@ public abstract class KiteJs @InternalKiteJsApi constructor() : AutoCloseable {
     /** The engine's name and version. */
     public abstract val version: String
 
+    /** The well-known symbols, such as `Symbol.iterator`, as keys for [JsObject]. */
+    public val symbols: JsSymbols = JsSymbols(this)
+
     /** Parses and runs [source]. The answer is the last expression's value. */
     @Throws(JsException::class)
     public abstract fun evaluate(source: String, fileName: String = "<eval>"): JsValue
+
+    /** [evaluate] with the default file name, for a language that has no default arguments. */
+    @Throws(JsException::class)
+    public fun evaluate(source: String): JsValue = evaluate(source, "<eval>")
 
     /**
      * Runs [source] as a module, which can `import` what [KiteJsConfig.moduleLoader] finds, and
@@ -57,9 +65,17 @@ public abstract class KiteJs @InternalKiteJsApi constructor() : AutoCloseable {
     public open fun evaluateModule(source: String, fileName: String = "<module>"): JsObject =
         throw JsEngineError("${engine.name} has no modules")
 
+    /** [evaluateModule] with the default file name. */
+    @Throws(JsException::class)
+    public fun evaluateModule(source: String): JsObject = evaluateModule(source, "<module>")
+
     /** Parses [source] once so it can be run many times. */
     @Throws(JsException::class)
     public abstract fun compile(source: String, fileName: String = "<script>"): JsScript
+
+    /** [compile] with the default file name. */
+    @Throws(JsException::class)
+    public fun compile(source: String): JsScript = compile(source, "<script>")
 
     /**
      * A script from [bytecode] that [JsScript.bytecode] wrote in an engine of the same kind and
@@ -143,6 +159,11 @@ public abstract class KiteJs @InternalKiteJsApi constructor() : AutoCloseable {
         build: (JsObject, List<JsValue>) -> Unit,
     ): JsFunction
 
+    /** The symbol that is `Symbol[name]` in a fresh engine, whatever a script made of `Symbol`. */
+    @InternalKiteJsApi
+    @Throws(JsException::class)
+    public abstract fun wellKnownSymbol(name: String): JsSymbol
+
     /** Whether [obj] has a callable `then`, read once, as a host call. */
     @InternalKiteJsApi
     @Throws(JsException::class)
@@ -157,4 +178,25 @@ public abstract class KiteJs @InternalKiteJsApi constructor() : AutoCloseable {
     @InternalKiteJsApi
     @Throws(JsException::class)
     public abstract fun newIntrinsicPromise(): JsPromiseHandle
+
+    public companion object {
+        /**
+         * Builds an engine on [engine] with its defaults, for a language that cannot call the
+         * [KiteJs] function: `KiteJs js = KiteJs.open(Rhino.INSTANCE);` in Java.
+         */
+        @JvmStatic
+        @Throws(JsException::class)
+        public fun <C : KiteJsConfig> open(engine: JsEngine<C>): KiteJs = KiteJs(engine) {}
+
+        /** Builds an engine on [engine], with its configuration filled in by [configure]. */
+        @JvmStatic
+        @Throws(JsException::class)
+        public fun <C : KiteJsConfig> open(engine: JsEngine<C>, configure: KiteJsConfigurer<C>): KiteJs =
+            KiteJs(engine) { configure.configure(this) }
+    }
+}
+
+/** Fills in a configuration. In Java it is a lambda that returns nothing: `config -> config.setSealBuiltins(true)`. */
+public fun interface KiteJsConfigurer<in C : KiteJsConfig> {
+    public fun configure(config: C)
 }

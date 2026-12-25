@@ -351,7 +351,8 @@ internal class NativeDate private constructor() : IdScriptableObject() {
         internal fun init(scope: Scriptable, sealed: Boolean) {
             val obj = NativeDate()
             obj.date = ScriptRuntime.NaN
-            obj.exportAsJSClass(MAX_PROTOTYPE_ID, scope, sealed)
+            val constructor = obj.exportAsJSClass(MAX_PROTOTYPE_ID, scope, sealed)
+            if (constructor != null) Intrinsics.register(scope, "Date", constructor)
             // Only now: exporting names the constructor after the class.
             obj.isPrototype = true
         }

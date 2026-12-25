@@ -6,6 +6,7 @@ package io.github.yuroyami.kitejs.api
 
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Instant
 
 /**
  * The fixed table between Kotlin values and JavaScript values. Nothing here uses reflection, so it
@@ -14,7 +15,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * Kotlin to JavaScript: `null` and `Unit` become `undefined`, `Boolean` stays, every number widens
  * to a JavaScript number, a `Long` outside the range a JavaScript number holds exactly becomes a
  * BigInt, a `Char` or any `CharSequence` becomes a string, a `ByteArray` becomes a `Uint8Array`
- * over a copy of its bytes, and `List`, `Array`, the other primitive arrays and `Set` become arrays
+ * over a copy of its bytes, an `Instant` a `Date`, cut to milliseconds, and `List`, `Array`, the other primitive arrays and `Set` become arrays
  * and `Map` a plain object, all the way down. A number as a key of a `Map` is written as JavaScript
  * writes it, so `1.0` is the key `1`, and two keys that become the same text are refused. Cycles and repeated collection references keep
  * their identity within one conversion; another conversion makes a separate copy. A [JsValue]
@@ -24,14 +25,20 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *
  * JavaScript to Kotlin, as [JsValue.toKotlin] does it: undefined and null become `null`, numbers
  * `Double`, strings `String`, booleans `Boolean`, BigInts [KBigInt], arrays `List`, an
- * `ArrayBuffer`, a typed array or a `DataView` a `ByteArray` of the bytes it views, and other
- * objects `Map`, all the way down. A function stays a [JsFunction] and a symbol a [JsSymbol].
+ * `ArrayBuffer`, a typed array or a `DataView` a `ByteArray` of the bytes it views, a `Date` an
+ * `Instant`, a `Map` a `Map`, a `Set` a `List`, the object of a primitive that primitive, and other
+ * objects `Map`, all the way down. A function stays a [JsFunction] and a symbol a [JsSymbol]. An
+ * object that keeps its state outside its properties and has no Kotlin twin, such as an error, a
+ * regular expression or a promise, stays the [JsObject] it is.
  */
 @OptIn(ExperimentalAtomicApi::class)
 public object Converters {
 
     /** The largest integer a JavaScript number holds exactly. */
     private const val MAX_SAFE = 9007199254740991L
+
+    /** The last millisecond a `Date` can hold, and with a minus the first. */
+    private const val MAX_DATE = 8_640_000_000_000_000L
 
     /** Extra rules an embedder registers, tried in order after the built-in table. */
     private val custom = AtomicReference<List<Rule>>(emptyList())
@@ -68,7 +75,8 @@ public object Converters {
 
     /**
      * [value] with every scalar in its canonical form, the form a [JsValue] holds. A collection
-     * comes back as it was, for [toEngine] to walk. A value no rule takes is refused.
+     * comes back as it was, for [toEngine] to walk, and so does an [Instant], which the engine
+     * makes a `Date` of. A value no rule takes is refused.
      */
     @InternalKiteJsApi
     public fun canonical(value: Any?, rules: List<(Any) -> Any?> = emptyList()): Any? {
@@ -91,6 +99,8 @@ public object Converters {
                 is CharSequence -> return v.toString()
                 is List<*>, is Array<*>, is Set<*>, is Map<*, *>, is ByteArray, is ShortArray, is CharArray,
                 is IntArray, is LongArray, is FloatArray, is DoubleArray, is BooleanArray -> return v
+                // A rule for it comes first: there were such rules before the table had it.
+                is Instant -> current = firstCustom(v, rules) ?: return checkedDate(v)
                 else -> {
                     val visited = seen ?: HashSet<IdentityKey>().also { seen = it }
                     if (conversions++ >= 256 || !visited.add(IdentityKey(v))) {
@@ -100,6 +110,11 @@ public object Converters {
                 }
             }
         }
+    }
+
+    private fun checkedDate(value: Instant): Instant {
+        if (value.toEpochMilliseconds() !in -MAX_DATE..MAX_DATE) throw JsEngineError("$value is outside the range of a JavaScript Date")
+        return value
     }
 
     /** Whether [canonical] left [value] as a collection for [toEngine] to walk. */
@@ -181,7 +196,7 @@ public object Converters {
                 null -> null
                 is Unit, is JsUndefined, is JsValue, is JsObject, is JsSymbol, is Boolean,
                 is Double, is Float, is Int, is Short, is Byte, is Long,
-                is Char, is CharSequence, is KBigInt -> null
+                is Char, is CharSequence, is KBigInt, is Instant -> null
                 else -> v
             }
             if (source != null) seen[IdentityKey(source)]?.let { return it.value }
@@ -272,9 +287,35 @@ public object Converters {
             if (!seen.add(r)) r
             else r.values().map { toKotlin(it, seen) }.also { seen.remove(r) }
         }
-        is JsObject -> r.toByteArrayOrNull() ?: toKotlinMap(r, seen)
+        is JsObject -> r.toByteArrayOrNull() ?: objectToKotlin(r, seen)
         else -> r
     }
+
+    private fun objectToKotlin(obj: JsObject, seen: MutableSet<JsObject>): Any? {
+        val content = obj.content()
+        return when (content.kind) {
+            ObjectContent.Kind.NONE -> toKotlinMap(obj, seen)
+            ObjectContent.Kind.DATE -> dateOrNull(content)
+            ObjectContent.Kind.PRIMITIVE -> toKotlin(content.parts[0], seen)
+            ObjectContent.Kind.OPAQUE -> obj
+            ObjectContent.Kind.SET ->
+                if (!seen.add(obj)) obj
+                else content.parts.map { toKotlin(it, seen) }.also { seen.remove(obj) }
+            ObjectContent.Kind.MAP ->
+                if (!seen.add(obj)) obj
+                else buildMap {
+                    // An object keeps its handle as a key, since two objects that look alike are two keys.
+                    for (i in content.parts.indices step 2) {
+                        val key = content.parts[i]
+                        put(key.raw as? JsObject ?: toKotlin(key, seen), toKotlin(content.parts[i + 1], seen))
+                    }
+                }.also { seen.remove(obj) }
+        }
+    }
+
+    /** The time of a `Date`, or null for an invalid one. */
+    internal fun dateOrNull(content: ObjectContent): Instant? =
+        content.parts[0].asDouble().takeIf { !it.isNaN() }?.let { Instant.fromEpochMilliseconds(it.toLong()) }
 
     /** [obj] as a map of its own keys, even when it views bytes, or the handle when it closes a cycle. */
     internal fun toKotlinMap(obj: JsObject, seen: MutableSet<JsObject>): Any =

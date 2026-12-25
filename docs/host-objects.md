@@ -36,7 +36,9 @@ One, two and three arguments are supported. Past that, take the list.
 | `Double`, `Float`, `String`, `Boolean` | Any value, converted as JavaScript does |
 | `Int`, `Long`, `Short`, `Byte` | A number that is an exact integer in the range. `4294967297`, `2.9` and `NaN` for an `Int` are a `RangeError` |
 | `Char` | A string of one character |
-| `List`, `Set`, the primitive arrays, `Map` | An array or an object, with the elements converted too, so `List<Int>` holds `Int`s |
+| `List`, `Set`, the primitive arrays | An array or a `Set`, with the elements converted too, so `List<Int>` holds `Int`s |
+| `Map` | A `Map` or another object, with the keys and values converted too |
+| `Instant` | A `Date` that holds a time |
 | `ByteArray` | An `ArrayBuffer`, a typed array, a `DataView`, or an array of bytes |
 | `JsObject`, `JsArray`, `JsFunction`, `JsSymbol`, `KBigInt` | That kind of value and no other |
 | `JsValue`, `Any` | Any value, as it is or as `toKotlin()` gives it |
@@ -105,6 +107,18 @@ js.global.obj("app") {
 ```kotlin
 val app = js.global.obj("app") { property("name", "Reader") }
 app["name"] = "Reader Pro"
+```
+
+### Symbols as keys
+
+`js.symbols` has the well-known symbols, and any `JsSymbol` works as a key where a name does. This
+makes a host object work in a `for...of` loop:
+
+```kotlin
+val rows = js.global.obj("rows")
+rows.method(js.symbols.iterator) { _, _ -> js.newArray("a", "b").call(js.symbols.iterator) }
+
+js.evaluate("[...rows].join()").asString()   // a,b
 ```
 
 ### Property flags

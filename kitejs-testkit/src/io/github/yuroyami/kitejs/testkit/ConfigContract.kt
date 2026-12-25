@@ -354,4 +354,68 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         /** An iterable whose `next` is a built-in function that never says it is done. */
         const val ENDLESS = "{ [Symbol.iterator]: () => ({ next: Object }) }"
     }
+
+    @Test
+    public fun consoleGroupsIndentWhatIsInThem(): TestResult = test {
+        val lines = mutableListOf<ConsoleMessage>()
+        open { console = ConsolePrinters.collecting(lines) }.use { js ->
+            js.evaluate("""
+                console.groupEnd(); console.group('load %d', 1); console.log('x\ny'); console.groupCollapsed();
+                console.warn('100%d'); console.count(); console.groupEnd(); console.trace('t'); console.groupEnd(); console.log('out');
+                console.clear(); console.dir({ a: 1 }, 'options'); console.table([{ a: 1 }], ['a']); console.dir('%s'); console.dir();
+            """)
+            js.evaluate("for (var i = 0; i < 1000; i++) console.group(); for (var i = 0; i < 1000; i++) console.groupEnd(); console.log('back')")
+        }
+        assertEquals(
+            listOf("load 1", "  x\n  y", "    100%d", "    default: 1", "  t", "out", "{\"a\":1}", "[{\"a\":1}]", "%s", "undefined", "back"),
+            lines.map { it.text },
+        )
+        assertEquals(ConsoleLevel.WARN, lines[2].level)
+        assertEquals(ConsoleLevel.TRACE, lines[4].level)
+    }
+
+    @Test
+    public fun consoleShowsWhatJsonHasNoFormFor(): TestResult = test {
+        val lines = mutableListOf<String>()
+        open { console = ConsolePrinters.of { _, text -> lines += text } }.use { js ->
+            val cases = listOf(
+                "new Map([['a', { b: 1 }], [{}, new Set([1, 'x'])]])" to "Map(2) {\"a\" => {\"b\":1},{} => Set(2) {1,\"x\"}}",
+                "{ r: /x\\/y/g, n: 10n, u: undefined, z: NaN, s: Symbol('q') }" to "{\"r\":/x\\/y/g,\"n\":10n,\"u\":undefined,\"z\":NaN,\"s\":Symbol(q)}",
+                "[1, , 3]" to "[1,undefined,3]",
+                "{ f: function g() {} }" to "{\"f\":\"function g() {...}\"}",
+                "{ e: new TypeError('boom') }" to "{\"e\":TypeError: boom}",
+                "(() => { var o = { a: [] }; o.a.push(o, o.a); return o })()" to "{\"a\":[[Circular],[Circular]]}",
+                "(() => { var o = {}; return [o, o] })()" to "[{},{}]",
+                "{ get bad() { throw new TypeError('no') }, ok: 1 }" to "{\"bad\":[Threw TypeError: no],\"ok\":1}",
+                "{ get bad() { throw 5 } }" to "{\"bad\":[Threw 5]}",
+                "{ get bad() { return null.x } , ok: 1 }" to null,
+                "{ toJSON() { throw 'why' } }" to "[Threw why]",
+                "{ toJSON() { return { b: 2n } } }" to "{\"b\":2n}",
+                "new Date(0)" to "\"1970-01-01T00:00:00.000Z\"",
+                "[new Number(5), new String('a'), Object(true), Object(1n)]" to "[5,\"a\",true,1n]",
+                "new Proxy([1, 2], {})" to "[1,2]",
+                "new Proxy({ a: 1 }, {})" to "{\"a\":1}",
+                "(() => { var r = Proxy.revocable({}, {}); r.revoke(); return [r.proxy, 1].length })()" to "2",
+                "Object.create(null)" to "{}",
+                "Object.create(Map.prototype)" to "{}",
+                "Promise.resolve(1)" to "{}",
+                "'text'" to "text",
+                "{ q: 'a\"b\\n' }" to "{\"q\":\"a\\\"b\\n\"}",
+            )
+            for ((source, expected) in cases) {
+                lines.clear()
+                js.evaluate("console.log($source)")
+                if (expected != null) assertEquals(listOf(expected), lines, source) else assertEquals(true, lines.single().endsWith("],\"ok\":1}"), lines.single())
+            }
+            lines.clear()
+            js.evaluate("var deep = []; for (var i = 0; i < 5000; i++) deep = [deep]; console.log(deep)")
+            assertEquals("[".repeat(100) + "[Array]" + "]".repeat(100), lines.single())
+        }
+    }
+
+    @Test
+    public fun theBudgetStopsAnObjectThatNeverEndsInTheConsole(): TestResult =
+        withEngine({ console = ConsolePrinters.of { _, _ -> }; instructionBudget = 200_000 }) { js ->
+            assertFailsWith<JsEngineError> { js.evaluate("console.log({ get a() { for (;;); } })") }
+        }
 }
