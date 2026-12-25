@@ -75,7 +75,7 @@ The spelling `-0` also declares a floating value, since integer slots cannot ret
 
 The rule that matters most is the one about uncoerced values. The result of `+`, `-` or `*` on two
 integers may only be read where its overflow cannot be seen: under `|`, `&`, `^`, a shift, a byte
-heap index, or inside another `+`, `-` or `*`. This is what lets the engine add two integers with
+heap index, or inside another `+` or `-`. This is what lets the engine add two integers with
 one machine instruction and let the result wrap at 32 bits, where plain JavaScript would widen the
 sum to a double and keep every bit of it.
 
@@ -99,6 +99,11 @@ view.
   retain the values assigned during initialization.
 - Conditions using uncoerced integer arithmetic, since its wider JavaScript result can have
   different truthiness from a wrapped 32-bit value.
+- `!` and `*` on uncoerced integer arithmetic, for the same reason.
+- A variable that is given an unsigned value, such as `y = a >>> 0`, and is then read where a signed
+  and an unsigned number give different answers: under `<`, `/`, `%`, a unary `+` or as an argument of
+  a foreign function. Write `y >>> 0` or `y | 0` there. The same holds for `a ? b | 0 : c >>> 0`.
+- A `case` label outside the signed 32-bit range.
 - An engine set to big-endian byte order through `KiteJsConfig.littleEndian`, because the compiled
   code reads and writes the heap in little-endian order and the views around it have to agree.
 

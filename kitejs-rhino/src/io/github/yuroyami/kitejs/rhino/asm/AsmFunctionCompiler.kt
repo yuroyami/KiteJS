@@ -38,7 +38,7 @@ import io.github.yuroyami.kitejs.rhino.ast.WhileLoop
  * Every `reject` here means the module is not asm.js and the engine should run it as ordinary
  * JavaScript instead.
  */
-internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val fn: FunctionNode) {
+internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val fn: FunctionNode, private val index: Int) {
 
     private var code = IntArray(256)
     private var top = 0
@@ -223,6 +223,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             popDbl(1)
             emit(AsmOp.D_STORE, slot)
         } else {
+            if (value > Int.MAX_VALUE) owner.noteAssigned(name, index, AsmType.UNSIGNED)
             emitIConst(value.toLong().toInt())
             popInt(1)
             emit(AsmOp.I_STORE, slot)
@@ -406,16 +407,21 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         emit(AsmOp.SWITCH)
         val defaultSlot = reserve()
         val countSlot = reserve()
-        val targetSlots = ArrayList<Int>()
+        val values = ArrayList<Int>()
         for (c in cases) {
-            val e = c.expression ?: continue
-            val value = constantOf(unwrap(e))
-            if (value != value.toLong().toDouble()) reject("a case value is not an integer")
+            val value = constantOf(unwrap(c.expression ?: continue))
+            if (value != value.toInt().toDouble()) reject("a case value is not a signed integer")
+            values.add(value.toInt())
+        }
+        // The runner searches the table, so it is in the order of the values. The first of two
+        // equal cases is the one that JavaScript runs.
+        val targetSlots = HashMap<Int, Int>()
+        for (value in values.distinct().sorted()) {
             // Two separate statements: reserve can grow the array, so the slot has to be taken
             // before the array is indexed.
             val valueSlot = reserve()
-            code[valueSlot] = value.toLong().toInt()
-            targetSlots.add(reserve())
+            code[valueSlot] = value
+            targetSlots[value] = reserve()
         }
         code[countSlot] = targetSlots.size
 
@@ -425,7 +431,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         for (c in cases) {
             // The bodies run into each other, which is what makes a case without a break fall
             // through to the next one.
-            if (c.expression == null) defaultTarget = top else patch(targetSlots[caseIndex++], top)
+            if (c.expression == null) defaultTarget = top else targetSlots.remove(values[caseIndex++])?.let { patch(it, top) }
             c.statements?.forEach { statement(it) }
         }
         code[defaultSlot] = if (defaultTarget >= 0) defaultTarget else top
@@ -533,12 +539,13 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             } else {
                 emit(AsmOp.I_LOAD, slot)
                 pushInt()
+                return owner.readTypeOf(name, index)
             }
             return local
         }
         return when (val global = owner.globalNamed(name)) {
-            is AsmGlobal.IntVar -> { emit(AsmOp.GI_LOAD, global.slot); pushInt(); AsmType.SIGNED }
-            is AsmGlobal.ImportedInt -> { emit(AsmOp.GI_LOAD, global.slot); pushInt(); AsmType.SIGNED }
+            is AsmGlobal.IntVar -> { emit(AsmOp.GI_LOAD, global.slot); pushInt(); owner.readTypeOf(name, null) }
+            is AsmGlobal.ImportedInt -> { emit(AsmOp.GI_LOAD, global.slot); pushInt(); owner.readTypeOf(name, null) }
             is AsmGlobal.DblVar -> { emit(AsmOp.GD_LOAD, global.slot); pushDbl(); if (global.isFloat) AsmType.FLOAT else AsmType.DOUBLE }
             is AsmGlobal.ImportedDbl -> { emit(AsmOp.GD_LOAD, global.slot); pushDbl(); if (global.isFloat) AsmType.FLOAT else AsmType.DOUBLE }
             is AsmGlobal.MathConst -> { emitDConst(global.value); AsmType.DOUBLE }
@@ -554,7 +561,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
                 if (operand is NumberLiteral) return literal(operand, negated = true)
                 val type = expr(operand)
                 when {
-                    type == AsmType.SIGNED || type == AsmType.UNSIGNED || type == AsmType.FIXNUM -> {
+                    type == AsmType.SIGNED || type == AsmType.UNSIGNED || type == AsmType.FIXNUM || type == AsmType.INT -> {
                         emit(AsmOp.I_NEG); AsmType.INTISH
                     }
                     type == AsmType.DOUBLE -> { emit(AsmOp.D_NEG); AsmType.DOUBLE }
@@ -595,6 +602,7 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             Token.NOT -> {
                 val type = expr(operand)
                 if (!AsmType.isInt(type)) reject("! is applied to ${AsmType.name(type)}")
+                if (isUncoerced(operand, type)) reject("! is applied to an uncoerced value")
                 emit(AsmOp.I_EQZ)
                 AsmType.SIGNED
             }
@@ -688,7 +696,8 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             // Two full integers multiplied can be 62 bits wide, which a double still holds but a
             // wrapping multiply does not. asm.js only allows it when one side is a small literal,
             // and asks for `Math.imul` otherwise.
-            val small = smallLiteral(left) ?: smallLiteral(right)
+            if (isUncoerced(left, lt) || isUncoerced(right, rt)) reject("a multiplication reads an uncoerced value")
+            val small = intLiteralOf(left) ?: intLiteralOf(right)
                 ?: reject("a multiplication of two integers needs Math.imul")
             if (small >= (1 shl 20) || small <= -(1 shl 20)) reject("a multiplication uses too large a literal")
             popInt(1)
@@ -790,7 +799,11 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             if (thenType == AsmType.INTISH || elseType == AsmType.INTISH) {
                 reject("a conditional gives an uncoerced value")
             }
-            return if (AsmType.isSigned(thenType) && AsmType.isSigned(elseType)) AsmType.SIGNED else AsmType.UNSIGNED
+            return when {
+                AsmType.isSigned(thenType) && AsmType.isSigned(elseType) -> AsmType.SIGNED
+                AsmType.isUnsigned(thenType) && AsmType.isUnsigned(elseType) -> AsmType.UNSIGNED
+                else -> AsmType.INT
+            }
         }
         if (thenType == AsmType.DOUBLE && elseType == AsmType.DOUBLE) return AsmType.DOUBLE
         if (thenType == AsmType.FLOAT && elseType == AsmType.FLOAT) return AsmType.FLOAT
@@ -811,11 +824,13 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
             checkAssignable(local, type, name)
             val slot = localSlot[name]!!
             emit(if (AsmType.isDbl(local)) AsmOp.D_STORE_KEEP else AsmOp.I_STORE_KEEP, slot)
-            return local
+            if (AsmType.isDbl(local)) return local
+            owner.noteAssigned(name, index, type)
+            return owner.readTypeOf(name, index)
         }
         return when (val global = owner.globalNamed(name)) {
-            is AsmGlobal.IntVar -> { checkAssignable(AsmType.SIGNED, type, name); emit(AsmOp.GI_STORE_KEEP, global.slot); AsmType.SIGNED }
-            is AsmGlobal.ImportedInt -> { checkAssignable(AsmType.SIGNED, type, name); emit(AsmOp.GI_STORE_KEEP, global.slot); AsmType.SIGNED }
+            is AsmGlobal.IntVar -> storeGlobalInt(name, global.slot, type)
+            is AsmGlobal.ImportedInt -> storeGlobalInt(name, global.slot, type)
             is AsmGlobal.DblVar -> {
                 val want = if (global.isFloat) AsmType.FLOAT else AsmType.DOUBLE
                 checkAssignable(want, type, name)
@@ -833,9 +848,16 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         }
     }
 
+    private fun storeGlobalInt(name: String, slot: Int, type: Int): Int {
+        checkAssignable(AsmType.SIGNED, type, name)
+        emit(AsmOp.GI_STORE_KEEP, slot)
+        owner.noteAssigned(name, null, type)
+        return owner.readTypeOf(name, null)
+    }
+
     private fun checkAssignable(want: Int, got: Int, name: String) {
         val ok = when (want) {
-            AsmType.SIGNED -> got == AsmType.SIGNED || got == AsmType.UNSIGNED || got == AsmType.FIXNUM
+            AsmType.SIGNED -> got == AsmType.SIGNED || got == AsmType.UNSIGNED || got == AsmType.FIXNUM || got == AsmType.INT
             AsmType.DOUBLE -> got == AsmType.DOUBLE
             AsmType.FLOAT -> got == AsmType.FLOAT
             else -> false
@@ -1155,7 +1177,11 @@ internal class AsmFunctionCompiler(private val owner: AsmCompiler, private val f
         return global is AsmGlobal.MathFn && global.field == "fround"
     }
 
-    private fun smallLiteral(node: AstNode): Int? = intLiteralOf(node)?.toInt()
+    /**
+     * True for a sum, product or quotient, whose 32 bits are not the number that JavaScript has. A
+     * word of the heap is [AsmType.INTISH] too, and is the number itself.
+     */
+    private fun isUncoerced(node: AstNode, type: Int): Boolean = type == AsmType.INTISH && node !is ElementGet
 
     private fun constantIntOf(node: AstNode): Int =
         constantIntOrNull(node) ?: reject("a value that has to be a constant integer is not")

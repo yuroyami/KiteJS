@@ -65,6 +65,12 @@ internal class AsmCompiler private constructor(
         /** The directive that marks a module. */
         const val DIRECTIVE: String = "use asm"
 
+        /** How often the bodies are compiled at most. Real modules need one round, or two. */
+        private const val MAX_ROUNDS = 16
+
+        /** The function part of a module variable's key in [unsignedNames]. */
+        private const val MODULE = -1
+
         /**
          * Compiles every `"use asm"` function in [root] and hangs the result on its node.
          *
@@ -173,16 +179,21 @@ internal class AsmCompiler private constructor(
         // Pass three: every function's signature, read without emitting anything, so that a body
         // can call a function declared after it.
         for (node in fnNodes) {
-            val signature = AsmFunctionCompiler(this, node).readSignature()
+            val signature = AsmFunctionCompiler(this, node, fnParamTypes.size).readSignature()
             fnParamTypes.add(signature.first)
             fnReturnType.add(signature.second)
         }
 
         // Pass four: the bodies. Every module level name is known by now.
         val compiled = arrayOfNulls<AsmFunction>(fnNodes.size)
-        for (i in fnNodes.indices) {
-            compiled[i] = AsmFunctionCompiler(this, fnNodes[i]).compile()
-        }
+        // A body can read a variable before the place that makes it unsigned, so the bodies are
+        // compiled again until no more variables turn out to be.
+        var rounds = 0
+        do {
+            if (++rounds > MAX_ROUNDS) reject("too many variables hand an unsigned value on")
+            val known = unsignedNames.size
+            for (i in fnNodes.indices) compiled[i] = AsmFunctionCompiler(this, fnNodes[i], i).compile()
+        } while (unsignedNames.size > known)
         val functions = Array(compiled.size) { compiled[it]!! }
 
         // A table's entries must all take and return the same things, or an indirect call could
@@ -242,7 +253,7 @@ internal class AsmCompiler private constructor(
         // var x = 0;  var x = 1.5;  var x = -1;  var x = -1.5;
         init is NumberLiteral ||
             (init is UnaryExpression && init.operator == Token.NEG && unwrap(init.operand!!) is NumberLiteral) ->
-            numericGlobal(init)
+            numericGlobal(name, init)
 
         // var H32 = new stdlib.Int32Array(heap);
         init is NewExpression -> viewGlobal(init)
@@ -267,9 +278,12 @@ internal class AsmCompiler private constructor(
         else -> reject("the module variable $name is not one of the shapes asm.js allows")
     }
 
-    private fun numericGlobal(init: AstNode): AsmGlobal {
+    private fun numericGlobal(name: String, init: AstNode): AsmGlobal {
         val whole = intLiteralOf(init)
-        if (whole != null) return AsmGlobal.IntVar(globalInts++, whole.toInt())
+        if (whole != null) {
+            if (whole > Int.MAX_VALUE) noteAssigned(name, null, AsmType.UNSIGNED)
+            return AsmGlobal.IntVar(globalInts++, whole.toInt())
+        }
         val literal = unwrap(init)
         val value = when {
             literal is NumberLiteral -> literal.number
@@ -399,6 +413,18 @@ internal class AsmCompiler private constructor(
     // ---- What the function compiler needs -----------------------------------------------------
 
     fun globalNamed(name: String): AsmGlobal? = globals[name]
+
+    /** The variables that hold an unsigned number at some point, each with the index of its function. */
+    private val unsignedNames = HashSet<Pair<Int, String>>()
+
+    /** The type that reading the integer variable [name] of [function], or of the module, gives. */
+    fun readTypeOf(name: String, function: Int?): Int =
+        if ((function ?: MODULE) to name in unsignedNames) AsmType.INT else AsmType.SIGNED
+
+    /** [name] got a value of the type [type]. */
+    fun noteAssigned(name: String, function: Int?, type: Int) {
+        if (type == AsmType.UNSIGNED || type == AsmType.INT) unsignedNames.add((function ?: MODULE) to name)
+    }
 
     fun functionAt(index: Int): FunctionNode = fnNodes[index]
 

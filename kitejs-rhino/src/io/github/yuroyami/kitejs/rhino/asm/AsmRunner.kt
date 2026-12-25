@@ -190,13 +190,24 @@ internal class AsmRunner(private val instance: AsmInstance) {
                 val count = code[pc++]
                 val value = iv[--ip]
                 var next = defaultTarget
-                var i = 0
-                while (i < count) {
-                    if (code[pc + i * 2] == value) {
-                        next = code[pc + i * 2 + 1]
-                        break
+                if (count > 0) {
+                    // A table without gaps has the value at its distance from the first label.
+                    var low = 0
+                    var high = count - 1
+                    val offset = value - code[pc]
+                    if (code[pc + high * 2] - code[pc] == high) {
+                        if (offset in 0..high) next = code[pc + offset * 2 + 1]
+                    } else {
+                        while (low <= high) {
+                            val middle = (low + high) ushr 1
+                            val label = code[pc + middle * 2]
+                            if (label == value) {
+                                next = code[pc + middle * 2 + 1]
+                                break
+                            }
+                            if (label < value) low = middle + 1 else high = middle - 1
+                        }
                     }
-                    i++
                 }
                 pc = next
             }

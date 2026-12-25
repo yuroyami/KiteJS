@@ -124,7 +124,7 @@ internal object AsmOp {
     const val JMP = 89
     const val JZ = 90 // jumps when the integer on top is zero, and pops it
     const val JNZ = 91
-    const val SWITCH = 92 // operands: default target, case count, then value/target pairs
+    const val SWITCH = 92 // operands: default target, case count, then value/target pairs in the order of the values
     const val RET_I = 93
     const val RET_D = 94
     const val RET_V = 95

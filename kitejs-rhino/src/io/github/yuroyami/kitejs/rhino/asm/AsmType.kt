@@ -16,9 +16,12 @@ package io.github.yuroyami.kitejs.rhino.asm
  * - [SIGNED] reads them as a two's complement number, so `0xFFFFFFFF` is -1.
  * - [UNSIGNED] reads them as a plain count, so `0xFFFFFFFF` is 4294967295.
  * - [FIXNUM] is a literal small enough to be read either way, so it fits wherever either fits.
+ * - [INT] is a variable that got an unsigned number somewhere, or a choice between a signed and an
+ *   unsigned one. Its bits are right, and nobody knows how to read them, so it may be used where both
+ *   readings give the same answer: wherever [INTISH] may, and as a condition.
  * - [INTISH] is the result of `+`, `-`, `*` or `~` on integers. Its bits are right but its value
  *   may have overflowed, so it may only be used where the overflow cannot be seen: under `|`,
- *   `&`, `^`, `<<`, `>>`, `>>>`, as a byte heap index, or inside another `+`, `-` or `*`.
+ *   `&`, `^`, `<<`, `>>`, `>>>`, as a byte heap index, or inside another `+` or `-`.
  *
  * That last rule is what makes wrapping arithmetic safe. Plain JavaScript would turn `a + b` into
  * a double and keep every bit of the sum. This compiler wraps it to 32 bits instead, which is a
@@ -44,8 +47,10 @@ internal object AsmType {
      */
     const val FLOATISH: Int = 8
 
+    const val INT: Int = 9
+
     /** True when [t] lives in an integer slot. */
-    fun isInt(t: Int): Boolean = t == FIXNUM || t == SIGNED || t == UNSIGNED || t == INTISH
+    fun isInt(t: Int): Boolean = t == FIXNUM || t == SIGNED || t == UNSIGNED || t == INTISH || t == INT
 
     /** True when [t] lives in a double slot. */
     fun isDbl(t: Int): Boolean = t == DOUBLE || t == FLOAT || t == FLOATISH
@@ -67,6 +72,7 @@ internal object AsmType {
         FLOAT -> "float"
         EXTERN -> "extern"
         FLOATISH -> "floatish"
+        INT -> "int"
         else -> "type$t"
     }
 }

@@ -182,6 +182,8 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - QuickJS: `console.log` prints `[Array]` or `[Object]` for what no longer fits on the stack, where it threw a RangeError.
 - An accessor that the host defines under a symbol without a description has the name `get `, and `convertTo<Map<...>>()` refuses an error, a promise, a regular expression and other built-in objects.
 - The tests also run on the runtime of Android itself (x86_64, x86 and arm64-v8a), on Linux arm64 and on an Intel Mac (#220), and all of test262 runs on QuickJS too, on the JVM and on Wasm (#221).
+- Rhino: compiled asm.js gives the answers of ordinary JavaScript for a variable that holds an unsigned number, for `!` and `*` on uncoerced arithmetic, for a `?:` with a signed and an unsigned side, and for a `case` label past 32 bits (#380, #381, #382, #383).
+- Rhino: a compiled asm.js `switch` finds its case in the same time wherever the case stands (#384).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0.
