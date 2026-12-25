@@ -3,9 +3,10 @@
 
   python3 tools/test262.py parity [--filter built-ins/Array]
   python3 tools/test262.py replay --platform jvm|android|js|wasmJs|linuxX64|macosArm64|iosSimulatorArm64|...
+  python3 tools/test262.py replay --engine quickjs --platform jvm [--update]
 
 Both runs set KITEJS_TEST262, which makes build-plugins/test262 add the test262 sources to the tests of
-kitejs-rhino. Requires Python 3.11 or later.
+the engine's module. Requires Python 3.11 or later.
 """
 import argparse
 import os
@@ -40,14 +41,15 @@ def replay(args):
     bundle = Path(args.bundle).resolve()
     corpus = str(ROOT / "tools/test262-corpus.py")
     subprocess.run([PYTHON, corpus, "validate", "--bundle", str(bundle)], cwd=ROOT, check=True)
+    module = f"kitejs-{args.engine}"
     env = dict(os.environ, KITEJS_TEST262="replay", KITEJS_TEST262_BUNDLE=str(bundle))
     if args.platform in ("js", "wasmJs"):
-        command = [PYTHON, str(ROOT / "tools/web-tests/run.py"), "--module", "kitejs-rhino",
+        command = [PYTHON, str(ROOT / "tools/web-tests/run.py"), "--module", module,
                    "--platform", args.platform, "--filter", "Test262SliceTest"]
     else:
-        command = [KOTLIN, "test", "-m", "kitejs-rhino", "-p", args.platform,
+        command = [KOTLIN, "test", "-m", module, "-p", args.platform,
                    "--include-classes=*Test262SliceTest", f"--jvm-args={HEAP}"]
-    results = ROOT / "kitejs-rhino/build/test-results" / args.platform
+    results = ROOT / module / "build/test-results" / args.platform
     results.mkdir(parents=True, exist_ok=True)
     log = results / "replay.log"
     # The console output carries the TEST262_RESULT line on every platform, so it is kept for the report.
@@ -59,9 +61,24 @@ def replay(args):
             out.write(line)
         code = process.wait()
         out.write(f"TEST262_REPLAY_EXIT={code}\n")
+    if args.update:
+        update(log)
+        return
     if code != 0:
         sys.exit(code)
     subprocess.run([PYTHON, corpus, "report", "--bundle", str(bundle), "--output", str(results)], cwd=ROOT, check=True)
+
+
+def update(log):
+    """Writes the failures of a finished QuickJS replay to the list, under the comment that it begins with."""
+    text = log.read_text(encoding="utf-8", errors="replace")
+    if "TEST262_RESULT=" not in text:
+        sys.exit("test262: the replay did not finish, so the list stays as it is")
+    failing = ROOT / "kitejs-quickjs/test262/failing.tsv"
+    comment = [line for line in failing.read_text(encoding="utf-8").splitlines() if line.startswith("#")]
+    cases = sorted({line.split("TEST262_FAILING=", 1)[1] for line in text.splitlines() if "TEST262_FAILING=" in line})
+    failing.write_text("\n".join(comment + cases) + "\n", encoding="utf-8")
+    print(f"{failing.relative_to(ROOT)}: {len(cases)} cases")
 
 
 def main():
@@ -76,10 +93,14 @@ def main():
     p.add_argument("--root", type=Path, default=ROOT / "reference/test262", help="the test262 checkout")
     p.set_defaults(run=parity)
     r = commands.add_parser("replay", help="replay the packaged corpus on one platform")
-    r.add_argument("--platform", required=True, help="a platform of kitejs-rhino, such as jvm or linuxX64")
+    r.add_argument("--engine", choices=("rhino", "quickjs"), default="rhino", help="the engine that runs the cases")
+    r.add_argument("--update", action="store_true", help="quickjs only: write the failures to kitejs-quickjs/test262/failing.tsv")
+    r.add_argument("--platform", required=True, help="a platform of the module, such as jvm or linuxX64")
     r.add_argument("--bundle", default=str(DEFAULT_BUNDLE), help="the corpus that parity packaged")
     r.set_defaults(run=replay)
     args = parser.parse_args()
+    if args.command == "replay" and args.update and args.engine != "quickjs":
+        parser.error("--update needs --engine quickjs; the outcomes of Rhino come from parity")
     try:
         args.run(args)
     except subprocess.CalledProcessError as error:

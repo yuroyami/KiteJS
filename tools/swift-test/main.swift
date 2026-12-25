@@ -38,6 +38,8 @@ do {
         check((error as NSError).userInfo["KotlinException"] is JsSyntaxError, "a syntax error is a JsSyntaxError")
     }
 
+    check(JsValue.companion.trueValue.asBoolean(), "a constant has a name that Swift can read")
+
     let iterator = try js.evaluate(source: "new Set([1, 2])").asObject().iterator()
     var sum = 0.0
     while let value = try iterator.nextOrNull() { sum += try value.asDouble() }

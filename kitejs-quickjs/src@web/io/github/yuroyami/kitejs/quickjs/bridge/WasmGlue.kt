@@ -34,9 +34,19 @@ internal const val GLUE: String = """(function () {
 
     function view() { return new DataView(memory.buffer); }
 
+    // WebAssembly gives an address as a signed number, so one past 2 GB comes out negative. Every
+    // address that this file reads or writes at goes through here.
+    function address(p) { return p >>> 0; }
+
+    function alloc(n) {
+        var p = address(exports.kite_alloc(n || 1));
+        if (p === 0) throw new Error('QuickJS has no memory left');
+        return p;
+    }
+
     function toMemory(s) {
         var n = s.length;
-        var p = exports.kite_alloc(n * 2);
+        var p = alloc(n * 2);
         var a = new Uint16Array(memory.buffer, p, n);
         for (var i = 0; i < n; i++) a[i] = s.charCodeAt(i);
         return p;
@@ -68,12 +78,12 @@ internal const val GLUE: String = """(function () {
     var wasi = {
         clock_time_get: function (id, precision, out) {
             var ms = id === 0 ? Date.now() : (typeof performance !== 'undefined' ? performance.now() : Date.now());
-            view().setBigUint64(out, BigInt(Math.round(ms * 1000000)), true);
+            view().setBigUint64(address(out), BigInt(Math.round(ms * 1000000)), true);
             return 0;
         },
         // The seeds of the hash tables and of Math.random.
         random_get: function (out, length) {
-            var bytes = new Uint8Array(memory.buffer, out, length);
+            var bytes = new Uint8Array(memory.buffer, address(out), length);
             if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
             else for (var i = 0; i < length; i++) bytes[i] = Math.random() * 256;
             return 0;
@@ -81,12 +91,13 @@ internal const val GLUE: String = """(function () {
         fd_write: function (fd, iovs, count, written) {
             var dv = view();
             var total = 0;
+            iovs = address(iovs);
             for (var i = 0; i < count; i++) {
                 var length = dv.getUint32(iovs + i * 8 + 4, true);
                 if (fd === 1 || fd === 2) print(fd, new Uint8Array(memory.buffer, dv.getUint32(iovs + i * 8, true), length).slice());
                 total += length;
             }
-            dv.setUint32(written, total, true);
+            dv.setUint32(address(written), total, true);
             return 0;
         },
         fd_close: function () { return EBADF; },
@@ -149,7 +160,7 @@ internal const val GLUE: String = """(function () {
         askHost: function (e, a) { exports.kite_ask_host(e, a ? 1 : 0); },
         stopReason: function (e) { return exports.kite_stop_reason(e); },
         version: function () {
-            var p = exports.kite_version();
+            var p = address(exports.kite_version());
             var bytes = new Uint8Array(memory.buffer, p);
             var n = 0;
             while (bytes[n] !== 0) n++;
@@ -161,7 +172,7 @@ internal const val GLUE: String = """(function () {
         type: function (e, h) { return exports.kite_type(e, h); },
         number: function (e, h) { return exports.kite_number(e, h); },
         string: function (e, h) {
-            var p = exports.kite_string(e, h);
+            var p = address(exports.kite_string(e, h));
             if (p === 0) return null;
             var s = fromMemory(p, exports.kite_string_length(e));
             exports.kite_string_free(e);
@@ -179,13 +190,13 @@ internal const val GLUE: String = """(function () {
         newObject: function (e) { return exports.kite_new_object(e); },
         newArray: function (e) { return exports.kite_new_array(e); },
         newBytes: function (e, bytes) {
-            var n = bytes.length, p = exports.kite_alloc(n || 1);
+            var n = bytes.length, p = alloc(n);
             var a = new Uint8Array(memory.buffer, p, n);
             for (var i = 0; i < n; i++) a[i] = bytes.charCodeAt(i);
             try { return exports.kite_new_bytes(e, p, n); } finally { exports.kite_dealloc(p); }
         },
         viewBytes: function (e, h) {
-            var p = exports.kite_view_bytes(e, h);
+            var p = address(exports.kite_view_bytes(e, h));
             if (p === 0) return null;
             var n = exports.kite_bytes_length(e), a = new Uint8Array(memory.buffer, p, n), out = '';
             for (var i = 0; i < n; i += 8192) out += String.fromCharCode.apply(null, a.subarray(i, Math.min(n, i + 8192)));
@@ -202,7 +213,7 @@ internal const val GLUE: String = """(function () {
             return withString(k, function (p) { return exports.kite_get(e, o, p, k.length); });
         },
         arrayRead: function (e, a, start, count) {
-            var p = exports.kite_alloc(count * 16);
+            var p = alloc(count * 16);
             try {
                 var n = exports.kite_array_read(e, a, start, count, p);
                 // A copy, as the memory may move, and be freed, before the items are read.
@@ -237,7 +248,7 @@ internal const val GLUE: String = """(function () {
         compileModule: function (e, s, f, u) { return exports.kite_compile_module(e, s, f, u); },
         moduleNamespace: function (e, m, p) { return exports.kite_module_namespace(e, m, p); },
         writeScript: function (e, c) {
-            var p = exports.kite_write_script(e, c);
+            var p = address(exports.kite_write_script(e, c));
             if (p === 0) return null;
             var n = exports.kite_bytes_length(e), a = new Uint8Array(memory.buffer, p, n), out = '';
             for (var i = 0; i < n; i += 8192) out += String.fromCharCode.apply(null, a.subarray(i, Math.min(n, i + 8192)));
@@ -245,7 +256,7 @@ internal const val GLUE: String = """(function () {
             return out;
         },
         readScript: function (e, bytes) {
-            var n = bytes.length, p = exports.kite_alloc(n || 1);
+            var n = bytes.length, p = alloc(n);
             var a = new Uint8Array(memory.buffer, p, n);
             for (var i = 0; i < n; i++) a[i] = bytes.charCodeAt(i);
             try { return exports.kite_read_script(e, p, n); } finally { exports.kite_dealloc(p); }

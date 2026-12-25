@@ -4,6 +4,8 @@
 
 package io.github.yuroyami.kitejs.api
 
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 import kotlin.time.Instant
 
 /**
@@ -216,7 +218,13 @@ public class JsValue @InternalKiteJsApi constructor(
     public companion object {
         public val undefined: JsValue = JsValue(JsUndefined)
         public val nullValue: JsValue = JsValue(null)
+        // An Objective-C header cannot have a getter called true or false, which C defines as macros.
+        @OptIn(ExperimentalObjCName::class)
+        @ObjCName("trueValue")
         public val `true`: JsValue = JsValue(true)
+
+        @OptIn(ExperimentalObjCName::class)
+        @ObjCName("falseValue")
         public val `false`: JsValue = JsValue(false)
 
         /** [raw] as a value, with the four shared constants reused. Engines call this; nothing else should. */

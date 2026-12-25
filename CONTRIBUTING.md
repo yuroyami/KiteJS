@@ -75,12 +75,16 @@ Both commands set the environment variable `KITEJS_TEST262` to `parity` or `repl
 
 Validation rejects missing inputs, changed sources, a wrong corpus or oracle revision, modified files, duplicate cases and empty or wrong denominators. The test reads the validated manifest, runs every selected case and prints `TEST262_RESULT`. The replay command keeps the output in `kitejs-rhino/build/test-results/<platform>/replay.log`. Then it needs one complete successful result and writes `test262-result.json` next to the log. It reports expected non-passing outcomes and intentional platform differences apart from unexpected mismatches.
 
+### Replay on QuickJS
+
+`python3 tools/test262.py replay --engine quickjs --platform jvm` runs the same cases through `KiteJs(QuickJs)`. A case has to pass, or to end the way `kitejs-quickjs/test262/failing.tsv` says. The head of that file gives the reasons. After an update of QuickJS-ng, add `--update` to write the list again, and read its diff.
+
 ### CI evidence
 
-The `test262 parity` workflow runs nightly and on manual dispatch. It creates one artifact and replays it on the JVM, Android host tests, JS and Wasm on Node, Linux x64, Windows x64, macOS arm64 and the iOS arm64 simulator. Every consumer checks the provenance and must produce the full denominator.
+The `test262 parity` workflow runs nightly and on manual dispatch. It creates one artifact and replays it on the JVM, Android host tests, JS and Wasm on Node, Linux x64, Windows x64, macOS arm64 and the iOS arm64 simulator, and on QuickJS on the JVM and Wasm. Every consumer checks the provenance and must produce the full denominator.
 
 - A matrix entry is not proof of a run. Read its result artifact before you claim that coverage.
-- Android host tests are JVM tests. They do not qualify an Android device.
+- Android host tests are JVM tests. They do not qualify an Android device. `tools/android/run-tests.py` runs the tests of kitejs-quickjs on Android's own virtual machine and C library, from a system image and without an emulator. The QuickJS workflow does that for arm64-v8a, x86_64 and x86. No check runs the armeabi-v7a library.
 - Simulator tests do not qualify a physical iOS device.
 - Pull-request CI does not run this corpus pipeline.
 

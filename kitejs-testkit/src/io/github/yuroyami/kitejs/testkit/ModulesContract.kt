@@ -226,6 +226,32 @@ public abstract class ModulesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
     }
 
     @Test
+    public fun aStopEndsTheModulesThatWaitWithAnAwaitOfTheirOwn(): TestResult = test {
+        val ran = mutableListOf<String>()
+        for (loop in listOf("for (;;);", "for (;;); await 0")) {
+            ran.clear()
+            val sources = mapOf(
+                "tla" to "await 0; export let k = 3",
+                "started" to "import { k } from 'tla'; await 0; ran('started'); export let a = 1",
+                "loop" to "import { k } from 'tla'; $loop",
+                "sibling" to "import { k } from 'tla'; ran('sibling')",
+            )
+            open {
+                instructionBudget = 100_000
+                moduleLoader = ModuleLoader { sources[it] }
+            }.use { js ->
+                js.global.function("ran") { args -> ran += args[0].asString(); null }
+                assertFailsWith<JsEngineError> { js.evaluateModule("import 'started'; import 'loop'; import 'sibling'") }
+                for (name in listOf("started", "loop", "sibling")) {
+                    val e = assertFailsWith<JsError>(name) { js.evaluateModule("import '$name'") }
+                    assertEquals("The module 'loop' was stopped", e.errorMessage, "$loop $name")
+                }
+                assertEquals(emptyList(), ran, loop)
+            }
+        }
+    }
+
+    @Test
     public fun whatWaitedForASlowModuleCanBeImportedAgain(): TestResult = withModules(
         "c" to "await 0; export const c = 1",
         "b" to "import 'c'; export const b = 1",

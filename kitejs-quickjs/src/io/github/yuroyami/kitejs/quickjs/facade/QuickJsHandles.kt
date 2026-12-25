@@ -67,7 +67,7 @@ internal interface QuickJsHandle {
 
     fun defineAccessorProperty(key: Any, read: (() -> Any?)?, write: ((JsValue) -> Unit)?, flags: PropertyFlags) {
         engine.call(drain = false) {
-            val name = if (key is JsSymbol) "[${key.description ?: ""}]" else key as String
+            val name = if (key is JsSymbol) key.description?.let { "[$it]" }.orEmpty() else key as String
             val getter = read?.let { r -> engine.newFunction("get $name", 0) { _, _ -> r() } }
             val setter = write?.let { w ->
                 engine.newFunction("set $name", 1) { _, args -> w(args.firstOrNull() ?: JsValue.undefined) }

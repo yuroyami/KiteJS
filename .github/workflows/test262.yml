@@ -76,9 +76,9 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, platform: jvm, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: ubuntu-latest, platform: android, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: ubuntu-latest, platform: js, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
-          - { os: ubuntu-latest, platform: wasmJs, set: jvm, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: android, set: android, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: js, set: js, cache: ~/.cache/JetBrains/Kotlin }
+          - { os: ubuntu-latest, platform: wasmJs, set: wasmJs, cache: ~/.cache/JetBrains/Kotlin }
           - { os: ubuntu-latest, platform: linuxX64, set: native, cache: ~/.cache/JetBrains/Kotlin }
           - { os: macos-latest, platform: macosArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
           - { os: macos-latest, platform: iosSimulatorArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
@@ -95,6 +95,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      - name: An unzip for the kotlin wrapper
+        if: runner.os == 'Windows'
+        shell: bash
+        run: command -v unzip || cygpath -w "$PWD/tools/windows" >> "$GITHUB_PATH"
       - name: Cache the Kotlin Toolchain downloads
         uses: actions/cache@v5
         with:
@@ -117,4 +121,48 @@ jobs:
           path: |
             kitejs-rhino/build/test-results/${{ matrix.platform }}/
             kitejs-rhino/build/test262/current-case.txt
+          if-no-files-found: error
+
+  # The same cases on the other engine, against the list of what it does not pass.
+  quickjs:
+    needs: parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [jvm, wasmJs]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Cache the Kotlin Toolchain downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/JetBrains/Kotlin
+          key: kotlin-toolchain-${{ runner.os }}-quickjs-${{ matrix.platform }}-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: test262-corpus
+          path: kitejs-rhino/build/test262/corpus
+      - name: Replay on QuickJS
+        env:
+          REPLAY_PLATFORM: ${{ matrix.platform }}
+        run: python tools/test262.py replay --engine quickjs --platform "$REPLAY_PLATFORM"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test262-quickjs-${{ matrix.platform }}-results
+          path: kitejs-quickjs/build/test-results/${{ matrix.platform }}/
           if-no-files-found: error

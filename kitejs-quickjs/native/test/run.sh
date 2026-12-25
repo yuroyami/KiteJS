@@ -15,7 +15,9 @@ done
 # Only the glue's own allocations go through the test's allocator.
 $cc $flags -Dmalloc=test_malloc -Dcalloc=test_calloc -Drealloc=test_realloc \
     -c "$native/kitejs_quickjs.c" -o "$out/kitejs_quickjs.o"
-$cc $flags "$here/alloc_failure.c" "$out"/*.o -lm -lpthread -o "$out/alloc_failure"
+for test in alloc_failure compile_failure; do
+    $cc $flags "$here/$test.c" "$out"/*.o -lm -lpthread -o "$out/$test"
+done
 $cc $flags -c "$native/kitejs_quickjs.c" -o "$out/kitejs_quickjs.o"
 for test in modules compile_memory; do
     $cc $flags "$here/$test.c" "$out"/*.o -lm -lpthread -o "$out/$test"
@@ -23,5 +25,6 @@ done
 
 # QuickJS keeps some blocks after a failed start, so leaks are not checked there.
 ASAN_OPTIONS=detect_leaks=0 "$out/alloc_failure"
+ASAN_OPTIONS=exitcode=99 "$out/compile_failure"
 "$out/modules"
 "$out/compile_memory"

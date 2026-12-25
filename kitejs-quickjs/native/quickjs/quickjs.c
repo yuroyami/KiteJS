@@ -77,6 +77,24 @@
 #define CONFIG_ATOMICS
 #endif
 
+#if defined(__wasi__)
+/* KiteJS: the WebAssembly module has one thread, and Atomics.wait throws in it, so its operations
+   are plain ones and its locks do nothing. Upstream leaves Atomics out there. */
+#include "quickjs-c-atomics.h"
+#define CONFIG_ATOMICS
+typedef int js_once_t, js_mutex_t, js_cond_t;
+#define JS_ONCE_INIT 0
+#define js_once(guard, callback) ((void)(guard), callback())
+#define js_mutex_init(mutex) ((void)(mutex))
+#define js_mutex_lock(mutex) ((void)(mutex))
+#define js_mutex_unlock(mutex) ((void)(mutex))
+#define js_cond_init(cond) ((void)(cond))
+#define js_cond_destroy(cond) ((void)(cond))
+#define js_cond_signal(cond) ((void)(cond))
+#define js_cond_wait(cond, mutex) ((void)(cond))
+#define js_cond_timedwait(cond, mutex, timeout) ((void)(cond), -1)
+#endif
+
 #ifndef __GNUC__
 #define __extension__
 #endif
@@ -24638,6 +24656,16 @@ static int update_label(JSFunctionDef *s, int label, int delta)
     return ls->ref_count;
 }
 
+/* KiteJS: the parser goes on when its bytecode did not fit in memory. Code that writes into the
+   bytecode, or uses a label that may be missing then, asks here first. */
+static __exception int js_parse_check_memory(JSParseState *s)
+{
+    if (!dbuf_error(&s->cur_func->byte_code))
+        return 0;
+    JS_ThrowOutOfMemory(s->ctx);
+    return -1;
+}
+
 static int new_label_fd(JSFunctionDef *fd)
 {
     int label;
@@ -24670,6 +24698,8 @@ static int new_label(JSParseState *s)
 /* don't update the last opcode and don't emit line number info */
 static void emit_label_raw(JSParseState *s, int label)
 {
+    if (label < 0)
+        return;
     emit_u8(s, OP_label);
     emit_u32(s, label);
     s->cur_func->label_slots[label].pos = s->cur_func->byte_code.size;
@@ -24711,8 +24741,11 @@ static int cpool_add(JSParseState *s, JSValue val)
     JSFunctionDef *fd = s->cur_func;
 
     if (js_resize_array(s->ctx, (void *)&fd->cpool, sizeof(fd->cpool[0]),
-                        &fd->cpool_size, fd->cpool_count + 1))
+                        &fd->cpool_size, fd->cpool_count + 1)) {
+        dbuf_set_error(&fd->byte_code); /* KiteJS: not every caller checks the index */
+        JS_FreeValue(s->ctx, val);
         return -1;
+    }
     fd->cpool[fd->cpool_count++] = val;
     return fd->cpool_count - 1;
 }
@@ -26550,6 +26583,8 @@ static __exception int js_parse_class(JSParseState *s, bool is_class_expr,
         if (js_parse_class_default_ctor(s, class_flags & JS_DEFINE_CLASS_HAS_HERITAGE, &ctor_fd))
             goto fail;
     }
+    if (js_parse_check_memory(s))
+        goto fail;
     /* patch the constant pool index for the constructor */
     put_u32(fd->byte_code.buf + ctor_cpool_offset, ctor_fd->parent_cpool_idx);
 
@@ -27623,6 +27658,8 @@ static int js_parse_destructuring_element(JSParseState *s, int tok,
             js_parse_error(s, "too complicated destructuring expression");
             return -1;
         }
+        if (js_parse_check_memory(s))
+            return -1;
         /* remove test and decrement label ref count */
         memset(s->cur_func->byte_code.buf + start_addr, OP_nop,
                assign_addr - start_addr);
@@ -29876,6 +29913,8 @@ static __exception int js_parse_for_in_of(JSParseState *s, int label_name,
         int chunk_size = pos_expr - pos_next;
         int offset = bc->size - pos_next;
         int i;
+        if (js_parse_check_memory(s))
+            return -1;
         if (dbuf_claim(bc, chunk_size)) {
             JS_ThrowOutOfMemory(s->ctx);
             return -1;
@@ -30398,6 +30437,8 @@ static __exception int js_parse_statement_or_decl(JSParseState *s,
                 int chunk_size = pos_body - pos_cont;
                 int offset = bc->size - pos_cont;
                 int i;
+                if (js_parse_check_memory(s))
+                    return -1;
                 if (dbuf_claim(bc, chunk_size)) {
                     JS_ThrowOutOfMemory(s->ctx);
                     return -1;
@@ -30574,6 +30615,8 @@ static __exception int js_parse_statement_or_decl(JSParseState *s,
                 }
             }
             if (js_parse_expect(s, '}'))
+                goto fail;
+            if (js_parse_check_memory(s))
                 goto fail;
             if (default_label_pos >= 0) {
                 /* Ugly patch for the `default` label, shameful and risky */
@@ -33023,15 +33066,24 @@ static JSValue js_async_module_execution_fulfilled(JSContext *ctx, JSValueConst 
         JSModuleDef *m = exec_list->tab[i];
         if (m->status == JS_MODULE_STATUS_EVALUATED) {
             assert(m->eval_has_exception);
-        } else if (m->has_tla) {
-            js_execute_async_module(ctx, m);
         } else {
             JSValue error;
-            if (js_execute_sync_module(ctx, m, &error) < 0) {
+            int failed;
+            /* KiteJS: an async module fails here too, when it is stopped before its first await */
+            if (m->has_tla) {
+                failed = js_execute_async_module(ctx, m) < 0;
+                if (!failed)
+                    continue;
+                error = JS_GetException(ctx);
+            } else {
+                failed = js_execute_sync_module(ctx, m, &error) < 0;
+            }
+            if (failed) {
                 JSValue m_obj;
                 if (JS_IsUncatchableError(error)) {
-                    /* KiteJS: the host stopped the script, so no other waiting module runs either */
-                    for(; i < exec_list->count; i++) {
+                    /* KiteJS: the host stopped the script, so no other waiting module runs either,
+                       nor goes on after an await */
+                    for(i = 0; i < exec_list->count; i++) {
                         if (exec_list->tab[i]->status == JS_MODULE_STATUS_EVALUATING_ASYNC)
                             js_module_reject_stopped(ctx, exec_list->tab[i], m);
                     }
@@ -33233,7 +33285,10 @@ static int js_inner_module_evaluation(JSContext *ctx, JSModuleDef *m,
         m->async_evaluation = true;
         m->async_evaluation_timestamp =
             ctx->rt->module_async_evaluation_next_timestamp++;
-        js_execute_async_module(ctx, m);
+        if (js_execute_async_module(ctx, m) < 0) {
+            *pvalue = JS_GetException(ctx);
+            return -1;
+        }
     } else {
         if (js_execute_sync_module(ctx, m, pvalue) < 0)
             return -1;
@@ -33968,6 +34023,13 @@ static void js_free_function_def(JSContext *ctx, JSFunctionDef *fd)
                         fd->use_short_opcodes);
     dbuf_free(&fd->byte_code);
     js_free(ctx, fd->jump_slots);
+    for(i = 0; fd->label_slots && i < fd->label_count; i++) {
+        RelocEntry *re, *re_next;
+        for(re = fd->label_slots[i].first_reloc; re != NULL; re = re_next) {
+            re_next = re->next;
+            js_free(ctx, re);
+        }
+    }
     js_free(ctx, fd->label_slots);
     js_free(ctx, fd->source_loc_slots);
 
@@ -36805,6 +36867,10 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
 
     for (pos = 0; pos < bc_len; pos = pos_next) {
         int val;
+        if (dbuf_error(&bc_out)) { /* KiteJS: the jumps are written into it from here on */
+            JS_ThrowOutOfMemory(ctx);
+            goto fail;
+        }
         op = bc_buf[pos];
         len = opcode_info[op].size;
         pos_next = pos + len;
@@ -37517,6 +37583,11 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
         }
     }
 
+    if (dbuf_error(&bc_out)) {
+        JS_ThrowOutOfMemory(ctx);
+        goto fail;
+    }
+
     /* check that there were no missing labels */
     for(i = 0; i < s->label_count; i++) {
         assert(label_slots[i].first_reloc == NULL);
@@ -37605,6 +37676,10 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
     compute_pc2line_info(s);
     js_free(ctx, s->source_loc_slots);
     s->source_loc_slots = NULL;
+    if (dbuf_error(&s->pc2line)) {
+        JS_ThrowOutOfMemory(ctx);
+        goto fail;
+    }
     /* set the new byte code */
     dbuf_free(&s->byte_code);
     s->byte_code = bc_out;
@@ -37917,6 +37992,12 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
     int function_size, byte_code_offset, cpool_offset;
     int closure_var_offset, vardefs_offset;
 
+    /* KiteJS: the parser goes on when its bytecode did not fit in memory, and the passes from here
+       on read operands that are missing then */
+    if (dbuf_error(&fd->byte_code)) {
+        JS_ThrowOutOfMemory(ctx);
+        goto fail;
+    }
     /* recompute scope linkage */
     for (scope = 0; scope < fd->scope_count; scope++) {
         fd->scopes[scope].first = -1;
@@ -37985,12 +38066,6 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
     }
 #endif
 
-    /* KiteJS: the parser goes on when its bytecode did not fit in memory, and the passes from here
-       on read operands that are missing then */
-    if (dbuf_error(&fd->byte_code)) {
-        JS_ThrowOutOfMemory(ctx);
-        goto fail;
-    }
     if (resolve_variables(ctx, fd))
         goto fail;
     if (fd->has_compile_error)
@@ -38070,8 +38145,8 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
     b->line_num = fd->line_num;
     b->col_num = fd->col_num;
 
-    b->pc2line_buf = js_realloc(ctx, fd->pc2line.buf, fd->pc2line.size);
-    if (!b->pc2line_buf)
+    b->pc2line_buf = js_realloc_rt(ctx->rt, fd->pc2line.buf, fd->pc2line.size);
+    if (!b->pc2line_buf && fd->pc2line.size)
         b->pc2line_buf = fd->pc2line.buf;
     b->pc2line_len = fd->pc2line.size;
     if (ctx->rt->kite_drop_source) {
@@ -39075,7 +39150,7 @@ static void js_parse_init(JSContext *ctx, JSParseState *s,
     s->buf_start = s->buf_ptr = (const uint8_t *)input;
     s->buf_end = s->buf_ptr + input_len;
     s->line_start = s->buf_ptr;
-    s->mark = s->buf_ptr + min_int(1, input_len);
+    s->mark = s->buf_ptr;
     s->eol = s->buf_ptr - 1; /* KiteJS: upstream's columns in the first line were one too low */
     s->token.val = ' ';
     s->token.line_num = 1;
@@ -50500,6 +50575,8 @@ static JSValue js_compile_regexp(JSContext *ctx, JSValueConst pattern,
                                   sizeof(error_msg), str, len, re_flags, ctx);
     JS_FreeCString(ctx, str);
     if (!re_bytecode_buf) {
+        if (!strcmp(error_msg, "out of memory"))
+            return JS_ThrowOutOfMemory(ctx);
         JS_ThrowSyntaxError(ctx, "%s", error_msg);
         return JS_EXCEPTION;
     }

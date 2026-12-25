@@ -214,7 +214,7 @@ internal const val PRELUDE: String = """
         return String_(Number_(v));
     };
     // What NativeConsole.Inspector of kitejs-rhino prints, in the same words.
-    var MAX_DEPTH = 100;
+    var MAX_DEPTH = 50;
     var isArray = Array.isArray;
     var Map_ = Map, Set_ = Set, RegExp_ = RegExp;
     var textOf = function (o) {
@@ -244,12 +244,20 @@ internal const val PRELUDE: String = """
         if (kind === BOXED) return inspect(helpers.boxedContent(v)[0], path);
         if (kind === OPAQUE && isText(v)) return textOf(v);
         if (path.length >= MAX_DEPTH) return kind === 7 ? '[Array]' : '[Object]';
+        var depth = path.length;
         add(path, v);
         var out;
-        if (kind === MAP) out = inspectParts('Map(', helpers.mapContent(v), 2, path);
-        else if (kind === SET) out = inspectParts('Set(', helpers.setContent(v), 1, path);
-        else out = inspectProperties(v, path, k, rawJson);
-        path.length--;
+        try {
+            if (kind === MAP) out = inspectParts('Map(', helpers.mapContent(v), 2, path);
+            else if (kind === SET) out = inspectParts('Set(', helpers.setContent(v), 1, path);
+            else out = inspectProperties(v, path, k, rawJson);
+        } catch (e) {
+            // What a script throws is caught where it is read, so e comes from the engine. Out of stack
+            // is one depth more to stop at, as the caller may have used most of the stack.
+            if (e.message !== 'Maximum call stack size exceeded') throw e;
+            out = kind === 7 ? '[Array]' : '[Object]';
+        }
+        path.length = depth;
         return out;
     };
     var inspectParts = function (open, parts, step, path) {

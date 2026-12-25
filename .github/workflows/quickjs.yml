@@ -20,6 +20,7 @@ on:
       - 'libs.versions.toml'
       - 'kotlin'
       - 'tools/web-tests/**'
+      - 'tools/android/**'
       - 'tools/swift-test/**'
       - 'tools/apple_frameworks.py'
       - '.github/workflows/quickjs.yml'
@@ -36,6 +37,7 @@ on:
       - 'libs.versions.toml'
       - 'kotlin'
       - 'tools/web-tests/**'
+      - 'tools/android/**'
       - 'tools/swift-test/**'
       - 'tools/apple_frameworks.py'
       - '.github/workflows/quickjs.yml'
@@ -87,6 +89,69 @@ jobs:
         run: python3 tools/web-tests/run.py --module kitejs-quickjs
       - name: Check the public JVM API
         run: ./kotlin check abi -m kitejs-quickjs
+      # Android's virtual machine and C library run on the runner's own kernel (tools/android/run-tests.py),
+      # so the x86_64 and the x86 library run here, and the arm64 one in the next job.
+      - name: Dex the tests for Android
+        run: |
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/r8.jar" https://dl.google.com/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar
+          echo "1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac  $RUNNER_TEMP/r8.jar" | sha256sum -c
+          python3 tools/android/run-tests.py --dex-only --d8 "$RUNNER_TEMP/r8.jar"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-tests
+          path: kitejs-quickjs/build/android-tests/
+          if-no-files-found: error
+      - name: Test on Android (x86_64, x86)
+        run: |
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/image.zip" https://dl.google.com/android/repository/sys-img/android/x86_64-30_r11.zip
+          echo "5e4de3946d46f88856c35efcc4d797b381456347  $RUNNER_TEMP/image.zip" | sha1sum -c
+          unzip -q "$RUNNER_TEMP/image.zip" x86_64/system.img -d "$RUNNER_TEMP/image"
+          sudo python3 tools/android/run-tests.py --image "$RUNNER_TEMP/image/x86_64"
+
+  linux-arm:
+    needs: linux
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Cache the Kotlin Toolchain downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/JetBrains/Kotlin
+          key: kotlin-toolchain-${{ runner.os }}-${{ runner.arch }}-jvm-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.0
+      - name: Test (JVM on arm64)
+        run: ./kotlin test -m kitejs-quickjs -p jvm
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-tests
+          path: kitejs-quickjs/build/android-tests
+      - name: Test on Android (arm64-v8a)
+        run: |
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/image.zip" https://dl.google.com/android/repository/sys-img/android/arm64-v8a-30_r02.zip
+          echo "e96298145a5e0bfd6da4816f51b06c520d8dba72  $RUNNER_TEMP/image.zip" | sha1sum -c
+          unzip -q "$RUNNER_TEMP/image.zip" arm64-v8a/system.img -d "$RUNNER_TEMP/image"
+          sudo python3 tools/android/run-tests.py --image "$RUNNER_TEMP/image/arm64-v8a"
+
+  macos-intel:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Cache the Kotlin Toolchain downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/JetBrains/Kotlin
+          key: kotlin-toolchain-${{ runner.os }}-${{ runner.arch }}-jvm-${{ hashFiles('kotlin', 'libs.versions.toml', '*.module-template.yaml', 'build-plugins/**/*.yaml') }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.0
+      - name: Test (JVM on x86_64)
+        run: ./kotlin test -m kitejs-quickjs -p jvm
 
   apple:
     runs-on: macos-latest

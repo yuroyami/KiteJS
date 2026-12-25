@@ -38,8 +38,8 @@ Both engines run on every one of these.
 
 | Target | What the tests run on |
 |---|---|
-| JVM (bytecode 11) | Linux, and QuickJS on macOS and Windows too |
-| Android | A desktop JVM. The Android libraries of QuickJS are built and not run |
+| JVM (bytecode 11) | Linux x64, and QuickJS on Linux arm64, macOS and Windows too |
+| Android | A desktop JVM, and QuickJS on Android 11's own runtime too, on arm64, x86_64 and x86 |
 | iOS (device and simulator) | The arm64 simulator |
 | macOS (arm64) | macOS |
 | JavaScript (browser and Node) | Node |

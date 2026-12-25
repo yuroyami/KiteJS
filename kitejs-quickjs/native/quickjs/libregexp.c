@@ -72,7 +72,10 @@ typedef enum {
 #define GROUP_NAME_SCOPE_MAX 255
 /* must be large enough to have a negligible runtime cost and small
    enough to call the interrupt callback often. */
-#define INTERRUPT_COUNTER_INIT 10000
+/* KiteJS: the counter is the context's, so it starts again from the context's own number */
+#ifndef JS_INTERRUPT_COUNTER_INIT
+#define JS_INTERRUPT_COUNTER_INIT 10000
+#endif
 
 /* unicode code points */
 #define CP_LS   0x2028
@@ -2797,7 +2800,7 @@ typedef struct {
 static int lre_poll_timeout(REExecContext *s)
 {
     if (unlikely(--s->interrupt_counter <= 0)) {
-        s->interrupt_counter = INTERRUPT_COUNTER_INIT;
+        s->interrupt_counter = JS_INTERRUPT_COUNTER_INIT;
         if (lre_check_timeout(s->opaque))
             return LRE_RET_TIMEOUT;
     }

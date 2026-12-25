@@ -87,9 +87,13 @@ internal class ArgumentType(private val type: KType) {
                     }
                 }
             }
-            if (content.kind == ObjectContent.Kind.SET || content.kind == ObjectContent.Kind.DATE) {
-                throw typeError("expected a Map or an object with properties, got a ${if (content.kind == ObjectContent.Kind.SET) "Set" else "Date"}")
+            val other = when (content.kind) {
+                ObjectContent.Kind.SET -> "a Set"
+                ObjectContent.Kind.DATE -> "a Date"
+                ObjectContent.Kind.OPAQUE -> "another built-in object"
+                else -> null
             }
+            if (other != null) throw typeError("expected a Map or an object with properties, got $other")
             val names = if (isPlain) obj.toMap() else null
             val out = LinkedHashMap<Any?, Any?>()
             for (name in names?.keys ?: obj.keys) {

@@ -417,6 +417,11 @@ public abstract class ErrorsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         val columns = assertFailsWith<JsError> { js.evaluate(source, "app.min.js") }.scriptStack.map { it.columnNumber }
         assertEquals(3, columns.size)
         if (js.engine.name == "QuickJS") assertEquals(listOf<Int?>(24, 48, 52), columns) else assertNull(columns.first())
+        if (js.engine.name == "QuickJS") {
+            for (text in listOf("1n+1", "[...1]", "(null).x")) {
+                assertEquals(1, assertFailsWith<JsError>(text) { js.evaluate(text) }.scriptStack.first().columnNumber, text)
+            }
+        }
         // A source map counts in UTF-16 units: each of these strings has two between its quotes.
         if (js.engine.name == "QuickJS") {
             for (text in listOf("aa", "\u4e2d\u4e2d", "\ud83d\ude00")) {

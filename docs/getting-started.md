@@ -82,11 +82,12 @@ both engines. Two Kotlin frameworks in one app cannot share an object.
 python3 tools/apple_frameworks.py --framework KiteJSQuickJS --platforms iosArm64,iosSimulatorArm64 --xcframework
 ```
 
-Swift sees the same API, with four rules:
+Swift sees the same API, with five rules:
 
 - Objective-C gives names that begin with `new` a meaning of its own, so `newObject()` is
   `doNewObject()` in Swift, and so are the others. The typed forms of `function` and `convertTo`
   exist in Kotlin alone.
+- `JsValue.true` and `JsValue.false` are `trueValue` and `falseValue`.
 - `KiteJs.companion.open` builds an engine, and an engine object such as `QuickJs` is `QuickJs.shared`.
 - A call into an engine that can fail is a `throws` function. A script error, a syntax error and a
   stop by a limit all reach the `catch` as an error, and the app goes on.

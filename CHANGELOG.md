@@ -171,6 +171,17 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - `memoryLimit` on QuickJS stops a compile that runs out of memory in a block. It could read outside its memory and end the process.
 - Columns of QuickJS count UTF-16 units, as a source map does, and are right in the first line of a source, where they were one too low.
 - A `toJSON` that answers its own object prints in `console.log`, an error or a proxy that throws when it is read prints too, and an iterator helper stays a `JsObject` in `toKotlin()` on Rhino.
+- QuickJS on JavaScript and Wasm has `Atomics`, as on every other target.
+- QuickJS on JavaScript and Wasm works on when its memory grows past 2 GB. Every engine of the process failed from then on.
+- Swift can import the Apple frameworks: `JsValue.true` and `JsValue.false` gave a header that does not compile, and are `trueValue` and `falseValue` in Swift.
+- `console.log` goes 50 levels into an object, not 100, which ran out of the 1 MB stack of a Windows thread.
+- QuickJS: a compile that runs out of memory anywhere in the compiler answers with the memory stop. It could write past its bytecode or read a missing label and crash the process.
+- QuickJS: a regular expression counts against `instructionBudget` and `interruptWhen` as other code does. One match made the engine look at them 39 times less often from then on.
+- QuickJS: when a script is stopped, every module that waits, one with an `await` of its own included, ends as stopped. Such a module could still run or stay pending for ever.
+- QuickJS: a stack frame gives column 1, not 2, to the first token of a source.
+- QuickJS: `console.log` prints `[Array]` or `[Object]` for what no longer fits on the stack, where it threw a RangeError.
+- An accessor that the host defines under a symbol without a description has the name `get `, and `convertTo<Map<...>>()` refuses an error, a promise, a regular expression and other built-in objects.
+- The tests also run on the runtime of Android itself (x86_64, x86 and arm64-v8a), on Linux arm64 and on an Intel Mac (#220), and all of test262 runs on QuickJS too, on the JVM and on Wasm (#221).
 - The differential tests of Rhino compare with upstream 1.9.3 (#387).
 - `kitejs-api`, `kitejs-quickjs` and `kitejs-rhino` depend on kotlinx-datetime 0.9.0, up from 0.8.0. On JS and
   Wasm, add `@js-joda/timezone` 3.2.1 instead of 2.23.0.

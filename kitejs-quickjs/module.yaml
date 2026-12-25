@@ -48,6 +48,8 @@ dependencies@android:
 
 test-dependencies:
   - ../kitejs-testkit
+  # Reading the test262 corpus. Test scope only: the engine has no file access.
+  - $libs.kotlinx.io.core
 
 settings:
   kotlin:
@@ -67,6 +69,9 @@ settings:
 
 plugins:
   quickjs-native:
+    enabled: true
+  # The replay of the test262 corpus (CONTRIBUTING.md). It adds its sources only when KITEJS_TEST262 is set.
+  test262:
     enabled: true
   abi-check:
     enabled: true

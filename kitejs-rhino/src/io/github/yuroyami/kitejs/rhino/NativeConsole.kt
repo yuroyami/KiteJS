@@ -147,7 +147,7 @@ public class NativeConsole private constructor(private val printer: ConsolePrint
         private const val MAX_INDENT = 200
 
         /** How deep [Inspector] goes into an object before it prints only what is there. */
-        private const val MAX_DEPTH = 100
+        private const val MAX_DEPTH = 50
 
         /** The specifiers `format` understands, in the order it finds them. */
         private val FORMAT_SPECIFIER = Regex("%[sfdioOc%]")

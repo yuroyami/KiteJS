@@ -468,8 +468,28 @@ public abstract class ConfigContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
             }
             lines.clear()
             js.evaluate("var deep = []; for (var i = 0; i < 5000; i++) deep = [deep]; console.log(deep)")
-            assertEquals("[".repeat(100) + "[Array]" + "]".repeat(100), lines.single())
+            assertEquals("[".repeat(50) + "[Array]" + "]".repeat(50), lines.single())
         }
+    }
+
+    @Test
+    public fun aRecursiveFunctionCanLogANestedObject(): TestResult {
+        val lines = mutableListOf<String>()
+        return withEngine({ console = ConsolePrinters.of { _, text -> lines += text } }) { js ->
+            js.evaluate("""
+                var nested = {}; for (var i = 0; i < 40; i++) nested = { a: nested }
+                function down(n) { if (n > 0) return down(n - 1); console.log(nested) }
+                for (var n = 0; n < 200; n += 20) down(n)
+            """)
+            assertEquals(10, lines.size)
+            for (line in lines) assertTrue(line.startsWith("{\"a\":{\"a\":") && line.endsWith("}}"), line)
+        }
+    }
+
+    @Test
+    public fun aRegularExpressionDoesNotStretchTheBudget(): TestResult = withEngine({ instructionBudget = 1_000_000 }) { js ->
+        assertFailsWith<JsEngineError> { js.evaluate("var n = 0; for (;;) { n++; /a/.test('bca') }") }
+        assertTrue(js.evaluate("n").asInt() < 1_000_000, "${js.evaluate("n").asInt()} rounds")
     }
 
     @Test

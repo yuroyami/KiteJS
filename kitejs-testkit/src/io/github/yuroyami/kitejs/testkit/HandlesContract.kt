@@ -16,6 +16,7 @@ import io.github.yuroyami.kitejs.api.asSequence
 import io.github.yuroyami.kitejs.api.JsEngine
 import io.github.yuroyami.kitejs.api.JsEngineError
 import io.github.yuroyami.kitejs.api.JsError
+import io.github.yuroyami.kitejs.api.JsSymbol
 import io.github.yuroyami.kitejs.api.JsScript
 import io.github.yuroyami.kitejs.api.JsType
 import io.github.yuroyami.kitejs.api.JsValue
@@ -466,6 +467,9 @@ public abstract class HandlesContract<C : KiteJsConfig>(engine: JsEngine<C>) : E
         assertEquals("ab", js.evaluate("var t = ''; for (const row of rows) t += row; t").asString())
         assertEquals("[object Rows]", js.evaluate("String(rows)").asString())
         assertEquals("[Symbol.iterator]false", js.evaluate("rows[Symbol.iterator].name + rows[Symbol.isConcatSpreadable]").asString())
+        js.global["plain"] = js.evaluate("Symbol()")
+        rows.getter(js.global["plain"].raw as JsSymbol) { 1 }
+        assertEquals("get ", js.evaluate("Object.getOwnPropertyDescriptor(rows, plain).get.name").asString())
         assertEquals("get [Symbol.toStringTag]", js.evaluate("Object.getOwnPropertyDescriptor(rows, Symbol.toStringTag).get.name").asString())
     }
 

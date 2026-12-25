@@ -19,13 +19,14 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
- * Fills the generated test source folders of kitejs-rhino for the run that KITEJS_TEST262 names:
+ * Fills the generated test source folders of kitejs-rhino or kitejs-quickjs for the run that KITEJS_TEST262 names:
  *
  * - unset or empty: nothing, so ordinary tests never compile the test262 code;
  * - `parity`: test262/parity into the JVM tests;
  * - `replay`: test262/replay with the generated Test262Paths.kt into the common tests, and the readers of
  *   test262/file, test262/js and test262/wasm into the platforms that use them. The bundle is
- *   KITEJS_TEST262_BUNDLE, else [defaultBundle].
+ *   KITEJS_TEST262_BUNDLE, else [defaultBundle]. kitejs-quickjs has only a replay of its own and a list of
+ *   failures. It takes the readers and the parser of the front matter from kitejs-rhino.
  *
  * The task runs on every build, because its input is an environment variable. It rewrites a file only when the
  * text changes, so an unchanged mode does not recompile the tests.
@@ -45,18 +46,25 @@ fun addTest262Sources(
     val sources = Path.of(sourcesDir)
     val wanted = mutableMapOf<Path, MutableMap<String, String>>()
     for (dir in listOf(commonDir, jvmDir, androidDir, nativeDir, jsDir, wasmJsDir)) wanted[dir] = mutableMapOf()
-    fun copy(from: String, to: Path) {
-        Files.walk(sources.resolve(from)).use { paths ->
+    val rhino = sources.parent.resolveSibling("kitejs-rhino")
+    val isRhino = sources.parent.name == rhino.name
+    fun copy(from: String, to: Path, base: Path = rhino.resolve("test262")) {
+        Files.walk(base.resolve(from)).use { paths ->
             paths.filter { it.isRegularFile() && it.name.endsWith(".kt") }.forEach { file ->
-                wanted.getValue(to)[sources.resolve(from).relativize(file).toString()] = file.readText()
+                wanted.getValue(to)[base.resolve(from).relativize(file).toString()] = file.readText()
             }
         }
     }
     when (val mode = System.getenv("KITEJS_TEST262").orEmpty()) {
         "" -> {}
-        "parity" -> copy("parity", jvmDir)
+        "parity" -> if (isRhino) copy("parity", jvmDir)
         "replay" -> {
-            copy("replay", commonDir)
+            copy("replay", commonDir, sources)
+            if (!isRhino) {
+                val frontMatter = "io/github/yuroyami/kitejs/rhino/Test262FrontMatter.kt"
+                wanted.getValue(commonDir)[frontMatter] = rhino.resolve("test/$frontMatter").readText()
+                wanted.getValue(commonDir)["io/github/yuroyami/kitejs/rhino/Test262Failing.kt"] = failingList(sources.resolve("failing.tsv").readText())
+            }
             for (dir in listOf(jvmDir, androidDir, nativeDir)) copy("file", dir)
             copy("js", jsDir)
             copy("wasm", wasmJsDir)
@@ -75,6 +83,17 @@ fun addTest262Sources(
         else -> error("KITEJS_TEST262 is '$mode'. Use 'parity', 'replay', or leave it unset.")
     }
     for ((dir, files) in wanted) sync(dir, files)
+}
+
+/** The list as a Kotlin value, in pieces that fit the constant pool of a class file. */
+private fun failingList(text: String): String = buildString {
+    append("package io.github.yuroyami.kitejs.rhino\n\ninternal val TEST262_FAILING: String = listOf(\n")
+    for (piece in text.chunked(8000)) {
+        append("    \"")
+        for (c in piece) if (c == '"' || c == '\\' || c == '$' || c < ' ' || c > '~') append("\\u%04x".format(c.code)) else append(c)
+        append("\",\n")
+    }
+    append(").joinToString(\"\")\n")
 }
 
 /** Makes [dir] hold exactly [files] (relative path to text), touching only the files that change. */

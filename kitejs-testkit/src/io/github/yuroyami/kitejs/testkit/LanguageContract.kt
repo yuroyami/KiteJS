@@ -34,6 +34,14 @@ public abstract class LanguageContract<C : KiteJsConfig>(engine: JsEngine<C>) : 
     }
 
     @Test
+    public fun atomicsWorkOnOneThread(): TestResult = withEngine { js ->
+        js.evaluate("var words = new Int32Array(new SharedArrayBuffer(16)), longs = new BigInt64Array(2)")
+        assertEquals("0,5,5,7", js.evaluate("[Atomics.add(words, 0, 5), Atomics.load(words, 0), Atomics.compareExchange(words, 0, 5, 7), words[0]].join()").asString())
+        assertEquals("3,3,0", js.evaluate("[Atomics.store(longs, 1, 3n), Atomics.exchange(longs, 1, 4n), Atomics.notify(words, 0)].join()").asString())
+        assertEquals("TypeError", js.evaluate("try { Atomics.wait(words, 0, 7, 1) } catch (e) { e.name }").asString())
+    }
+
+    @Test
     public fun spreadTakesTheCharactersOfAString(): TestResult = answers(
         "JSON.stringify({...'abc'})" to """{"0":"a","1":"b","2":"c"}""",
         "var {a, ...rest} = 'xy'; JSON.stringify(rest)" to """{"0":"x","1":"y"}""",
