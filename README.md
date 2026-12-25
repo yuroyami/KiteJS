@@ -65,9 +65,9 @@ KiteJS is on Maven Central. Add the engine you want, or both:
 ```kotlin
 // build.gradle.kts
 commonMain.dependencies {
-    implementation("io.github.yuroyami:kitejs-rhino:0.8.0")       // KiteJs(Rhino)
-    implementation("io.github.yuroyami:kitejs-quickjs:0.8.0")     // KiteJs(QuickJs)
-    implementation("io.github.yuroyami:kitejs-coroutines:0.8.0")  // optional
+    implementation("io.github.yuroyami:kitejs-rhino:0.9.0")       // KiteJs(Rhino)
+    implementation("io.github.yuroyami:kitejs-quickjs:0.9.0")     // KiteJs(QuickJs)
+    implementation("io.github.yuroyami:kitejs-coroutines:0.9.0")  // optional
 }
 ```
 
@@ -75,10 +75,15 @@ With the Kotlin Toolchain (`module.yaml`):
 
 ```yaml
 dependencies:
-  - io.github.yuroyami:kitejs-rhino:0.8.0
-  - io.github.yuroyami:kitejs-quickjs:0.8.0
-  - io.github.yuroyami:kitejs-coroutines:0.8.0
+  - io.github.yuroyami:kitejs-rhino:0.9.0
+  - io.github.yuroyami:kitejs-quickjs:0.9.0
+  - io.github.yuroyami:kitejs-coroutines:0.9.0
 ```
+
+A multiplatform project needs Kotlin 2.5.0 or newer with Gradle, or the Kotlin Toolchain 0.15.0 or
+newer. Older versions cannot read the Kotlin Archive format (KAR) of these libraries. A plain JVM or
+Android project with an older Kotlin can depend on the artifacts that end in `-jvm` or `-android`,
+such as `kitejs-rhino-jvm`.
 
 On JavaScript and Wasm, add the npm package `@js-joda/timezone` too, or only UTC and fixed offsets
 work in `Date` ([Dates and time zones](https://yuroyami.github.io/KiteJS/dates-and-time-zones/)).

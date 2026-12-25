@@ -6,4 +6,4 @@ package io.github.yuroyami.kitejs.api
 
 /** The release of KiteJS this is. A test holds it to the version the modules are published under. */
 @InternalKiteJsApi
-public const val KITEJS_VERSION: String = "0.8.0"
+public const val KITEJS_VERSION: String = "0.9.0"

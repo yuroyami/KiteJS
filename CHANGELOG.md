@@ -2,8 +2,13 @@
 
 The notes of each release are also on the [releases page](https://github.com/yuroyami/KiteJS/releases).
 
-## Unreleased
+## 0.9.0
 
+- The five multiplatform libraries use the Kotlin Archive format (KAR): one file holds the common code and all
+  native, JS and Wasm platforms. A multiplatform project needs Kotlin 2.5.0 or newer with Gradle, or the Kotlin
+  Toolchain 0.15.0 or newer. The artifacts of single native, JS and Wasm platforms, such as
+  `kitejs-rhino-iosarm64`, are gone, so depend on `kitejs-rhino`. The artifacts that end in `-jvm` and
+  `-android` stay, and so does `kitejs-quickjs-android-natives`.
 - `instructionBudget` and `interruptWhen` count the work inside the built-in functions too: strings, arrays, typed arrays, BigInts, JSON, regular expressions, sorting and the source text a script compiles. A script that uses these on large data reaches its budget sooner than before.
 - A stop by the budget or the hook always ends the call.
 - A search for a string takes linear time on both engines.
@@ -146,7 +151,7 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
 - On QuickJS, a host function can run a module that imports the running one, and so can a module loader. Both ended the process.
 - Breaking: on Rhino only source that does not parse is a `JsSyntaxError`. A write to a sealed built-in is silent in sloppy code and a `TypeError` in strict code, too deep a nesting in `eval` is a `RangeError`, and an early error in a regular expression literal is a `JsSyntaxError` with its place on both engines (#178).
 - `safeBuiltins` on Rhino takes something away: code from strings, and the globals `global` and `uneval` (#179).
-- `js.version` names the KiteJS release, such as `KiteJS 0.8.0 (QuickJS-ng 0.19.0)` (#184).
+- `js.version` names the KiteJS release, such as `KiteJS 0.9.0 (QuickJS-ng 0.19.0)` (#184).
 - On Rhino a `throw` runs no `toString` or `message` of the thrown value, which could replace the value that `catch` sees and made each throw slow (#194).
 - Breaking: `JsError.name` is `Error` on Rhino when a script throws a value that is no error, as on QuickJS (#195).
 - On Rhino `method` hands a primitive `this` to the host as it is, and no longer in a wrapper object (#196).
@@ -209,8 +214,6 @@ Rhino: `RegExp.prototype[Symbol.replace]` reads `flags` before `exec`.
   - The klibs for iOS, macOS, Linux, Windows, JS and Wasm now have ABI version 2.5.0, so a project
     that uses them needs Kotlin 2.5.0 or newer. The JVM and Android artifacts still work with
     Kotlin 2.4.
-  - The Wasm artifacts are `<artifact>-wasm-js` again, instead of `<artifact>-wasmjs`. Gradle finds
-    them through the module metadata, so only a direct dependency on the old ID breaks.
 - Rhino: a new regular expression engine. It has the whole syntax of ES2025: `u` with `i`, the flags `d` and `v`, inline modifiers, one name in two alternatives, and `RegExp.escape` (#326, #339). It fixes empty lookarounds (#322), quantified groups that start with a lookaround (#323), classes with `\S`, `\W` or `\D` (#324), lookbehind with alternatives (#325), case folding in classes (#328), surrogate pairs under `u` (#329, #330, #331), broken patterns that compiled (#333), the escapes of Annex B (#334), and numbers of 65,535 and more (#335). A match no longer copies every group at each backtracking point (#375).
 - Rhino: `lastIndex` is read and written as the specification says in `exec`, `replace`, `match` and `search` (#327, #336, #337). `RegExp.source` compiles to the same pattern (#332), and `RegExp(re)` and `compile` follow the specification (#338).
 - Rhino: `RegExp.multiline` exists only before ES6, `RegExp.input` is the last text, and the legacy statics are accessors that are not enumerable (#342).
