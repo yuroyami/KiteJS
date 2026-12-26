@@ -80,6 +80,7 @@ internal class NativeBigInt(private val bigIntValue: KBigInt) : ScriptableObject
         private fun js_asIntOrUintN(isSigned: Boolean, args: Array<Any?>): Any {
             val bits = ScriptRuntime.toIndex(if (args.isEmpty()) Undefined.instance else args[0])
             val value = ScriptRuntime.toBigInt(if (args.size < 2) Undefined.instance else args[1])
+            ScriptRuntime.pass(value)
             if (bits == 0) return KBigInt.ZERO
             // A negative value reaches its full width of [bits], unless asIntN finds that it fits.
             if (value.signum() < 0 && (!isSigned || value.bitLength() >= bits)) ScriptRuntime.checkBigIntBits(bits.toDouble())

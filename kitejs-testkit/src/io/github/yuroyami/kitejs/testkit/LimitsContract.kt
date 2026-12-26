@@ -39,7 +39,7 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         "var s = 'x'.repeat(50000), t = s + 'a', u = s + 'b';",
         "s.indexOf('y')", "s.lastIndexOf('y')", "s.includes('y')", "s.replaceAll('y', '')", "s.split('y')",
         "s.toUpperCase()", "s.normalize('NFD')", "t == u", "t < u", "parseFloat(s)", "encodeURIComponent(s)", "/b/.test(s)",
-        "Symbol(s).toString()", "String.raw({ raw: [s, s] }, s)", "RegExp.escape(s)",
+        "Symbol(s).toString()", "String.raw({ raw: [s, s] }, s)", "RegExp.escape(s)", "'a'.anchor(s)",
     )
 
     @Test
@@ -53,7 +53,8 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     @Test
     fun the_budget_counts_the_digits_of_a_big_integer(): TestResult = assertCounted(
         "var k, n = 1n << 400000n, m = 3n ** 20000n;",
-        "n + 1n", "n - 1n", "k = n; k++", "-n", "n ^ 1n", "m * m", "String(m)",
+        "n + 1n", "n - 1n", "k = n; k++", "-n", "n ^ 1n", "m * m", "String(m)", "m.toLocaleString()",
+        "BigInt.asIntN(390000, n)", "BigInt.asUintN(390000, n)",
     )
 
     @Test

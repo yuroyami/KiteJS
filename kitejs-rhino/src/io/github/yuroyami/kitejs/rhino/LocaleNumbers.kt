@@ -18,7 +18,12 @@ internal object LocaleNumbers {
 
     fun format(cx: Context, scope: Scriptable, args: Array<Any?>, value: Double): String = resolve(cx, scope, args).format(value)
 
-    fun format(cx: Context, scope: Scriptable, args: Array<Any?>, value: KBigInt): String = resolve(cx, scope, args).format(value)
+    fun format(cx: Context, scope: Scriptable, args: Array<Any?>, value: KBigInt): String {
+        val format = resolve(cx, scope, args)
+        // The formatter writes the digits without a charge, so a long value pays for them here first.
+        if (value.bitLength() >= 4096) cx.chargeElements(ScriptRuntime.bigIntToString(value, 10).length)
+        return format.format(value)
+    }
 
     private fun resolve(cx: Context, scope: Scriptable, args: Array<Any?>): EnUsNumberFormat {
         return withLocaleOptions(cx, scope, args) { if (it == null) EnUsNumberFormat.DEFAULT else EnUsNumberFormat.resolve(it) }

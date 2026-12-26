@@ -440,6 +440,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             result.append('<').append(tag)
             if (!attribute.isNullOrEmpty()) {
                 val attributeValue = ScriptRuntime.toString(args, 0)
+                cx.chargeElements(attributeValue.length)
                 result.append(' ').append(attribute).append("=\"")
                 for (c in attributeValue) if (c == '"') result.append("&quot;") else result.append(c)
                 result.append('"')
