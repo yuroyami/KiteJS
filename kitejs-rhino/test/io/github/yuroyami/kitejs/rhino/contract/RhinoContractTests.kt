@@ -46,9 +46,20 @@ class RhinoLimitsTest : LimitsContract<RhinoConfig>(Rhino) {
     /** QuickJS reads only the start of a date, shortens a name in a message, and has no `toSource`. */
     @Test
     fun the_budget_counts_the_text_that_only_rhino_reads_in_full(): TestResult = assertCounted(
-        "var s = 'x'.repeat(50000), o = {}, g = {}; o[s] = s;" +
-            "for (var i = 0; i < 200; i++) Object.defineProperty(g, 'k' + i, { get: () => 1, enumerable: true });",
+        "var s = 'x'.repeat(200000), o = {}, g = {}; o[s] = s;" +
+            "for (var i = 0; i < 100; i++) Object.defineProperty(g, 'k' + i, { get: () => 1, enumerable: true });",
         "Date.parse(s)", "new Date(s)", "new String(s).toSource()", "uneval(s)", "o.toSource()", "g.toSource()", "new Error(s).toSource()",
         "try { null[s] } catch (e) {}", "try { undefined[s] = 1 } catch (e) {}",
+    )
+
+    @Test
+    fun the_budget_counts_the_keys_of_an_integrity_check(): TestResult = assertCounted(
+        "var a = new Array(3000).fill(7), z = Object.freeze(new Array(3000).fill(7));", "Object.isFrozen(z)", "Object.seal(a)",
+    )
+
+    @Test
+    fun the_budget_counts_a_big_integer_in_an_error_message(): TestResult = assertCounted(
+        "var m = 3n ** 20000n;",
+        "try { [].toSorted(m) } catch (e) {}", "try { null[m] } catch (e) {}", "uneval(m)",
     )
 }

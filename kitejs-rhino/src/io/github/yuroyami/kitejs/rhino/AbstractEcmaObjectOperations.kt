@@ -35,6 +35,7 @@ public object AbstractEcmaObjectOperations {
         if (obj.isExtensible) return false
         val ids = obj.ownPropertyKeys()
         for (name in ids) {
+            cx.addInstructionCount(1)
             val desc = obj.getOwnPropertyDescriptor(cx, name) ?: continue
             if (desc.isConfigurable) return false
             if (level == INTEGRITY_LEVEL.FROZEN && desc.isDataDescriptor && desc.isWritable) return false
@@ -55,6 +56,7 @@ public object AbstractEcmaObjectOperations {
         val ids = obj.ownPropertyKeys()
         val nf = Scriptable.NOT_FOUND
         for (key in ids) {
+            cx.addInstructionCount(4)
             val desc = if (level == INTEGRITY_LEVEL.SEALED) {
                 ScriptableObject.DescriptorInfo(nf, nf, false, nf, nf, nf)
             } else {

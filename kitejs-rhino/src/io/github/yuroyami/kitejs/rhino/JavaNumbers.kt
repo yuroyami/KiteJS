@@ -25,6 +25,7 @@ internal object JavaNumbers {
         ScriptRuntime.isInt(value) -> (value as Int).toString()
         value is Double -> doubleToString(value)
         value is Float -> doubleToString(value.toDouble())
+        value is KBigInt -> ScriptRuntime.bigIntToString(value, 10)
         else -> value.toString()
     }
 
@@ -75,7 +76,7 @@ internal object JavaNumbers {
      * digits rounded half-even on the shortest digits, no `.0` on a whole number.
      */
     fun messageFormat(n: Any): String {
-        if (n is KBigInt) return n.toString()
+        if (n is KBigInt) return ScriptRuntime.bigIntToString(n, 10)
         if (n is Long) return group(n.toString())
         if (ScriptRuntime.isInt(n)) return group((n as Int).toString())
         val d = ScriptRuntime.numericToDouble(n)

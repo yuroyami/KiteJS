@@ -1283,7 +1283,7 @@ public object ScriptRuntime {
             if (d == 0.0 && 1 / d < 0) return "-0"
             return toString(d)
         }
-        if (value is Boolean) return toString(value)
+        if (value is Boolean || value is KBigInt) return toString(value)
         if (value is Scriptable) {
             // Wrapped Java objects won't have "toSource" and will report errors for get()s of
             // nonexistent name, so use has() first.
@@ -2262,7 +2262,7 @@ public object ScriptRuntime {
         null -> "null"
         is String -> value
         is ConsString -> value.toString()
-        is KBigInt -> value.toString(10)
+        is KBigInt -> bigIntToString(value, 10)
         is SymbolKey -> value.toString()
         is NativeSymbol -> value.toString()
         is PrivateName -> value.description

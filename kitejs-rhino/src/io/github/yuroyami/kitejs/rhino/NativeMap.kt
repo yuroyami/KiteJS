@@ -71,6 +71,7 @@ public class NativeMap : ScriptableObject() {
             throw ScriptRuntime.typeErrorById("msg.isnt.function", arg1, ScriptRuntime.typeOf(arg1))
         }
         for (entry in entries) {
+            cx.addInstructionCount(1)
             val thisObj = ScriptRuntime.getApplyOrCallThis(cx, scope, arg2, 1, arg1)
             arg1.call(cx, scope, thisObj, arrayOf(entry.value(), entry.key(), this))
         }

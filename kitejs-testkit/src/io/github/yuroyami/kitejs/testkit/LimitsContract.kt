@@ -24,19 +24,24 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
 
     private fun KiteJs.assertUsable() = assertEquals(2, evaluate("1 + 1").asInt())
 
-    /** [work] costs a few steps to call, so only a count of what it does inside reaches the budget. */
+    /**
+     * [work] costs a few calls, so only a count of what it does inside reaches the budget. The first loop
+     * makes as many calls that do nothing, and shows that the calls alone stay under it.
+     */
     protected fun assertCounted(setUp: String, vararg work: String): TestResult =
-        withEngine({ instructionBudget = 30_000 }) { js ->
+        withEngine({ instructionBudget = 50_000 }) { js ->
+            fun repeated(code: String) = js.evaluate("for (var i = 0; i < 100; i++) { $code } 1")
             js.evaluate(setUp)
+            assertEquals(1, repeated("try { Math.abs(1); Math.abs(1); Math.abs(1) } catch (e) {}").asInt())
             for (code in work) {
-                assertFailsWith<JsEngineError>(code) { js.evaluate("for (var i = 0; i < 300; i++) { $code } 1") }
+                assertFailsWith<JsEngineError>(code) { repeated(code) }
                 js.assertUsable()
             }
         }
 
     @Test
     fun the_budget_counts_the_work_of_a_string_function(): TestResult = assertCounted(
-        "var s = 'x'.repeat(50000), t = s + 'a', u = s + 'b';",
+        "var s = 'x'.repeat(200000), t = s + 'a', u = s + 'b';",
         "s.indexOf('y')", "s.lastIndexOf('y')", "s.includes('y')", "s.replaceAll('y', '')", "s.split('y')",
         "s.toUpperCase()", "s.normalize('NFD')", "t == u", "t < u", "parseFloat(s)", "encodeURIComponent(s)", "/b/.test(s)",
         "Symbol(s).toString()", "String.raw({ raw: [s, s] }, s)", "RegExp.escape(s)", "'a'.anchor(s)",
@@ -48,6 +53,12 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         "a.indexOf(1)", "a.includes(1)", "a.concat(a)", "a.slice()", "a.fill(7)", "a.reverse()", "a.join()",
         "[...a]", "b.indexOf(1)", "b.slice()", "b.fill(1)", "b.sort()", "Object.keys(a)", "JSON.stringify(a)",
         "Object.getOwnPropertyDescriptors(a)",
+    )
+
+    @Test
+    fun the_budget_counts_the_entries_of_a_collection(): TestResult = assertCounted(
+        "var s = new Set(new Array(2000).keys()), t = new Set(s), m = new Map(new Array(2000).entries());",
+        "s.isSubsetOf(t)", "s.intersection(t)", "s.difference(t)", "s.union(t)", "s.forEach(Math.abs)", "m.forEach(Math.abs)",
     )
 
     @Test

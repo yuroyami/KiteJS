@@ -51,6 +51,7 @@ public class NativeSet : ScriptableObject() {
     private fun js_forEach(cx: Context, scope: Scriptable, arg1: Any?, arg2: Any?): Any {
         if (arg1 !is Callable) throw ScriptRuntime.notFunctionError(arg1)
         for (entry in entries) {
+            cx.addInstructionCount(1)
             val thisObj = ScriptRuntime.getApplyOrCallThis(cx, scope, arg2, 1, arg1)
             arg1.call(cx, scope, thisObj, arrayOf(entry.value(), entry.value(), this))
         }
@@ -139,6 +140,7 @@ public class NativeSet : ScriptableObject() {
 
     private fun copy(cx: Context, scope: Scriptable): NativeSet {
         val result = newSet(cx, scope)
+        cx.addInstructionCount(entries.size)
         for (entry in entries) result.entries.put(entry.key(), entry.value())
         return result
     }
@@ -254,8 +256,10 @@ public class NativeSet : ScriptableObject() {
             private val hasMethod: Callable,
             private val keysMethod: Callable,
         ) {
-            fun has(cx: Context, scope: Scriptable, key: Any?): Boolean =
-                ScriptRuntime.toBoolean(hasMethod.call(cx, scope, obj, arrayOf(key)))
+            fun has(cx: Context, scope: Scriptable, key: Any?): Boolean {
+                cx.addInstructionCount(1)
+                return ScriptRuntime.toBoolean(hasMethod.call(cx, scope, obj, arrayOf(key)))
+            }
 
             /** What `keys()` returns only has to be an object with `next`; it need not be iterable. */
             fun keys(cx: Context, scope: Scriptable): IteratorLikeIterable {
