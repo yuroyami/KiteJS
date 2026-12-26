@@ -34,7 +34,11 @@ public class SymbolKey(private val nameOrNull: String?, override val kind: Symbo
     /** What this symbol holds for the weak collections it is a key in, kept so it dies with it. */
     internal var weakTable: WeakKeyTable? = null
 
-    override fun toString(): String = if (nameOrNull == null) "Symbol()" else "Symbol($nameOrNull)"
+    override fun toString(): String {
+        if (nameOrNull == null) return "Symbol()"
+        Context.chargeLongWork(nameOrNull.length)
+        return "Symbol($nameOrNull)"
+    }
 
     public companion object {
         // The well-known symbols from the spec.

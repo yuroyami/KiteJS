@@ -23,6 +23,7 @@ internal object Messages {
     fun getMessageById(messageId: String, vararg args: Any?): String {
         val pattern = en[messageId]
             ?: throw RuntimeException("no message resource found for message property $messageId")
+        for (arg in args) if (arg is CharSequence) Context.chargeLongWork(arg.length)
         return format(pattern, args)
     }
 

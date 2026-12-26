@@ -947,7 +947,7 @@ internal class NativeString internal constructor(private val string: CharSequenc
             /* step 7 */
             if (literalSegments <= 0) return ""
             /* step 8-9 */
-            val elements = StringBuilder()
+            val elements = LimitedText()
             var nextIndex = 0
             while (true) {
                 cx.addInstructionCount(1)
@@ -956,7 +956,6 @@ internal class NativeString internal constructor(private val string: CharSequenc
                 val nextSeg = ScriptRuntime.toString(next)
                 /* step 9.d */
                 elements.append(nextSeg)
-                ScriptRuntime.checkStringLength(elements.length.toDouble())
                 nextIndex += 1
                 /* step 9.e */
                 if (nextIndex == literalSegments) break

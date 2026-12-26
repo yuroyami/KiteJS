@@ -2,7 +2,15 @@
 
 The notes of each release are also on the [releases page](https://github.com/yuroyami/KiteJS/releases).
 
-## 0.9.0
+## 0.9.1 - 2026-12-26
+
+- `instructionBudget` and `interruptWhen` now also count the work of these functions on Rhino: `Symbol.prototype.toString`,
+  `String.raw`, `RegExp.escape`, `Date.parse`, `new Date` with a string, `Object.getOwnPropertyDescriptors`, `uneval` and
+  `toSource`. They also count a long property name that goes into an error message. In 0.9.0, a script could use them on
+  large data and run far past its limit.
+- `String.raw` on Rhino refuses a result that is too long before it takes the memory.
+
+## 0.9.0 - 2026-12-25
 
 - The five multiplatform libraries use the Kotlin Archive format (KAR): one file holds the common code and all
   native, JS and Wasm platforms. A multiplatform project needs Kotlin 2.5.0 or newer with Gradle, or the Kotlin

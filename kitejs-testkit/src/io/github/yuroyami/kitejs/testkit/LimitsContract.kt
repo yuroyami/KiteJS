@@ -25,7 +25,7 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
     private fun KiteJs.assertUsable() = assertEquals(2, evaluate("1 + 1").asInt())
 
     /** [work] costs a few steps to call, so only a count of what it does inside reaches the budget. */
-    private fun assertCounted(setUp: String, vararg work: String): TestResult =
+    protected fun assertCounted(setUp: String, vararg work: String): TestResult =
         withEngine({ instructionBudget = 30_000 }) { js ->
             js.evaluate(setUp)
             for (code in work) {
@@ -39,6 +39,7 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         "var s = 'x'.repeat(50000), t = s + 'a', u = s + 'b';",
         "s.indexOf('y')", "s.lastIndexOf('y')", "s.includes('y')", "s.replaceAll('y', '')", "s.split('y')",
         "s.toUpperCase()", "s.normalize('NFD')", "t == u", "t < u", "parseFloat(s)", "encodeURIComponent(s)", "/b/.test(s)",
+        "Symbol(s).toString()", "String.raw({ raw: [s, s] }, s)", "RegExp.escape(s)",
     )
 
     @Test
@@ -46,6 +47,7 @@ public abstract class LimitsContract<C : KiteJsConfig>(engine: JsEngine<C>) : En
         "var a = new Array(20000).fill(7), b = new Uint8Array(80000);",
         "a.indexOf(1)", "a.includes(1)", "a.concat(a)", "a.slice()", "a.fill(7)", "a.reverse()", "a.join()",
         "[...a]", "b.indexOf(1)", "b.slice()", "b.fill(1)", "b.sort()", "Object.keys(a)", "JSON.stringify(a)",
+        "Object.getOwnPropertyDescriptors(a)",
     )
 
     @Test

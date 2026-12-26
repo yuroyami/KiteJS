@@ -9,8 +9,8 @@ KiteJS is on Maven Central, one artifact per engine. Add the one you want, or bo
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("io.github.yuroyami:kitejs-rhino:0.9.0")    // KiteJs(Rhino)
-            implementation("io.github.yuroyami:kitejs-quickjs:0.9.0")  // KiteJs(QuickJs)
+            implementation("io.github.yuroyami:kitejs-rhino:0.9.1")    // KiteJs(Rhino)
+            implementation("io.github.yuroyami:kitejs-quickjs:0.9.1")  // KiteJs(QuickJs)
         }
     }
 }
@@ -23,8 +23,8 @@ With the Kotlin Toolchain, the same dependencies go in `module.yaml`:
 
 ```yaml
 dependencies:
-  - io.github.yuroyami:kitejs-rhino:0.9.0
-  - io.github.yuroyami:kitejs-quickjs:0.9.0
+  - io.github.yuroyami:kitejs-rhino:0.9.1
+  - io.github.yuroyami:kitejs-quickjs:0.9.1
 ```
 
 A multiplatform project needs Kotlin 2.5.0 or newer with Gradle, or the Kotlin Toolchain 0.15.0 or
@@ -42,7 +42,7 @@ To build from source instead:
 If you also want the suspending API, add the second artifact:
 
 ```kotlin
-implementation("io.github.yuroyami:kitejs-coroutines:0.9.0")
+implementation("io.github.yuroyami:kitejs-coroutines:0.9.1")
 ```
 
 ## Run a script

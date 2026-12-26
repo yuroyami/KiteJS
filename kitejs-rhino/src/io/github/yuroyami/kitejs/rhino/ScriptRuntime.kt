@@ -450,6 +450,7 @@ public object ScriptRuntime {
      */
     public fun escapeString(s: String, escapeQuote: Char = '"'): String {
         if (!(escapeQuote == '"' || escapeQuote == '\'')) Kit.codeBug()
+        Context.chargeLongWork(s.length)
         var sb: StringBuilder? = null
 
         for (i in s.indices) {
@@ -1321,6 +1322,7 @@ public object ScriptRuntime {
                 cxIterating.add(thisObj!!) // stop recursion
                 for (id in thisObj.getIds()) {
                     if (id !is Int && id !is String) continue
+                    cx.addInstructionCount(1)
                     val key = objectSourceKey(cx, id)
                     val descriptor = (thisObj as? ScriptableObject)?.getOwnPropertyDescriptor(cx, id)
                     if (descriptor?.isAccessorDescriptor == true) {
@@ -1364,7 +1366,13 @@ public object ScriptRuntime {
             if (toplevel) cx.iterating = null
         }
         var source = properties.joinToString(", ", "{", "}")
-        for ((key, descriptor) in descriptors) source = "Object.defineProperty($source,$key,$descriptor)"
+        cx.chargeWork(source.length)
+        for ((key, descriptor) in descriptors) {
+            // Each round copies the whole text.
+            cx.chargeWork(source.length)
+            checkStringLength(source.length.toDouble())
+            source = "Object.defineProperty($source,$key,$descriptor)"
+        }
         return if (toplevel) "($source)" else source
     }
 

@@ -17,6 +17,8 @@ import io.github.yuroyami.kitejs.testkit.LocaleNumbersContract
 import io.github.yuroyami.kitejs.testkit.ModulesContract
 import io.github.yuroyami.kitejs.testkit.PromisesContract
 import io.github.yuroyami.kitejs.testkit.ValuesContract
+import kotlin.test.Test
+import kotlinx.coroutines.test.TestResult
 
 /* The contract every engine keeps, from kitejs-testkit, run against Rhino. */
 
@@ -39,4 +41,14 @@ class RhinoLocaleNumbersTest : LocaleNumbersContract<RhinoConfig>(Rhino)
 
 class RhinoLanguageTest : LanguageContract<RhinoConfig>(Rhino)
 
-class RhinoLimitsTest : LimitsContract<RhinoConfig>(Rhino)
+class RhinoLimitsTest : LimitsContract<RhinoConfig>(Rhino) {
+
+    /** QuickJS reads only the start of a date, shortens a name in a message, and has no `toSource`. */
+    @Test
+    fun the_budget_counts_the_text_that_only_rhino_reads_in_full(): TestResult = assertCounted(
+        "var s = 'x'.repeat(50000), o = {}, g = {}; o[s] = s;" +
+            "for (var i = 0; i < 200; i++) Object.defineProperty(g, 'k' + i, { get: () => 1, enumerable: true });",
+        "Date.parse(s)", "new Date(s)", "new String(s).toSource()", "uneval(s)", "o.toSource()", "g.toSource()", "new Error(s).toSource()",
+        "try { null[s] } catch (e) {}", "try { undefined[s] = 1 } catch (e) {}",
+    )
+}

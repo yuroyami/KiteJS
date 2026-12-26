@@ -69,7 +69,7 @@ KiteJs(QuickJs) {
 `kitejs-coroutines` is a separate artifact. Add it when you want the engine from suspending code.
 
 ```kotlin
-implementation("io.github.yuroyami:kitejs-coroutines:0.9.0")
+implementation("io.github.yuroyami:kitejs-coroutines:0.9.1")
 ```
 
 ```kotlin

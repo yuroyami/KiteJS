@@ -130,6 +130,7 @@ internal object NativeRegExpCtor {
     private fun js_escape(value: Any?): String {
         if (value !is CharSequence) throw ScriptRuntime.typeErrorById("msg.arg.not.string", ScriptRuntime.typeOf(value))
         val text = value.toString()
+        Context.chargeLongWork(text.length)
         val out = LimitedText(text.length + 8)
         var i = 0
         while (i < text.length) {
@@ -140,6 +141,7 @@ internal object NativeRegExpCtor {
                 continue
             }
             when {
+                i > 0 && (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9') -> out.append(c)
                 // A digit or a letter at the start could go on from an escape before it, such as \1 or \c.
                 i == 0 && (c in '0'..'9' || c in 'a'..'z' || c in 'A'..'Z') -> appendHex(out, c)
                 c in "^$\\.*+?()[]{}|/" -> out.append('\\').append(c)

@@ -424,6 +424,8 @@ public open class NativeObject : ScriptableObject {
             val descs = cx.newObject(scope) as ScriptableObject
             val ids = obj.ownPropertyKeys()
             for (key in ids) {
+                // A step makes two objects and their slots.
+                cx.addInstructionCount(8)
                 val desc = obj.getOwnPropertyDescriptor(cx, key) ?: continue
                 AbstractEcmaObjectOperations.createDataProperty(cx, descs, ScriptRuntime.toPropertyKey(key), desc.toObject(scope))
             }

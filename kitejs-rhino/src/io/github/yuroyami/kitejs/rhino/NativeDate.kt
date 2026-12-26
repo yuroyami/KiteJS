@@ -807,6 +807,7 @@ internal class NativeDate private constructor() : IdScriptableObject() {
 
         /** The loose formats, tried after ISO 8601 fails. Ported from jsdate.c, not from a locale. */
         private fun date_parseString(cx: Context, s: String): Double {
+            cx.chargeElements(s.length)
             val d = parseISOString(cx, s)
             if (!d.isNaN()) return d
             // The loose formats must not take the year -000000 that the ISO form refuses.

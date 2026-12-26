@@ -65,9 +65,9 @@ KiteJS is on Maven Central. Add the engine you want, or both:
 ```kotlin
 // build.gradle.kts
 commonMain.dependencies {
-    implementation("io.github.yuroyami:kitejs-rhino:0.9.0")       // KiteJs(Rhino)
-    implementation("io.github.yuroyami:kitejs-quickjs:0.9.0")     // KiteJs(QuickJs)
-    implementation("io.github.yuroyami:kitejs-coroutines:0.9.0")  // optional
+    implementation("io.github.yuroyami:kitejs-rhino:0.9.1")       // KiteJs(Rhino)
+    implementation("io.github.yuroyami:kitejs-quickjs:0.9.1")     // KiteJs(QuickJs)
+    implementation("io.github.yuroyami:kitejs-coroutines:0.9.1")  // optional
 }
 ```
 
@@ -75,9 +75,9 @@ With the Kotlin Toolchain (`module.yaml`):
 
 ```yaml
 dependencies:
-  - io.github.yuroyami:kitejs-rhino:0.9.0
-  - io.github.yuroyami:kitejs-quickjs:0.9.0
-  - io.github.yuroyami:kitejs-coroutines:0.9.0
+  - io.github.yuroyami:kitejs-rhino:0.9.1
+  - io.github.yuroyami:kitejs-quickjs:0.9.1
+  - io.github.yuroyami:kitejs-coroutines:0.9.1
 ```
 
 A multiplatform project needs Kotlin 2.5.0 or newer with Gradle, or the Kotlin Toolchain 0.15.0 or
