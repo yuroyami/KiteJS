@@ -7,6 +7,11 @@ product:
     - iosSimulatorArm64
     - iosX64
     - macosArm64
+    - tvosArm64
+    - tvosSimulatorArm64
+    - watchosArm64
+    - watchosDeviceArm64
+    - watchosSimulatorArm64
     - linuxX64
     - linuxArm64
     - mingwX64
@@ -78,7 +83,7 @@ plugins:
     enabled: true
   abi-check:
     enabled: true
-    klibPlatforms: [ iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs ]
+    klibPlatforms: [ iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
   dokka:
     enabled: true
     moduleName: kitejs-quickjs
@@ -117,6 +122,26 @@ settings@macosArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-quickjs, -Xshort-module-name=kitejs-quickjs ]
 
+settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-quickjs, -Xshort-module-name=kitejs-quickjs ]
+
+settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-quickjs, -Xshort-module-name=kitejs-quickjs ]
+
+settings@watchosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-quickjs, -Xshort-module-name=kitejs-quickjs ]
+
+settings@watchosDeviceArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-quickjs, -Xshort-module-name=kitejs-quickjs ]
+
+settings@watchosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-quickjs, -Xshort-module-name=kitejs-quickjs ]
+
 settings@linuxX64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-quickjs, -Xshort-module-name=kitejs-quickjs ]
@@ -152,6 +177,26 @@ test-settings@iosX64:
     freeCompilerArgs: [ -module-name=kitejs-quickjs_test, -Xshort-module-name=kitejs-quickjs_test ]
 
 test-settings@macosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-quickjs_test, -Xshort-module-name=kitejs-quickjs_test ]
+
+test-settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-quickjs_test, -Xshort-module-name=kitejs-quickjs_test ]
+
+test-settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-quickjs_test, -Xshort-module-name=kitejs-quickjs_test ]
+
+test-settings@watchosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-quickjs_test, -Xshort-module-name=kitejs-quickjs_test ]
+
+test-settings@watchosDeviceArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-quickjs_test, -Xshort-module-name=kitejs-quickjs_test ]
+
+test-settings@watchosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=kitejs-quickjs_test, -Xshort-module-name=kitejs-quickjs_test ]
 

@@ -43,6 +43,11 @@ PLATFORMS = {
     "iosSimulatorArm64": ("ios_simulator_arm64", "ios-simulator"),
     "iosX64": ("ios_x64", "ios-simulator"),
     "macosArm64": ("macos_arm64", "macos"),
+    "tvosArm64": ("tvos_arm64", "tvos"),
+    "tvosSimulatorArm64": ("tvos_simulator_arm64", "tvos-simulator"),
+    "watchosArm64": ("watchos_arm64", "watchos"),
+    "watchosDeviceArm64": ("watchos_device_arm64", "watchos"),
+    "watchosSimulatorArm64": ("watchos_simulator_arm64", "watchos-simulator"),
 }
 
 

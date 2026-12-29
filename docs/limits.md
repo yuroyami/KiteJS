@@ -83,7 +83,7 @@ Weak collections on Rhino are the one place memory behaves differently by target
 
 | Target | `WeakMap` and `WeakSet` |
 |---|---|
-| JVM, Android, iOS, macOS, Linux, Windows | An entry is released when its key is collected, even when the value refers back to the key |
+| JVM, Android, iOS, macOS, tvOS, watchOS, Linux, Windows | An entry is released when its key is collected, even when the value refers back to the key |
 | JavaScript | Same, on any runtime with `WeakRef`, which is every current one |
 | WebAssembly | An entry is released with its key, but a dropped map stays reachable from its live keys |
 

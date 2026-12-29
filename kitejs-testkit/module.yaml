@@ -7,6 +7,11 @@ product:
     - iosSimulatorArm64
     - iosX64
     - macosArm64
+    - tvosArm64
+    - tvosSimulatorArm64
+    - watchosArm64
+    - watchosDeviceArm64
+    - watchosSimulatorArm64
     - linuxX64
     - linuxArm64
     - mingwX64
@@ -61,6 +66,26 @@ settings@macosArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-testkit, -Xshort-module-name=kitejs-testkit ]
 
+settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-testkit, -Xshort-module-name=kitejs-testkit ]
+
+settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-testkit, -Xshort-module-name=kitejs-testkit ]
+
+settings@watchosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-testkit, -Xshort-module-name=kitejs-testkit ]
+
+settings@watchosDeviceArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-testkit, -Xshort-module-name=kitejs-testkit ]
+
+settings@watchosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-testkit, -Xshort-module-name=kitejs-testkit ]
+
 settings@linuxX64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-testkit, -Xshort-module-name=kitejs-testkit ]
@@ -96,6 +121,26 @@ test-settings@iosX64:
     freeCompilerArgs: [ -module-name=kitejs-testkit_test, -Xshort-module-name=kitejs-testkit_test ]
 
 test-settings@macosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-testkit_test, -Xshort-module-name=kitejs-testkit_test ]
+
+test-settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-testkit_test, -Xshort-module-name=kitejs-testkit_test ]
+
+test-settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-testkit_test, -Xshort-module-name=kitejs-testkit_test ]
+
+test-settings@watchosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-testkit_test, -Xshort-module-name=kitejs-testkit_test ]
+
+test-settings@watchosDeviceArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-testkit_test, -Xshort-module-name=kitejs-testkit_test ]
+
+test-settings@watchosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=kitejs-testkit_test, -Xshort-module-name=kitejs-testkit_test ]
 

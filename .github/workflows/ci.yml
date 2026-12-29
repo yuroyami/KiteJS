@@ -94,11 +94,16 @@ jobs:
         run: >
           ./kotlin test -m kitejs-api -m kitejs-rhino -m kitejs-coroutines -m kitejs
           -p macosArm64 -p iosSimulatorArm64
+      # The toolchain cannot run the tests of these platforms (tools/simulator-tests/run.py).
+      - name: Test (the tvOS and watchOS simulators)
+        run: >
+          python3 tools/simulator-tests/run.py
+          --module kitejs-api --module kitejs-rhino --module kitejs-coroutines --module kitejs
       # The klib dump covers every Kotlin/Native and web platform, and only a Mac builds them all.
       - name: Check the public klib API
         run: >
           ./kotlin build -m kitejs-api -m kitejs-rhino -m kitejs-coroutines -m kitejs
-          -p iosArm64 -p iosSimulatorArm64 -p iosX64 -p macosArm64 -p linuxX64 -p linuxArm64 -p mingwX64 -p js -p wasmJs
+          -p iosArm64 -p iosSimulatorArm64 -p iosX64 -p macosArm64 -p tvosArm64 -p tvosSimulatorArm64 -p watchosArm64 -p watchosDeviceArm64 -p watchosSimulatorArm64 -p linuxX64 -p linuxArm64 -p mingwX64 -p js -p wasmJs
           && ./kotlin check klibAbi -m kitejs-api -m kitejs-rhino -m kitejs-coroutines -m kitejs
 
   windows:

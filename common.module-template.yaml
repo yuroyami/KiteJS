@@ -1,5 +1,5 @@
 # Settings that every KiteJS module shares, so the engines, the API they share and the modules on top
-# cannot drift apart. Each module.yaml applies this file and lists the same platforms: Android, the four
+# cannot drift apart. Each module.yaml applies this file and lists the same platforms: Android, the nine
 # Apple targets, Linux on x64 and arm64, Windows, the JVM, and JavaScript and WebAssembly.
 
 settings:

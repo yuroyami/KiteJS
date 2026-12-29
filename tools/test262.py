@@ -2,7 +2,7 @@
 """Run the test262 parity test, or replay its corpus on one platform. CONTRIBUTING.md describes both.
 
   python3 tools/test262.py parity [--filter built-ins/Array]
-  python3 tools/test262.py replay --platform jvm|android|js|wasmJs|linuxX64|macosArm64|iosSimulatorArm64|...
+  python3 tools/test262.py replay --platform jvm|android|js|wasmJs|linuxX64|macosArm64|iosSimulatorArm64|tvosSimulatorArm64|...
   python3 tools/test262.py replay --engine quickjs --platform jvm [--update]
 
 Both runs set KITEJS_TEST262, which makes build-plugins/test262 add the test262 sources to the tests of
@@ -47,6 +47,9 @@ def replay(args):
     if args.platform in ("js", "wasmJs"):
         command = [PYTHON, str(ROOT / "tools/web-tests/run.py"), "--module", module,
                    "--platform", args.platform, "--filter", "Test262SliceTest"]
+    elif args.platform in ("tvosSimulatorArm64", "watchosSimulatorArm64"):
+        command = [PYTHON, str(ROOT / "tools/simulator-tests/run.py"), "--module", module,
+                   "--platform", args.platform, "--filter", "*Test262SliceTest*"]
     else:
         command = [KOTLIN, "test", "-m", module, "-p", args.platform,
                    "--include-classes=*Test262SliceTest", f"--jvm-args={HEAP}"]

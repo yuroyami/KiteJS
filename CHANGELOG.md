@@ -2,6 +2,11 @@
 
 The notes of each release are also on the [releases page](https://github.com/yuroyami/KiteJS/releases).
 
+## Unreleased
+
+- New targets for every multiplatform library and both engines: tvOS (`tvosArm64`, `tvosSimulatorArm64`) and watchOS
+  (`watchosArm64`, `watchosDeviceArm64`, `watchosSimulatorArm64`).
+
 ## 0.9.1 - 2026-12-26
 
 - `instructionBudget` and `interruptWhen` now also count the work of these functions on Rhino:

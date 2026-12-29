@@ -82,6 +82,8 @@ jobs:
           - { os: ubuntu-latest, platform: linuxX64, set: native, cache: ~/.cache/JetBrains/Kotlin }
           - { os: macos-latest, platform: macosArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
           - { os: macos-latest, platform: iosSimulatorArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
+          - { os: macos-latest, platform: tvosSimulatorArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
+          - { os: macos-latest, platform: watchosSimulatorArm64, set: native, cache: ~/Library/Caches/JetBrains/Kotlin }
           - { os: windows-latest, platform: mingwX64, set: native, cache: ~/AppData/Local/JetBrains/Kotlin }
     runs-on: ${{ matrix.os }}
     steps:

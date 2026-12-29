@@ -50,6 +50,41 @@ tasks:
       nativeDir: ${module.rootDir}/native
       libraryDir: ${taskOutputDir}/lib
       defFile: ${taskOutputDir}/def/kitejs_quickjs.def
+  konanTvosArm64:
+    action: !io.github.yuroyami.buildplugins.quickjs.buildKonanLibrary
+      konanTarget: tvos_arm64
+      kotlinVersion: ${module.settings.kotlin.version}
+      nativeDir: ${module.rootDir}/native
+      libraryDir: ${taskOutputDir}/lib
+      defFile: ${taskOutputDir}/def/kitejs_quickjs.def
+  konanTvosSimulatorArm64:
+    action: !io.github.yuroyami.buildplugins.quickjs.buildKonanLibrary
+      konanTarget: tvos_simulator_arm64
+      kotlinVersion: ${module.settings.kotlin.version}
+      nativeDir: ${module.rootDir}/native
+      libraryDir: ${taskOutputDir}/lib
+      defFile: ${taskOutputDir}/def/kitejs_quickjs.def
+  konanWatchosArm64:
+    action: !io.github.yuroyami.buildplugins.quickjs.buildKonanLibrary
+      konanTarget: watchos_arm64
+      kotlinVersion: ${module.settings.kotlin.version}
+      nativeDir: ${module.rootDir}/native
+      libraryDir: ${taskOutputDir}/lib
+      defFile: ${taskOutputDir}/def/kitejs_quickjs.def
+  konanWatchosDeviceArm64:
+    action: !io.github.yuroyami.buildplugins.quickjs.buildKonanLibrary
+      konanTarget: watchos_device_arm64
+      kotlinVersion: ${module.settings.kotlin.version}
+      nativeDir: ${module.rootDir}/native
+      libraryDir: ${taskOutputDir}/lib
+      defFile: ${taskOutputDir}/def/kitejs_quickjs.def
+  konanWatchosSimulatorArm64:
+    action: !io.github.yuroyami.buildplugins.quickjs.buildKonanLibrary
+      konanTarget: watchos_simulator_arm64
+      kotlinVersion: ${module.settings.kotlin.version}
+      nativeDir: ${module.rootDir}/native
+      libraryDir: ${taskOutputDir}/lib
+      defFile: ${taskOutputDir}/def/kitejs_quickjs.def
   konanLinuxX64:
     action: !io.github.yuroyami.buildplugins.quickjs.buildKonanLibrary
       konanTarget: linux_x64
@@ -101,6 +136,21 @@ generated:
     - defFile: ${tasks.konanMacosArm64.action.defFile}
       fragment:
         modifier: "@macosArm64"
+    - defFile: ${tasks.konanTvosArm64.action.defFile}
+      fragment:
+        modifier: "@tvosArm64"
+    - defFile: ${tasks.konanTvosSimulatorArm64.action.defFile}
+      fragment:
+        modifier: "@tvosSimulatorArm64"
+    - defFile: ${tasks.konanWatchosArm64.action.defFile}
+      fragment:
+        modifier: "@watchosArm64"
+    - defFile: ${tasks.konanWatchosDeviceArm64.action.defFile}
+      fragment:
+        modifier: "@watchosDeviceArm64"
+    - defFile: ${tasks.konanWatchosSimulatorArm64.action.defFile}
+      fragment:
+        modifier: "@watchosSimulatorArm64"
     - defFile: ${tasks.konanLinuxX64.action.defFile}
       fragment:
         modifier: "@linuxX64"

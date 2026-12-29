@@ -33,9 +33,12 @@ KiteJS builds with the [Kotlin Toolchain](https://github.com/JetBrains/kotlin-to
 ./kotlin test -m kitejs-rhino -p linuxX64      # one module on one platform
 python3 tools/web-tests/run.py                 # JavaScript and Wasm, in Node
 python3 tools/web-tests/run.py --platform js --module kitejs-rhino
+python3 tools/simulator-tests/run.py           # tvOS and watchOS, in their simulators
 ```
 
 Always name the platforms. Without `-p`, `./kotlin test` also runs the Wasm tests in headless Chrome. There only kitejs-api passes, because the other modules import the npm package `@js-joda/timezone` and the toolchain cannot add it to its browser page. The toolchain runs no JavaScript tests at all, so `tools/web-tests/run.py` covers JavaScript and Wasm.
+
+The toolchain starts the tvOS and watchOS test programs outside a simulator, where they end at once. `tools/simulator-tests/run.py` runs them in one. It needs Xcode with the tvOS and watchOS simulators.
 
 Three JVM tests of kitejs-rhino are profiling probes for asm.js. They skip unless you set their
 environment variables, so a normal run reports them as skipped. To run one, set the variables and
@@ -93,11 +96,11 @@ Validation rejects missing inputs, changed sources, a wrong corpus or oracle rev
 
 ### CI evidence
 
-The `test262 parity` workflow runs nightly and on manual dispatch. It creates one artifact and replays it on the JVM, Android host tests, JS and Wasm on Node, Linux x64, Windows x64, macOS arm64 and the iOS arm64 simulator, and on QuickJS on the JVM and Wasm. Every consumer checks the provenance and must produce the full denominator.
+The `test262 parity` workflow runs nightly and on manual dispatch. It creates one artifact and replays it on the JVM, Android host tests, JS and Wasm on Node, Linux x64, Windows x64, macOS arm64 and the arm64 simulators of iOS, tvOS and watchOS, and on QuickJS on the JVM and Wasm. Every consumer checks the provenance and must produce the full denominator.
 
 - A matrix entry is not proof of a run. Read its result artifact before you claim that coverage.
 - Android host tests are JVM tests. They do not qualify an Android device. `tools/android/run-tests.py` runs the tests of kitejs-quickjs on Android's own virtual machine and C library, from a system image and without an emulator. The QuickJS workflow does that for arm64-v8a, x86_64 and x86. No check runs the armeabi-v7a library.
-- Simulator tests do not qualify a physical iOS device.
+- Simulator tests do not qualify a physical device. The watchOS simulator has 64-bit pointers, so nothing runs `watchosArm64`, which has 32-bit ones.
 - Pull-request CI does not run this corpus pipeline.
 
 ### Tests of the artifact validation

@@ -11,6 +11,7 @@ import kotlin.native.ref.createCleaner
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CFunction
 import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.COpaquePointerVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ULongVar
@@ -20,6 +21,7 @@ import kotlinx.cinterop.invoke
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.rawValue
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toCPointer
 import platform.posix.dlsym
 import platform.posix.pthread_get_stackaddr_np
@@ -78,13 +80,16 @@ internal class AppleStackProbe(private val capture: CPointer<CaptureRegisters>) 
     }
 
     private fun readLimits() {
-        high = pthread_get_stackaddr_np(pthread_self()).rawValue.toLong().toULong()
+        high = pthread_get_stackaddr_np(pthread_self()).rawValue.toLong().toULong() and ADDRESS_BITS
         low = high - pthread_get_stacksize_np(pthread_self())
     }
 
     private companion object {
         /** Room for an execution frame of the interpreter, the error and the unwinding. */
         const val STACK_HEADROOM = 262_144uL
+
+        /** watchosArm64 has 32-bit pointers, and `toLong` copies their highest bit into the upper half. */
+        val ADDRESS_BITS = if (sizeOf<COpaquePointerVar>() == 4L) 0xFFFF_FFFFuL else ULong.MAX_VALUE
 
         /** Where `unw_getcontext` puts the stack pointer, counted in words. */
         val STACK_POINTER = if (Platform.cpuArchitecture == CpuArchitecture.X64) 7 else 31

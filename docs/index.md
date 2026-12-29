@@ -42,6 +42,8 @@ Both engines run on every one of these.
 | Android | A desktop JVM, and QuickJS on Android 11's own runtime too, on arm64, x86_64 and x86 |
 | iOS (device and simulator) | The arm64 simulator |
 | macOS (arm64) | macOS |
+| tvOS (device and arm64 simulator) | The arm64 simulator |
+| watchOS (device and arm64 simulator) | The arm64 simulator. The build for watches with 32-bit pointers (`watchosArm64`) is compiled and not run |
 | JavaScript (browser and Node) | Node |
 | WebAssembly (browser and Node) | Node, and `kitejs-api` in Chrome too |
 | Linux (x64 and arm64) | x64. The arm64 build is compiled and not run |

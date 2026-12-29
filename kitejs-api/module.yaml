@@ -7,6 +7,11 @@ product:
     - iosSimulatorArm64
     - iosX64
     - macosArm64
+    - tvosArm64
+    - tvosSimulatorArm64
+    - watchosArm64
+    - watchosDeviceArm64
+    - watchosSimulatorArm64
     - linuxX64
     - linuxArm64
     - mingwX64
@@ -54,7 +59,7 @@ plugins:
   kar-publish: enabled
   abi-check:
     enabled: true
-    klibPlatforms: [ iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs ]
+    klibPlatforms: [ iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
   dokka:
     enabled: true
     moduleName: kitejs-api
@@ -97,6 +102,26 @@ settings@macosArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-api, -Xshort-module-name=kitejs-api ]
 
+settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-api, -Xshort-module-name=kitejs-api ]
+
+settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-api, -Xshort-module-name=kitejs-api ]
+
+settings@watchosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-api, -Xshort-module-name=kitejs-api ]
+
+settings@watchosDeviceArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-api, -Xshort-module-name=kitejs-api ]
+
+settings@watchosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-api, -Xshort-module-name=kitejs-api ]
+
 settings@linuxX64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kitejs-api, -Xshort-module-name=kitejs-api ]
@@ -132,6 +157,26 @@ test-settings@iosX64:
     freeCompilerArgs: [ -module-name=kitejs-api_test, -Xshort-module-name=kitejs-api_test ]
 
 test-settings@macosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-api_test, -Xshort-module-name=kitejs-api_test ]
+
+test-settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-api_test, -Xshort-module-name=kitejs-api_test ]
+
+test-settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-api_test, -Xshort-module-name=kitejs-api_test ]
+
+test-settings@watchosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-api_test, -Xshort-module-name=kitejs-api_test ]
+
+test-settings@watchosDeviceArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kitejs-api_test, -Xshort-module-name=kitejs-api_test ]
+
+test-settings@watchosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=kitejs-api_test, -Xshort-module-name=kitejs-api_test ]
 

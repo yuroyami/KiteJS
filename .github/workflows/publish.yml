@@ -102,7 +102,7 @@ jobs:
       - name: Compile the native and web platforms, one platform at a time
         run: |
           modules="kitejs-api kitejs-rhino kitejs-coroutines kitejs"
-          for platform in IosArm64 IosSimulatorArm64 IosX64 MacosArm64 LinuxX64 LinuxArm64 MingwX64; do
+          for platform in IosArm64 IosSimulatorArm64 IosX64 MacosArm64 TvosArm64 TvosSimulatorArm64 WatchosArm64 WatchosDeviceArm64 WatchosSimulatorArm64 LinuxX64 LinuxArm64 MingwX64; do
             echo "::group::$platform"
             tasks=()
             for module in $modules; do tasks+=(":$module:compile${platform}Release"); done

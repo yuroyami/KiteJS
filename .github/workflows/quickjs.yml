@@ -171,10 +171,12 @@ jobs:
         run: ./kotlin build -m kitejs-api -p macosArm64
       - name: Apple targets, and the JVM on macOS
         run: ./kotlin test -m kitejs-quickjs -p macosArm64 -p iosSimulatorArm64 -p jvm
+      - name: Test (the tvOS and watchOS simulators)
+        run: python3 tools/simulator-tests/run.py --module kitejs-quickjs
       - name: Check the public klib API
         run: >
           ./kotlin build -m kitejs-quickjs
-          -p iosArm64 -p iosSimulatorArm64 -p iosX64 -p macosArm64 -p linuxX64 -p linuxArm64 -p mingwX64 -p js -p wasmJs
+          -p iosArm64 -p iosSimulatorArm64 -p iosX64 -p macosArm64 -p tvosArm64 -p tvosSimulatorArm64 -p watchosArm64 -p watchosDeviceArm64 -p watchosSimulatorArm64 -p linuxX64 -p linuxArm64 -p mingwX64 -p js -p wasmJs
           && ./kotlin check klibAbi -m kitejs-quickjs
       - name: A Swift program over the framework
         run: |

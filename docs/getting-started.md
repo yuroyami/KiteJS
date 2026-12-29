@@ -78,7 +78,7 @@ thread of its own and moves every call onto that thread, so callers never overla
 
 ## From Swift
 
-On iOS and macOS, `tools/apple_frameworks.py` links the Apple frameworks. Each has the whole API and
+On iOS, macOS, tvOS and watchOS, `tools/apple_frameworks.py` links the Apple frameworks. Each has the whole API and
 the coroutine support, so an app links exactly one: `KiteJSQuickJS`, `KiteJSRhino`, or `KiteJS` with
 both engines. Two Kotlin frameworks in one app cannot share an object.
 
